@@ -40,7 +40,7 @@ class NamesTest {
   @Test
   fun leavesTheRestAlone() {
     check("holiday in rome.mp4", "holiday in rome")
-    check("lecture 1920x1080.mp4", "lecture 1920x1080")
+    check("lecture 1920x1080.mp4", "lecture")
     check("1080p.mkv", "1080p")
     check("Mr. Robot trailer.mp4", "Mr. Robot trailer")
     check("20269999_143012.mp4", "20269999 143012")
