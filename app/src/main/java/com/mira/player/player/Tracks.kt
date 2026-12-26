@@ -18,6 +18,8 @@ data class Track(
   val file: String? = null,
   /** A still picture, such as a cover. */
   val still: Boolean = false,
+  /** Its number in the video's file. */
+  val sourceId: Int? = null,
 ) {
   val label: String
     get() {
@@ -68,6 +70,7 @@ data class Track(
         forced = node["forced"]?.asBoolean() == true,
         file = node["external-filename"]?.asString(),
         still = node["image"]?.asBoolean() == true || node["albumart"]?.asBoolean() == true,
+        sourceId = node["src-id"]?.asInt()?.toInt(),
       )
     }
 

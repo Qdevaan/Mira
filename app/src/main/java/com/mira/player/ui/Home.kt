@@ -3,12 +3,10 @@ package com.mira.player.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,6 +59,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,11 +83,14 @@ import com.mira.player.data.Seen
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
 import com.mira.player.data.SortBy
+import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.player.PlayerActivity
 
 private const val HOME = "home"
 private const val SETTINGS = "settings"
+private const val PRIVATE = "private"
+private const val CLEAN_UP = "clean up"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
 
@@ -107,7 +110,7 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
     context.startActivity(Intent(context, PlayerActivity::class.java))
   }
 
-  BackHandler(page != HOME || asked.isNotEmpty()) { if (page != HOME) page = HOME else asked = "" }
+  BackHandler(page != HOME || asked.isNotEmpty()) { if (page == PRIVATE || page == CLEAN_UP) page = SETTINGS else if (page != HOME) page = HOME else asked = "" }
 
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     val videos = all
@@ -116,7 +119,9 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
       videos == null -> Unit
       else -> AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { where ->
         when {
-          where == SETTINGS -> SettingsPage { page = HOME }
+          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PRIVATE }, { page = CLEAN_UP })
+          where == CLEAN_UP -> CleanUpPage(videos, seen, spacing()) { page = SETTINGS }
+          where == PRIVATE -> PrivatePage(seen, { page = SETTINGS }, { held = it }, ::play)
           where.startsWith(FOLDER) -> {
             val id = where.removePrefix(FOLDER).toLongOrNull()
             FolderPage(videos.filter { it.folderId == id }, seen, { page = HOME }, { held = it }, ::play)
@@ -131,6 +136,10 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
         }
       }
     }
+  }
+  val trouble by App.app.vault.trouble.collectAsState()
+  trouble?.let { text ->
+    AlertDialog(App.app.vault::forgetTrouble, confirmButton = { TextButton(App.app.vault::forgetTrouble) { Text("OK") } }, text = { Text(text) })
   }
   held?.let { video -> Options(video, seen[video.key], { held = null }) { play(video, listOf(video), fromStart = true) } }
 }
@@ -228,7 +237,7 @@ private fun SearchField(asked: String, onAsk: (String) -> Unit, onSettings: () -
 }
 
 @Composable
-private fun Nothing(text: String) {
+fun Nothing(text: String) {
   Column(Modifier.fillMaxWidth().padding(vertical = 90.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.outline)
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -320,35 +329,30 @@ private fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, on
 @Composable
 private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart: () -> Unit) {
   val context = LocalContext.current
-  var sure by remember { mutableStateOf(false) }
-  // Android itself asks whether the file may really go
-  val delete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-    App.app.library.refresh()
+  val delete = rememberDelete { onClose() }
+  var needsLeave by remember { mutableStateOf(false) }
+
+  fun hide() {
+    if (!Vault.mayMove(context)) {
+      needsLeave = true
+      return
+    }
+    App.app.vault.hide(listOf(video))
     onClose()
   }
 
-  fun remove() {
-    if (Build.VERSION.SDK_INT >= 30) {
-      val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(video.uri))
-      delete.launch(IntentSenderRequest.Builder(request.intentSender).build())
-    } else {
-      sure = true
-    }
-  }
-
-  if (sure) {
+  if (needsLeave) {
     AlertDialog(
-      { sure = false },
+      { needsLeave = false },
       confirmButton = {
         TextButton({
-          runCatching { context.contentResolver.delete(video.uri, null, null) }
-          App.app.library.refresh()
-          onClose()
-        }) { Text("Delete") }
+          needsLeave = false
+          runCatching { context.startActivity(if (Build.VERSION.SDK_INT >= 30) allFilesPage(context.packageName) else appPage(context.packageName)) }
+        }) { Text("Allow it") }
       },
-      dismissButton = { TextButton({ sure = false }) { Text("Keep it") } },
-      title = { Text("Delete this video?") },
-      text = { Text("“${video.title}” is removed from the phone for good.") },
+      dismissButton = { TextButton({ needsLeave = false }) { Text("Not now") } },
+      title = { Text("Android has to allow this") },
+      text = { Text("To put videos out of sight, Mira needs access to your files. Come back here afterwards and try again.") },
     )
     return
   }
@@ -373,12 +377,21 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
         }
         onClose()
       }
+      if (video.hidden) {
+        Option("Put it back where it was") {
+          App.app.vault.giveBack(video)
+          onClose()
+        }
+        Option("Delete") { delete(listOf(video)) }
+        return@Column
+      }
+      Option("Make it private", ::hide)
       Option("Share") {
         val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, video.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, null))
         onClose()
       }
-      Option("Delete", ::remove)
+      Option("Delete") { delete(listOf(video)) }
     }
   }
 }
@@ -391,3 +404,37 @@ private fun Option(text: String, onClick: () -> Unit) {
 /** The page where Android asks whether the app may see all files. */
 fun allFilesPage(packageName: String): Intent =
   Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+
+/** The page where the permissions of this app are. */
+fun appPage(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+
+@Composable
+private fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
+  val unlocked by App.app.unlocked.collectAsState()
+  if (!unlocked) return Locked(spacing(), onBack) { App.app.unlocked.value = true }
+
+  // Neither in pictures of the screen nor among the recent apps
+  val window = LocalActivity.current?.window
+  DisposableEffect(window) {
+    window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+  }
+  LaunchedEffect(Unit) { App.app.vault.refresh() }
+  val videos by App.app.vault.videos.collectAsState()
+  LazyVerticalGrid(
+    GridCells.Adaptive(164.dp), Modifier.fillMaxSize(), contentPadding = spacing(),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    whole("title") { PageTitle("Private videos", onBack) }
+    if (videos.isEmpty()) whole("nothing") { Nothing("Hold a video and choose “Make it private”. It then only shows up here.") }
+    items(videos, { it.address }) { VideoCard(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
+    if (videos.isNotEmpty()) {
+      whole("about") {
+        Text(
+          "Hidden from your gallery and other apps, but not encrypted.",
+          Modifier.padding(4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}

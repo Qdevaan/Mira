@@ -96,7 +96,7 @@ class Session(private val app: App, private val player: Player) {
   fun show(video: Video) {
     session.setMetadata(
       MediaMetadata.Builder()
-        .putString(MediaMetadata.METADATA_KEY_TITLE, video.title)
+        .putString(MediaMetadata.METADATA_KEY_TITLE, if (video.hidden) "Private video" else video.title)
         .putLong(MediaMetadata.METADATA_KEY_DURATION, player.durationMs.value)
         .build(),
     )

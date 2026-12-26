@@ -29,7 +29,7 @@ import com.mira.player.player.OneOf
 
 /** One short page. What belongs to a video is set while watching it. */
 @Composable
-fun SettingsPage(onBack: () -> Unit) {
+fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit) {
   val context = LocalContext.current
   val settings by App.app.settings.flow.collectAsState()
   fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
@@ -37,12 +37,18 @@ fun SettingsPage(onBack: () -> Unit) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
     PageTitle("Settings", onBack)
 
+    Heading("Your videos")
+    Goes("Private videos", "Behind your fingerprint", onClick = onPrivate)
+    Goes("Clean up", "Watched, twice on the phone, or very large", onClick = onCleanUp)
+
     Heading("Watching")
     OnOff("Play the next episode by itself", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
     OnOff("Small window when you leave", "The video goes on over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
     OnOff("What did they say?", "Skipping back shows subtitles for the part you missed", settings.helpWhenSkippingBack) { on ->
       change { it.copy(helpWhenSkippingBack = on) }
     }
+    OnOff("Skip intros without asking", "Where the video has chapters, or where you marked one", settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
+    OnOff("Glow around the picture", "Its colours shine into the black bars. Uses a little more battery", settings.glow) { on -> change { it.copy(glow = on) } }
     Heading("A double tap skips")
     OneOf(listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
 

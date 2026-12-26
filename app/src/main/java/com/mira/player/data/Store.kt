@@ -66,6 +66,13 @@ data class Settings(
   val evenVolume: Boolean = false,
   val subtitleLook: SubtitleLook = SubtitleLook(),
   val sortBy: SortBy = SortBy.NEWEST,
+  /** The colours of the picture, softly, where there would be black bars. */
+  val glow: Boolean = false,
+  val skipIntros: Boolean = false,
+  /** The language to look for subtitles in, such as "en". The phone's if none was picked. */
+  val subtitleLanguage: String? = null,
+  /** For OpenSubtitles.com, if the app was built without one. */
+  val subtitleKey: String = "",
 )
 
 /** A value kept in a small file. Reading never waits; writing happens in the background, whole or not at all. */

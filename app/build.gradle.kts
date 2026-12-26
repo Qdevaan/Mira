@@ -23,6 +23,9 @@ android {
     targetSdk = 36
     versionCode = build
     versionName = "1.0.$build"
+    // For finding subtitles at OpenSubtitles.com. Without one, the app asks for the user's own
+    val subtitleKey = providers.environmentVariable("OPENSUBTITLES_KEY").orNull.orEmpty().filter { it.isLetterOrDigit() }
+    buildConfigField("String", "SUBTITLE_KEY", "\"$subtitleKey\"")
   }
 
   splits {

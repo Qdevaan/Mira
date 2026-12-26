@@ -1,13 +1,18 @@
 package com.mira.player.player
 
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.mira.player.App
 import com.mira.player.data.Decoding
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
+import com.mira.player.data.Intro
+import com.mira.player.data.Show
 import com.mira.player.data.Shows
+import com.mira.player.data.Skip
+import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.data.Voices
@@ -20,6 +25,7 @@ import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,8 +107,39 @@ class Player(private val app: App) {
   private val _helpUntilMs = MutableStateFlow<Long?>(null)
   val helpUntilMs: StateFlow<Long?> = _helpUntilMs.asStateFlow()
 
+  /** It was left days ago, and one may not remember what happened. */
+  data class Away(val days: Int, val atMs: Long)
+
+  private val _away = MutableStateFlow<Away?>(null)
+  val away: StateFlow<Away?> = _away.asStateFlow()
+
+  /** Where one was, while the last minute before it is shown again. */
+  private val _recapUntilMs = MutableStateFlow<Long?>(null)
+  val recapUntilMs: StateFlow<Long?> = _recapUntilMs.asStateFlow()
+
+  private val skips: StateFlow<List<Skip>> = combine(chapters, durationMs, _video, app.intros.flow) { chapters, duration, video, intros ->
+    Skips.of(chapters.map { it.title to it.startMs }, duration, video?.tidy?.takeIf { it.isEpisode }?.let { intros[Show.keyOf(it.title)] })
+  }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+  /** What plays now and may be skipped. */
+  val skip: StateFlow<Skip?> = combine(skips, positionMs, _loaded) { all, position, loaded -> if (loaded) Skips.at(all, position) else null }
+    .stateIn(scope, SharingStarted.Eagerly, null)
+
+  /** Skipped by themselves once. Who goes back to one wants to see it. */
+  private val skipped = HashSet<Skip>()
+
+  val script = Script(app, scope)
+
   /** Subtitles that were added from a file. */
   private var subtitleFile: String? = null
+
+  /** When the video was asked for, until its first picture is there. */
+  private var askedAt = 0L
+
+  /** Where one wants to be, for when the way there has to be tried again. */
+  private var goingToMs = 0L
+  private var chipWatch: Job? = null
+  private var chipGaveUp = false
 
   private var surface: Surface? = null
   private var waitingForSurface: (() -> Unit)? = null
@@ -138,6 +175,12 @@ class Player(private val app: App) {
     mpv.eventFlow.onEach { (event, data) ->
       when (event) {
         MPV.mpvEvent.MPV_EVENT_FILE_LOADED -> onLoaded()
+        MPV.mpvEvent.MPV_EVENT_SEEK -> watchTheChip()
+        MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+          chipWatch?.cancel()
+          if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms")
+          askedAt = 0
+        }
         MPV.mpvEvent.MPV_EVENT_END_FILE -> if (data["reason"]?.asString() == "error") onTrouble(data["file_error"]?.asString())
       }
     }.launchIn(scope)
@@ -146,6 +189,8 @@ class Player(private val app: App) {
       val until = _helpUntilMs.value ?: return@onEach
       if (now > until + 1_000) endHelp()
     }.launchIn(scope)
+    positionMs.onEach { now -> _recapUntilMs.value?.let { if (now >= it) _recapUntilMs.value = null } }.launchIn(scope)
+    skip.onEach { if (it != null && app.settings.now.skipIntros && !it.isCredits && skipped.add(it)) skip(it) }.launchIn(scope)
     scope.launch {
       while (true) {
         delay(10_000)
@@ -155,6 +200,8 @@ class Player(private val app: App) {
     app.settings.flow.map { it.decoding }.distinctUntilChanged().onEach(::setDecoding).launchIn(scope)
     app.settings.flow.map { it.voices to it.evenVolume }.distinctUntilChanged()
       .onEach { (voices, even) -> setSound(voices, even) }.launchIn(scope)
+    // Subtitles in the bars would be under the light
+    app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { mpv.setPropertyBoolean("sub-use-margins", !it) }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook }.distinctUntilChanged().onEach(::setLook).launchIn(scope)
   }
 
@@ -162,20 +209,31 @@ class Player(private val app: App) {
 
   fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false) {
     remember()
+    askedAt = SystemClock.elapsedRealtime()
     _video.value = video
     _queue.value = queue
     _loaded.value = false
     _trouble.value = null
     _ended.value = false
     _helpUntilMs.value = null
+    chipWatch?.cancel()
+    if (chipGaveUp) {
+      chipGaveUp = false
+      setDecoding(app.settings.now.decoding)
+    }
     subtitleFile = null
+    _recapUntilMs.value = null
+    skipped.clear()
+    script.forget()
     val seen = app.seen.now[video.key]
+    _away.value = if (fromStart) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
     val open = {
       val source = video.source(app)
       if (source == null) {
         onTrouble(null)
       } else {
         val start = if (fromStart || seen == null || seen.done) 0L else seen.positionMs
+        goingToMs = start
         mpv.setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
         mpv.setPropertyString("vid", "auto")
         mpv.setPropertyString("aid", seen?.audio ?: "auto")
@@ -203,8 +261,8 @@ class Player(private val app: App) {
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
     preview.open(video)
     session.show(video)
-    val picture = tracks.value.firstOrNull { it.kind == TrackKind.VIDEO }?.codec
-    val sound = tracks.value.firstOrNull { it.kind == TrackKind.AUDIO }?.codec
+    val picture = mpv.getPropertyString("current-tracks/video/codec")
+    val sound = mpv.getPropertyString("current-tracks/audio/codec")
     Log.i(TAG, "opened ${video.name}: picture $picture, sound $sound")
   }
 
@@ -243,8 +301,12 @@ class Player(private val app: App) {
     _loaded.value = false
     _ended.value = false
     mpv.command("stop")
+    chipWatch?.cancel()
     preview.close()
     session.stop()
+    script.forget()
+    _away.value = null
+    _recapUntilMs.value = null
   }
 
   // The picture
@@ -297,7 +359,47 @@ class Player(private val app: App) {
     if (!_loaded.value) return
     _ended.value = false
     val last = durationMs.value.takeIf { it > 0 } ?: Long.MAX_VALUE
-    mpv.command("seek", (ms.coerceIn(0, last) / 1000.0).toString(), "absolute+exact")
+    goingToMs = ms.coerceIn(0, last)
+    mpv.command("seek", (goingToMs / 1000.0).toString(), "absolute+exact")
+  }
+
+  // Getting back into it
+
+  fun replayLastMinute() {
+    val away = _away.value ?: return
+    _away.value = null
+    seekTo(away.atMs - 60_000)
+    _recapUntilMs.value = away.atMs
+    setPaused(false)
+  }
+
+  fun endRecap() {
+    val until = _recapUntilMs.value ?: return
+    _recapUntilMs.value = null
+    seekTo(until)
+  }
+
+  fun forgetAway() {
+    _away.value = null
+  }
+
+  /** What comes after the credits is mostly the next episode. */
+  fun skip(what: Skip) {
+    val atTheEnd = durationMs.value - what.endMs < 10_000
+    if (what.isCredits && atTheEnd && followUp() != null) playNext() else seekTo(what.endMs)
+  }
+
+  /** Marks in this episode where the intro is, for all of the show. */
+  fun markIntro(how: (Intro) -> Intro?) {
+    val show = _video.value?.tidy?.takeIf { it.isEpisode }?.let { Show.keyOf(it.title) } ?: return
+    app.intros.change { all ->
+      val new = how(all[show] ?: Intro())
+      if (new == null) all - show else all + (show to new)
+    }
+  }
+
+  fun readScript() {
+    _video.value?.let { script.read(it, tracks.value, subtitleFile?.let(Uri::parse)) }
   }
 
   /** Skipping back often means: what did they say? */
@@ -306,6 +408,7 @@ class Player(private val app: App) {
     val from = positionMs.value
     if (seconds < 0 && app.settings.now.helpWhenSkippingBack) help(from)
     _ended.value = false
+    goingToMs = (from + seconds * 1000L).coerceAtLeast(0)
     mpv.command("seek", seconds.toString(), "relative+exact")
   }
 
@@ -365,6 +468,20 @@ class Player(private val app: App) {
     mpv.setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else "mediacodec,mediacodec-copy")
   }
 
+  /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
+  private fun watchTheChip() {
+    chipWatch?.cancel()
+    chipWatch = scope.launch {
+      delay(6_000)
+      val local = _video.value?.uri?.scheme.let { it == "content" || it == "file" }
+      if (!local || surface == null || app.settings.now.decoding != Decoding.AUTO || decoder.value.let { it.isNullOrEmpty() || it == "no" }) return@launch
+      Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
+      chipGaveUp = true
+      mpv.setPropertyString("hwdec", "no")
+      mpv.command("seek", (goingToMs / 1000.0).toString(), "absolute+exact")
+    }
+  }
+
   private fun setLook(look: SubtitleLook) {
     mpv.setPropertyDouble("sub-scale", look.scale)
     mpv.setPropertyInt("sub-pos", look.position)
@@ -421,7 +538,14 @@ class Player(private val app: App) {
 
   fun settings(change: (Settings) -> Settings) = app.settings.change(change)
 
-  private companion object {
-    const val TAG = "Mira"
+  companion object {
+    private const val TAG = "Mira"
+    private const val DAY = 24 * 60 * 60 * 1000L
+
+    /** Two days are enough to forget. In the first minute and a half there is nothing to forget yet. */
+    fun awaySince(seen: Seen, now: Long): Away? {
+      val days = ((now - seen.at) / DAY).toInt()
+      return if (seen.done || seen.at <= 0 || seen.positionMs < 90_000 || days < 2) null else Away(days, seen.positionMs)
+    }
   }
 }

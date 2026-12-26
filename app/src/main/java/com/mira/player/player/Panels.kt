@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,7 +79,16 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class Panel(val title: String) {
-  SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video")
+  SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video"),
+  SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro");
+
+  /** Where the arrow leads back to. */
+  val behind: Panel?
+    get() = when (this) {
+      SUBTITLES, MORE -> null
+      SAID, ONLINE -> SUBTITLES
+      CHAPTERS, DETAILS, INTRO -> MORE
+    }
 }
 
 /** Comes in from the side when the screen lies, from below when it stands. */
@@ -114,8 +124,13 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
           Text(shown?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
           IconButton(onClose) { Icon(Icons.Rounded.Close, "Close") }
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-          shown?.let { content(it) }
+        if (shown == Panel.SAID) {
+          // A long list, which scrolls by itself
+          Column(Modifier.padding(bottom = 10.dp).imePadding()) { content(Panel.SAID) }
+        } else {
+          Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+            shown?.let { content(it) }
+          }
         }
       }
     }
@@ -214,7 +229,7 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
 }
 
 @Composable
-fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit) {
+fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Panel) -> Unit) {
   val tracks by player.tracks.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
   val help by player.helpUntilMs.collectAsState()
@@ -235,6 +250,8 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit) {
     Choice("Off", chosen = chosen == null) { player.chooseSubtitles(null) }
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     Goes("Add a subtitle file", if (subtitles.isEmpty()) "This video has none of its own" else "") { pick.launch(arrayOf("*/*")) }
+    Goes("Find subtitles online") { onOpen(Panel.ONLINE) }
+    if (subtitles.any { it.isText }) Goes("Search what was said") { onOpen(Panel.SAID) }
 
     if (subtitles.isNotEmpty()) {
       Heading("Look")
@@ -293,6 +310,7 @@ fun More(
   val chapters by player.chapters.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
   val decoder by player.decoder.collectAsState()
+  val video by player.video.collectAsState()
 
   Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Tile(Icons.Rounded.Lock, "Lock", Modifier.weight(1f), onClick = onLock)
@@ -309,6 +327,7 @@ fun More(
     { player.setSpeed(((speed + 0.05) * 20).roundToInt().coerceAtMost(80) / 20.0) },
   )
   if (chapters.size > 1) Goes("Chapters", "${chapters.size} of them") { onOpen(Panel.CHAPTERS) }
+  if (video?.tidy?.isEpisode == true) Goes("Skip the intro", "In every episode of this show") { onOpen(Panel.INTRO) }
   Heading("Decoding")
   OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
     player.settings { it.copy(decoding = how) }

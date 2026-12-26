@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
+import com.mira.player.data.Skip
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.ui.clock
@@ -85,6 +86,9 @@ interface Frame {
   var volume: Float
   fun close()
   fun rotate()
+
+  /** Puts this part of the picture into the small one. False if there is none right now. */
+  suspend fun copy(from: android.graphics.Rect, into: android.graphics.Bitmap): Boolean
 
   /** Null when the phone has no floating windows. */
   val float: (() -> Unit)?
@@ -114,6 +118,9 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   val help by player.helpUntilMs.collectAsState()
   val previewReady by player.preview.ready.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
+  val away by player.away.collectAsState()
+  val recap by player.recapUntilMs.collectAsState()
+  val skip by player.skip.collectAsState()
 
   var controls by remember { mutableStateOf(true) }
   var touched by remember { mutableIntStateOf(0) }
@@ -145,6 +152,12 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     if (sign != null) {
       delay(800)
       sign = null
+    }
+  }
+  LaunchedEffect(away, loaded) {
+    if (away != null && loaded) {
+      delay(12_000)
+      player.forgetAway()
     }
   }
   LaunchedEffect(video?.address) {
@@ -235,6 +248,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screen = it }) {
     picture()
     if (frame.small) return@Box
+    aspect?.let { shape -> if (settings.glow && zoom == 1f && loaded) Glow(shape.toFloat(), screen, !paused, frame::copy) }
 
     if (movingSubtitles) {
       MoveSubtitles(settings.subtitleLook, { look -> player.settings { it.copy(subtitleLook = look) } }) { movingSubtitles = false }
@@ -303,6 +317,10 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       }
     }
 
+    if (loaded && trouble == null && !locked && panel == null && target == null && !ended) {
+      Offers(away, recap, skip?.takeIf { controls || position - it.startMs < 10_000 }, raised = controls, player)
+    }
+
     trouble?.let { Trouble(it, player.next, player::playNext, frame::close) }
 
     val following = if (ended) player.followUp() else null
@@ -314,14 +332,18 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         panel = null
         touched++
       },
-      onBack = if (panel == Panel.DETAILS || panel == Panel.CHAPTERS) ({ panel = Panel.MORE }) else null,
+      onBack = panel?.behind?.let { behind -> { panel = behind } },
     ) { which ->
       when (which) {
-        Panel.SUBTITLES -> SubtitlesAndSound(player) {
-          panel = null
-          movingSubtitles = true
-          player.findSubtitles()
-        }
+        Panel.SUBTITLES -> SubtitlesAndSound(
+          player,
+          onMoveSubtitles = {
+            panel = null
+            movingSubtitles = true
+            player.findSubtitles()
+          },
+          onOpen = { panel = it },
+        )
         Panel.MORE -> More(
           player, filled = zoom > 1.01f && abs(zoom - filling) < 0.02f,
           onLock = {
@@ -341,6 +363,9 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         )
         Panel.CHAPTERS -> ChapterList(player) { panel = null }
         Panel.DETAILS -> Details(player)
+        Panel.SAID -> WhatWasSaid(player) { panel = null }
+        Panel.ONLINE -> FindOnline(player) { panel = null }
+        Panel.INTRO -> IntroPanel(player)
       }
     }
   }
@@ -439,6 +464,29 @@ private fun BoxScope.Signs(sign: Sign?, faster: Boolean, helping: Boolean) {
         Text("Subtitles for this part", color = Color.White, style = MaterialTheme.typography.labelLarge)
       }
     }
+  }
+}
+
+/** One button in the corner, for what may be wanted right now. Never two. */
+@Composable
+private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skip: Skip?, raised: Boolean, player: Player) {
+  val icon = if (recap == null && away != null) Icons.Rounded.Replay else Icons.Rounded.SkipNext
+  val text = when {
+    recap != null -> "Back to where I was"
+    away != null -> "${away.days} days ago. Where was I?"
+    skip != null -> skip.label
+    else -> return
+  }
+  val act = {
+    if (recap != null) player.endRecap() else if (away != null) player.replayLastMinute() else if (skip != null) player.skip(skip)
+  }
+  Row(
+    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(end = 24.dp, bottom = if (raised) 112.dp else 32.dp)
+      .clip(CircleShape).background(Color.White).clickable(role = Role.Button, onClick = act).padding(horizontal = 20.dp, vertical = 13.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Icon(icon, null, Modifier.size(20.dp), tint = Color.Black)
+    Text(text, color = Color.Black, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
   }
 }
 

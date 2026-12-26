@@ -10,14 +10,19 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -45,6 +50,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 class PlayerActivity : ComponentActivity(), Frame {
@@ -127,7 +134,7 @@ class PlayerActivity : ComponentActivity(), Frame {
     setContent {
       MiraTheme(dark = true) {
         PlayerScreen(player, this) {
-          AndroidView({ context -> SurfaceView(context).apply { holder.addCallback(canvas) } }, Modifier.fillMaxSize())
+          AndroidView({ context -> SurfaceView(context).also { screen = it }.apply { holder.addCallback(canvas) } }, Modifier.fillMaxSize())
         }
       }
     }
@@ -140,12 +147,29 @@ class PlayerActivity : ComponentActivity(), Frame {
         requestedOrientation = if (aspect >= 1.0) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
       }
     }.launchIn(lifecycleScope)
+    player.video.onEach { video ->
+      val flag = WindowManager.LayoutParams.FLAG_SECURE
+      if (video?.hidden == true) window.addFlags(flag) else window.clearFlags(flag)
+    }.launchIn(lifecycleScope)
     if (canFloat) {
       combine(player.paused, player.aspect) { _, _ -> }.onEach { runCatching { setPictureInPictureParams(floating()) } }.launchIn(lifecycleScope)
     }
   }
 
   private var listening = false
+  private var screen: SurfaceView? = null
+
+  override suspend fun copy(from: Rect, into: Bitmap): Boolean {
+    val view = screen?.takeIf { it.holder.surface?.isValid == true } ?: return false
+    return suspendCancellableCoroutine { waiting ->
+      try {
+        PixelCopy.request(view, from, into, { result -> waiting.resume(result == PixelCopy.SUCCESS) }, view.handler ?: Handler(Looper.getMainLooper()))
+      } catch (_: IllegalArgumentException) {
+        // The picture just went away
+        waiting.resume(false)
+      }
+    }
+  }
 
   private val canvas = object : SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
@@ -190,7 +214,7 @@ class PlayerActivity : ComponentActivity(), Frame {
       .build()
   }
 
-  private fun floatsBySelf() = App.app.settings.now.floatWhenLeaving && !player.paused.value && player.loaded.value
+  private fun floatsBySelf() = App.app.settings.now.floatWhenLeaving && player.video.value?.hidden != true && !player.paused.value && player.loaded.value
 
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
@@ -202,6 +226,12 @@ class PlayerActivity : ComponentActivity(), Frame {
     small = isInPictureInPictureMode
     // The floating window was closed
     if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    // Whoever picks up the phone in the meantime sees nothing of it
+    if (player.video.value?.hidden == true && !App.app.unlocked.value) finish()
   }
 
   override fun onStop() {

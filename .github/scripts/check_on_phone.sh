@@ -2,7 +2,8 @@
 # Tries the app on an emulated phone with videos made here. Fails if one doesn't play, or if the app crashes or freezes.
 #
 # Usage: check_on_phone.sh <apk>
-# PART says what to do: "formats" plays videos of many kinds, "screens" uses the app and saves pictures of it.
+# PART says what to do: "formats" plays videos of many kinds, "screens" uses the app and saves pictures of it,
+# "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
 
@@ -12,7 +13,8 @@ PART="${PART:-formats}"
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
 MOVIES=/sdcard/Movies
-IMAGE='system-images;android-34;google_apis;x86_64'
+# Without Google's apps, which keep a small computer busy
+IMAGE='system-images;android-34;default;x86_64'
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 work=$(mktemp -d)
@@ -27,12 +29,24 @@ start_phone() {
   sudo udevadm trigger --name-match=kvm
   (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
   echo no | avdmanager create avd --force -n phone -k "$IMAGE" -d pixel_7 > /dev/null
+  # What it would take otherwise is more than the computer has
+  sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
+  echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
   emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  local emulator=$!
   sleep 5
+  if ! kill -0 "$emulator" 2> /dev/null; then
+    tail -5 "$OUT/emulator.log"
+    exit 1
+  fi
   timeout 300 adb wait-for-device
   timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
   adb root > /dev/null
   adb wait-for-device
+  # Nothing of the phone's own may stand in front of the app
+  adb shell settings put secure immersive_mode_confirmations confirmed
+  adb shell settings put global hide_error_dialogs 1
+  sleep 8
 }
 
 on_phone() { adb shell "$1" | tr -d '\r'; }
@@ -91,6 +105,11 @@ TXT
       -i "$work/chapters.txt" -map 0:v -map 1:a -map 1:a -map 2 -map_metadata 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -g 50 -c:a aac -c:s srt \
       -metadata:s:a:0 language=eng -metadata:s:a:1 language=deu -metadata:s:s:0 language=eng -disposition:s:0 0 "$work/videos/Blue.Planet.S01E0$n.1080p.x264.mkv" < /dev/null
   done
+  if [ "$PART" = extras ]; then
+    printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=26\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1\nSTART=26\nEND=60\ntitle=Part one\n' > "$work/intro.txt"
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=960x720:r=25:d=60' -f lavfi -i 'sine=f=330:d=60' -i "$work/intro.txt" -map 0 -map 1 -map_metadata 2 \
+      -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/With intro.mkv" < /dev/null
+  fi
   make 'Inception.2010.1080p.BluRay.mkv' 60 -c:v libx264 -c:a aac
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=720x1280:r=25:d=40' -f lavfi -i 'sine=f=440:d=40' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac \
     "$work/videos/20261225_143012.mp4" < /dev/null
@@ -132,7 +151,7 @@ plays() {
         local seen
         seen=$(colour "$OUT/$2.png")
         if python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then
-          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep opened | tail -1 | sed 's/.*: picture/picture/') |" | tee -a "$OUT/plays.md"
+          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep opened | tail -1 | sed 's/.*: picture/picture/')$(on_phone 'logcat -d -s Mira:W' | grep -q 'chip got stuck' && echo ', software took over') |" | tee -a "$OUT/plays.md"
         else
           echo "| $1 | no picture | |" | tee -a "$OUT/plays.md"
           fault "$1: time passes but there is no picture (colour ${seen:-none})"
@@ -186,8 +205,11 @@ tap() {
   fi
   # shellcheck disable=SC2086
   set -- $bounds
-  adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+  local x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
+  if [ "${HOLD:-}" = yes ]; then adb shell input swipe $x $y $x $y 900; else adb shell input tap $x $y; fi
 }
+
+hold() { HOLD=yes tap "$1"; }
 
 pause() { adb shell input keyevent MEDIA_PAUSE; sleep 1; }
 
@@ -314,6 +336,225 @@ check_screens() {
   shot 25-home-light
 }
 
+# Whether this text is on the screen. Private pages can't be photographed, but read by the tests.
+reads() {
+  adb shell rm -f /data/local/tmp/ui.xml
+  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1 || true
+  on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -qE "(text|content-desc)=\"$1\""
+}
+
+# <text> <what it means if it isn't there>
+expect() {
+  local try
+  for try in 1 2 3 4; do
+    if reads "$1"; then return 0; fi
+    sleep 1
+  done
+  shot "missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
+  fault "$2"
+}
+
+# <from s> <to s> <what should have led there>
+is_at() {
+  local at
+  at=$(state)
+  at="${at#* }"
+  echo "$3: at ${at:-nowhere} ms" | tee -a "$OUT/positions.txt"
+  if [ "${at:-0}" -lt $(($1 * 1000)) ] || [ "${at:-0}" -gt $(($2 * 1000)) ]; then fault "$3 should lead to between $1 and $2 s, but it is at ${at:-nowhere} ms"; fi
+}
+
+# <name of the file> <JSON>
+put_data() {
+  local uid
+  uid=$(on_phone "stat -c %u /data/data/$PKG")
+  echo "$2" > "$work/data.json"
+  adb push "$work/data.json" /data/local/tmp/data.json > /dev/null
+  on_phone "mkdir -p /data/data/$PKG/files && cp /data/local/tmp/data.json /data/data/$PKG/files/$1 && chown -R $uid:$uid /data/data/$PKG/files && restorecon -R /data/data/$PKG"
+}
+
+open_video() {
+  adb shell am start -a android.intent.action.VIEW -d "'file://$1'" -t 'video/*' -n "$PLAYER" > /dev/null
+}
+
+middle() { sort -n | awk '{ all[NR] = $1 } END { print all[int((NR + 1) / 2)] }'; }
+
+check_speed() {
+  local n
+  for n in 1 2 3 4 5; do
+    adb shell am force-stop "$PKG"
+    sleep 2
+    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/opens.txt"
+    sleep 4
+  done
+  adb logcat -c || true
+  for n in 1 2 3 4 5; do
+    open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+    sleep 4
+    adb shell input keyevent BACK
+    sleep 2
+  done
+  on_phone 'logcat -d -s Mira:I' | sed -n 's/.*first picture after \([0-9]*\) ms.*/\1/p' > "$work/starts.txt"
+  {
+    echo '| What | Middle of 5, on a computer that plays phone |'
+    echo '|---|---|'
+    echo "| The app opens | $(middle < "$work/opens.txt") ms |"
+    echo "| The first picture of a video | $(middle < "$work/starts.txt") ms |"
+  } | tee "$OUT/speed.md"
+  if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
+  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 3000 ]; then fault 'Videos take too long to start'; fi
+}
+
+check_extras() {
+  local one="Blue.Planet.S01E01.1080p.x264.mkv" size film="$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  check_speed
+  adb shell am force-stop "$PKG"
+
+  # Left five days ago
+  size=$(stat -c %s "$work/videos/$one")
+  put_data seen.json "{\"$one|$size\":{\"positionMs\":92000,\"durationMs\":120000,\"at\":$((($(date +%s) - 5 * 86400) * 1000))}}"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Blue Planet'
+  sleep 2
+  tap 'Continue episode 1'
+  sleep 3
+  shot 1-where-was-i
+  tap '5 days ago. Where was I[?]'
+  sleep 3
+  is_at 30 60 'Where was I?'
+  shot 2-recap
+  tap 'Back to where I was'
+  sleep 2
+  is_at 91 115 'Back to where I was'
+
+  # What was said
+  pause
+  adb shell input tap 1200 300
+  sleep 1
+  tap 'Subtitles and sound'
+  sleep 1
+  tap 'Search what was said'
+  sleep 3
+  shot 3-what-was-said
+  tap 'A word you remember' || true
+  adb shell input text later
+  sleep 2
+  shot 4-search
+  if reads 'The first thing that is said'; then fault 'The search shows what does not fit'; fi
+  tap 'And what is said later'
+  sleep 2
+  is_at 30 36 'A line of the search'
+
+  # An intro that is marked by hand
+  put_intro_by_hand
+  adb shell am force-stop "$PKG"
+
+  # An intro that the chapters know, and the light around the picture
+  put_data settings.json '{"glow":true}'
+  open_video "$MOVIES/With intro.mkv"
+  sleep 6
+  shot 6-skip-and-glow
+  local bar
+  bar=$(ffmpeg -hide_banner -loglevel error -i "$OUT/6-skip-and-glow.png" -vf 'crop=60:ih/2:140:ih/4,signalstats,metadata=print:file=-' -f null - < /dev/null | sed -n 's/.*YAVG=//p' | head -1)
+  echo "The bar next to the picture has a brightness of $bar" | tee -a "$OUT/positions.txt"
+  if ! python3 -c "import sys; sys.exit(0 if float('${bar:-0}') > 22 else 1)"; then fault "There is no light next to the picture (${bar:-none})"; fi
+  tap 'Skip the intro'
+  sleep 2
+  is_at 25 40 'Skip the intro'
+  adb shell am force-stop "$PKG"
+
+  # Two of the same
+  adb shell "cp '$film' /sdcard/DCIM/Camera/Copy.mkv"
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
+  sleep 3
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Settings'
+  sleep 2
+  shot 7-settings
+  tap 'Clean up'
+  sleep 2
+  tap 'Twice'
+  sleep 2
+  tap 'Pick all but one of each'
+  sleep 1
+  shot 8-clean-up
+  expect 'Delete 1 video, .*' 'Clean up does not offer to delete the copy'
+  tap 'Delete 1 video, .*'
+  sleep 3
+  shot 9-android-asks
+  tap 'Allow'
+  sleep 4
+  if [ "$(on_phone "ls '$film' /sdcard/DCIM/Camera/Copy.mkv 2>/dev/null | wc -l")" != 1 ]; then fault 'Not exactly one of two copies was deleted'; fi
+  adb shell am force-stop "$PKG"
+
+  check_private
+}
+
+put_intro_by_hand() {
+  adb shell input tap 1200 300
+  sleep 1
+  tap 'More'
+  sleep 1
+  tap 'Skip the intro'
+  sleep 1
+  tap 'It begins here[^"]*'
+  sleep 1
+  shot 5-mark-the-intro
+  expect 'Marked at 0:3.' 'The beginning of the intro was not marked'
+}
+
+check_private() {
+  local film
+  film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
+  adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
+  adb shell locksettings set-pin 1111 > /dev/null
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Series'
+  sleep 2
+  hold 'Blue Planet, episode 3'
+  sleep 2
+  shot 10-options
+  tap 'Make it private'
+  sleep 4
+  if on_phone "ls '$film' 2>/dev/null" | grep -q .; then fault 'The private video is still where everyone sees it'; fi
+  if reads 'Blue Planet, episode 3'; then fault 'The private video is still in its folder'; fi
+  adb shell input keyevent BACK
+  sleep 1
+  tap 'Settings'
+  sleep 1
+  tap 'Private videos'
+  sleep 3
+  if reads 'Blue Planet, episode 3'; then fault 'The private videos can be seen without unlocking'; fi
+  adb shell input text 1111
+  adb shell input keyevent ENTER
+  sleep 4
+  expect 'Blue Planet, episode 3' 'The private video does not show after unlocking'
+  tap 'Blue Planet, episode 3'
+  sleep 6
+  local at
+  at=$(state)
+  if [[ "$at" != PLAYING* ]]; then fault "The private video does not play (${at:-no player})"; fi
+  adb shell input keyevent BACK
+  sleep 2
+  expect 'Blue Planet, episode 3' 'The private videos lock although one never left'
+  adb shell input keyevent HOME
+  sleep 2
+  adb shell am start -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  if reads 'Blue Planet, episode 3'; then fault 'The private videos stay open after leaving the app'; fi
+  adb shell input text 1111
+  adb shell input keyevent ENTER
+  sleep 4
+  hold 'Blue Planet, episode 3'
+  sleep 2
+  tap 'Put it back where it was'
+  sleep 4
+  if ! on_phone "ls '$film' 2>/dev/null" | grep -q .; then fault 'The private video did not come back'; fi
+  adb shell locksettings clear --old 1111 > /dev/null || true
+}
+
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
 if [ "$PART" = formats ]; then make_formats & else make_story & fi
 making=$!
@@ -324,7 +565,7 @@ adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 adb logcat -G 8M || true
-if [ "$PART" = formats ]; then check_formats; else check_screens; fi
+case "$PART" in formats) check_formats ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
 grep -E "ANR in $PKG|FATAL EXCEPTION|Fatal signal" "$work/all.log" | sort -u | while read -r line; do fault "$line"; done

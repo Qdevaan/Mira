@@ -17,6 +17,8 @@ data class Video(
   val height: Int = 0,
   /** In seconds since 1970. */
   val added: Long = 0,
+  /** Put away behind the fingerprint. Its name is shown nowhere else. */
+  val hidden: Boolean = false,
 ) {
   /** Stays the same when the file is moved, so what is remembered of it isn't lost. */
   val key: String get() = "$name|$size"
