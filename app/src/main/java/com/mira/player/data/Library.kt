@@ -1,0 +1,148 @@
+package com.mira.player.data
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class Folder(val id: Long, val name: String, val videos: List<Video>)
+
+/** The videos on the phone, as Android lists them, and up to date. */
+class Library(private val context: Context, scope: CoroutineScope) {
+  private val _videos = MutableStateFlow<List<Video>?>(null)
+
+  /** Null until it is known what there is. */
+  val videos = _videos.asStateFlow()
+
+  private val asked = Channel<Unit>(Channel.CONFLATED)
+
+  init {
+    scope.launch(Dispatchers.IO) {
+      for (now in asked) {
+        if (mayRead(context)) runCatching { _videos.value = read() }
+        // Many changes in a row, as while something is downloaded, are read as one
+        delay(500)
+      }
+    }
+    context.contentResolver.registerContentObserver(
+      MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+      true,
+      object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refresh()
+      },
+    )
+    refresh()
+  }
+
+  fun refresh() {
+    asked.trySend(Unit)
+  }
+
+  private fun read(): List<Video> {
+    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val columns = arrayOf(
+      MediaStore.Video.Media._ID,
+      MediaStore.Video.Media.DISPLAY_NAME,
+      MediaStore.Video.Media.DATA,
+      MediaStore.Video.Media.BUCKET_ID,
+      MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+      MediaStore.Video.Media.DURATION,
+      MediaStore.Video.Media.SIZE,
+      MediaStore.Video.Media.WIDTH,
+      MediaStore.Video.Media.HEIGHT,
+      MediaStore.Video.Media.DATE_ADDED,
+    )
+    val found = ArrayList<Video>()
+    context.contentResolver.query(collection, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
+      while (row.moveToNext()) {
+        val path = row.getString(2)
+        found += Video(
+          address = ContentUris.withAppendedId(collection, row.getLong(0)).toString(),
+          name = row.getString(1) ?: path?.substringAfterLast('/') ?: continue,
+          path = path,
+          folderId = row.getLong(3),
+          folder = row.getString(4) ?: "Phone",
+          durationMs = row.getLong(5),
+          size = row.getLong(6),
+          width = row.getInt(7),
+          height = row.getInt(8),
+          added = row.getLong(9),
+        )
+      }
+    }
+    return found
+  }
+
+  /** The video that another app points at. */
+  fun outside(uri: Uri): Video {
+    _videos.value?.firstOrNull { it.address == uri.toString() || (uri.scheme == "file" && it.path == uri.path) }?.let { return it }
+    var name = uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: uri.toString()
+    var size = 0L
+    if (uri.scheme == "content") {
+      runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+          if (it.moveToFirst()) {
+            it.getString(0)?.let { given -> name = given }
+            size = it.getLong(1)
+          }
+        }
+      }
+    } else if (uri.scheme == "file") {
+      size = uri.path?.let { File(it).length() } ?: 0
+    }
+    return Video(address = uri.toString(), name = name, path = uri.path.takeIf { uri.scheme == "file" }, size = size)
+  }
+
+  companion object {
+    fun folders(videos: List<Video>): List<Folder> = videos.groupBy { it.folderId }
+      .map { (id, inside) -> Folder(id, inside.first().folder, inside) }
+      .sortedBy { it.name.lowercase() }
+
+    fun sorted(videos: List<Video>, by: SortBy): List<Video> = when (by) {
+      SortBy.NEWEST -> videos.sortedByDescending { it.added }
+      SortBy.NAME -> videos.sortedWith(compareBy({ it.tidy.title.lowercase() }, { it.tidy.season ?: 1 }, { it.tidy.episode ?: 0 }, { it.name }))
+      SortBy.LONGEST -> videos.sortedByDescending { it.durationMs }
+      SortBy.LARGEST -> videos.sortedByDescending { it.size }
+    }
+
+    /** Every word has to be somewhere in the title, the file's name or the folder's. */
+    fun search(videos: List<Video>, asked: String): List<Video> {
+      val words = asked.lowercase().split(' ').filter { it.isNotBlank() }
+      if (words.isEmpty()) return emptyList()
+      return videos.filter { video ->
+        val text = "${video.title} ${video.name} ${video.folder}".lowercase()
+        words.all { it in text }
+      }
+    }
+
+    val permissions: Array<String>
+      get() = when {
+        Build.VERSION.SDK_INT >= 34 ->
+          arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+      }
+
+    fun mayRead(context: Context): Boolean = mayReadAllFiles() ||
+      permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    /** Only with this may the app see the subtitle files that lie next to the videos. */
+    fun mayReadAllFiles(): Boolean = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+  }
+}

@@ -1,0 +1,75 @@
+package com.mira.player.ui
+
+import android.os.Build
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.mira.player.App
+import com.mira.player.BuildConfig
+import com.mira.player.data.Decoding
+import com.mira.player.data.Library
+import com.mira.player.data.Settings
+import com.mira.player.player.Goes
+import com.mira.player.player.Heading
+import com.mira.player.player.OnOff
+import com.mira.player.player.OneOf
+
+/** One short page. What belongs to a video is set while watching it. */
+@Composable
+fun SettingsPage(onBack: () -> Unit) {
+  val context = LocalContext.current
+  val settings by App.app.settings.flow.collectAsState()
+  fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
+
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    PageTitle("Settings", onBack)
+
+    Heading("Watching")
+    OnOff("Play the next episode by itself", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
+    OnOff("Small window when you leave", "The video goes on over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
+    OnOff("What did they say?", "Skipping back shows subtitles for the part you missed", settings.helpWhenSkippingBack) { on ->
+      change { it.copy(helpWhenSkippingBack = on) }
+    }
+    Heading("A double tap skips")
+    OneOf(listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
+
+    Heading("Decoding")
+    OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
+      change { it.copy(decoding = how) }
+    }
+    Text(
+      when (settings.decoding) {
+        Decoding.AUTO -> "The phone's video chip where it does well, software for everything else."
+        Decoding.HARDWARE -> "The video chip for everything it accepts. Software only if it can't."
+        Decoding.SOFTWARE -> "Never the video chip. For videos that look wrong otherwise. Uses more battery."
+      },
+      Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    if (Build.VERSION.SDK_INT >= 30) {
+      Heading("Subtitle files")
+      Goes(
+        "Find them next to your videos",
+        if (Library.mayReadAllFiles()) "Allowed" else "Android calls this “access to all files”",
+      ) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+    }
+
+    Text(
+      "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3.",
+      Modifier.padding(horizontal = 12.dp, vertical = 28.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}

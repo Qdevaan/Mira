@@ -1,0 +1,238 @@
+package com.mira.player.player
+
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.util.Rational
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import com.mira.player.App
+import com.mira.player.R
+import com.mira.player.ui.MiraTheme
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlin.math.roundToInt
+
+class PlayerActivity : ComponentActivity(), Frame {
+  private val player get() = App.app.player
+  private val sound by lazy { getSystemService(AudioManager::class.java) }
+
+  override var small by mutableStateOf(false)
+    private set
+
+  private var brightnessNow by mutableFloatStateOf(0.5f)
+  override var brightness: Float
+    get() = brightnessNow
+    set(value) {
+      brightnessNow = value
+      window.attributes = window.attributes.apply { screenBrightness = value }
+    }
+
+  /** Finer than the phone's own steps, so that a slow finger gets somewhere too. */
+  private var volumeNow = 0f
+  override var volume: Float
+    get() {
+      val real = sound.getStreamVolume(AudioManager.STREAM_MUSIC)
+      val most = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+      // Changed with the buttons in the meantime
+      if ((volumeNow * most).roundToInt() != real) volumeNow = real.toFloat() / most
+      return volumeNow
+    }
+    set(value) {
+      volumeNow = value
+      val most = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+      runCatching { sound.setStreamVolume(AudioManager.STREAM_MUSIC, (value * most).roundToInt(), 0) }
+    }
+
+  private val canFloat by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+  override val float: (() -> Unit)? get() = if (canFloat) ({ runCatching { enterPictureInPictureMode(floating()) } }) else null
+
+  override fun close() = finish()
+
+  override fun rotate() {
+    val lying = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    requestedOrientation = if (lying) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    turnedByHand = true
+  }
+
+  private var turnedByHand = false
+
+  /** The buttons of the floating window. */
+  private val pressed = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      when (intent.getStringExtra(DOES)) {
+        "back" -> player.skip(-App.app.settings.now.skipSeconds)
+        "toggle" -> player.toggle()
+        "on" -> player.skip(App.app.settings.now.skipSeconds)
+      }
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    // Not again when Android makes the screen anew
+    if (savedInstanceState == null) open(intent)
+    if (player.video.value == null) return finish()
+
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      hide(WindowInsetsCompat.Type.systemBars())
+    }
+    window.attributes = window.attributes.apply {
+      layoutInDisplayCutoutMode = when {
+        Build.VERSION.SDK_INT >= 30 -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        Build.VERSION.SDK_INT >= 28 -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        else -> layoutInDisplayCutoutMode
+      }
+    }
+    brightnessNow = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f).coerceIn(0.01f, 1f)
+    ContextCompat.registerReceiver(this, pressed, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    listening = true
+
+    setContent {
+      MiraTheme(dark = true) {
+        PlayerScreen(player, this) {
+          AndroidView({ context -> SurfaceView(context).apply { holder.addCallback(canvas) } }, Modifier.fillMaxSize())
+        }
+      }
+    }
+
+    player.paused.onEach { paused ->
+      if (paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }.launchIn(lifecycleScope)
+    player.aspect.filterNotNull().onEach { aspect ->
+      if (!turnedByHand && !small) {
+        requestedOrientation = if (aspect >= 1.0) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+      }
+    }.launchIn(lifecycleScope)
+    if (canFloat) {
+      combine(player.paused, player.aspect) { _, _ -> }.onEach { runCatching { setPictureInPictureParams(floating()) } }.launchIn(lifecycleScope)
+    }
+  }
+
+  private var listening = false
+
+  private val canvas = object : SurfaceHolder.Callback {
+    override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = player.resize(width, height)
+    override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach()
+  }
+
+  /** What another app asks for. The app itself has already told the player what to play. */
+  private fun open(intent: Intent) {
+    val uri: Uri? = when (intent.action) {
+      Intent.ACTION_VIEW -> intent.data
+      Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> LINK.find(text)?.value?.let(Uri::parse) }
+      else -> null
+    }
+    if (uri != null) player.play(App.app.library.outside(uri))
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    open(intent)
+  }
+
+  private fun floating(): PictureInPictureParams {
+    val aspect = (player.aspect.value ?: (16.0 / 9)).coerceIn(0.42, 2.38)
+    val skip = App.app.settings.now.skipSeconds
+    fun button(does: String, icon: Int, text: String) = RemoteAction(
+      Icon.createWithResource(this, icon), text, text,
+      PendingIntent.getBroadcast(this, does.hashCode(), Intent(ACTION).setPackage(packageName).putExtra(DOES, does), PendingIntent.FLAG_IMMUTABLE),
+    )
+    return PictureInPictureParams.Builder()
+      .setAspectRatio(Rational((aspect * 1000).roundToInt(), 1000))
+      .setActions(
+        listOf(
+          button("back", R.drawable.ic_back, "Back $skip seconds"),
+          if (player.paused.value) button("toggle", R.drawable.ic_play, "Play") else button("toggle", R.drawable.ic_pause, "Pause"),
+          button("on", R.drawable.ic_on, "On $skip seconds"),
+        ),
+      )
+      .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(floatsBySelf()) }
+      .build()
+  }
+
+  private fun floatsBySelf() = App.app.settings.now.floatWhenLeaving && !player.paused.value && player.loaded.value
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (Build.VERSION.SDK_INT < 31 && canFloat && floatsBySelf()) float?.invoke()
+  }
+
+  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    small = isInPictureInPictureMode
+    // The floating window was closed
+    if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    player.setPaused(true)
+  }
+
+  override fun onDestroy() {
+    if (listening) unregisterReceiver(pressed)
+    if (isFinishing) player.stop()
+    super.onDestroy()
+  }
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    val skip = App.app.settings.now.skipSeconds
+    when (keyCode) {
+      KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> player.toggle()
+      KeyEvent.KEYCODE_MEDIA_PLAY -> player.setPaused(false)
+      KeyEvent.KEYCODE_MEDIA_PAUSE -> player.setPaused(true)
+      KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> player.skip(-skip)
+      KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> player.skip(skip)
+      KeyEvent.KEYCODE_MEDIA_NEXT -> player.playNext()
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS -> player.playPrevious()
+      else -> return super.onKeyDown(keyCode, event)
+    }
+    return true
+  }
+
+  private companion object {
+    const val ACTION = "com.mira.player.FLOATING"
+    const val DOES = "does"
+    val LINK = Regex("""https?://\S+""")
+  }
+}

@@ -1,0 +1,86 @@
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.kotlin.serialization)
+}
+
+// The number of the build on GitHub, so that a newer one always installs over an older one
+val build = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+
+val signing = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+  Properties().apply { file.inputStream().use(::load) }
+}
+
+android {
+  namespace = "com.mira.player"
+  compileSdk = 37
+
+  defaultConfig {
+    applicationId = "com.mira.player"
+    minSdk = 26
+    targetSdk = 36
+    versionCode = build
+    versionName = "1.0.$build"
+  }
+
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "x86_64")
+      isUniversalApk = false
+    }
+  }
+
+  signingConfigs {
+    if (signing != null) {
+      create("release") {
+        storeFile = rootProject.file(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("keyPassword")
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = signingConfigs.findByName("release")
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
+
+  testOptions.unitTests.isReturnDefaultValues = true
+
+  packaging {
+    // Compressed in the APK, which makes the download much smaller
+    jniLibs.useLegacyPackaging = true
+    resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+  }
+}
+
+dependencies {
+  implementation(platform(libs.compose.bom))
+  implementation(libs.activity.compose)
+  implementation(libs.appcompat)
+  implementation(libs.compose.ui)
+  implementation(libs.compose.material3)
+  implementation(libs.compose.icons)
+  implementation(libs.serialization.json)
+  implementation(libs.mpv)
+  testImplementation(libs.junit)
+}
