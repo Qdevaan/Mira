@@ -14,7 +14,8 @@ data class Line(val startMs: Long, val endMs: Long, val text: String)
 /** Reads subtitle files and finds words in them. */
 object Lines {
   private val ARROW = Regex("""(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})""")
-  private val TAGS = Regex("""<[^>]{0,80}>|\{\\[^}]*}""")
+  // Android wants the closing bracket escaped too, and says so only on the phone
+  private val TAGS = Regex("""<[^>]{0,80}>|\{\\[^\}]*\}""")
   private val DRAWING = Regex("""\\p[1-9]""")
   private val MARKS = Regex("""\p{Mn}+""")
 

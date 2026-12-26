@@ -46,7 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,7 +113,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   val waiting by player.waiting.collectAsState()
   val ended by player.ended.collectAsState()
   val trouble by player.trouble.collectAsState()
-  val position by player.positionMs.collectAsState()
+  // Only read where it is shown, so that nothing is drawn anew while just the video is on the screen
+  val position = player.positionMs.collectAsState()
   val duration by player.durationMs.collectAsState()
   val chapters by player.chapters.collectAsState()
   val aspect by player.aspect.collectAsState()
@@ -154,8 +157,9 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       sign = null
     }
   }
-  LaunchedEffect(away, loaded) {
-    if (away != null && loaded) {
+  LaunchedEffect(controls && !locked && panel == null) { player.raiseSubtitles(controls && !locked && panel == null) }
+  LaunchedEffect(away, loaded, paused) {
+    if (away != null && loaded && !paused) {
       delay(12_000)
       player.forgetAway()
     }
@@ -224,7 +228,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       if (locked || duration <= 0) return
       // From one side to the other is a minute and a half, or all of a short video
       val whole = minOf(duration, 90_000L)
-      target = ((target ?: position) + (by * whole).toLong()).coerceIn(0, duration)
+      target = ((target ?: position.value) + (by * whole).toLong()).coerceIn(0, duration)
       player.preview.show(target)
     }
 
@@ -283,7 +287,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).padding(bottom = 104.dp)) {
       PreviewCard(
         player.preview, target != null && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f),
-        target ?: position, duration, target?.let { Chapter.at(chapters, it) }?.takeIf { chapters.size > 1 }?.title,
+        target ?: 0L, duration, target?.let { Chapter.at(chapters, it) }?.takeIf { chapters.size > 1 }?.title,
       )
     }
 
@@ -297,12 +301,12 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         },
         onPrevious = player::playPrevious, onNext = player::playNext,
         onSubtitles = { panel = Panel.SUBTITLES }, onMore = { panel = Panel.MORE },
-        time = "${clock(target ?: position)} / ${clock(duration)}",
-        chapter = Chapter.at(chapters, target ?: position)?.takeIf { chapters.size > 1 }?.title,
+        time = "${clock(target ?: position.value)} / ${clock(duration)}",
+        chapter = Chapter.at(chapters, target ?: position.value)?.takeIf { chapters.size > 1 }?.title,
         onChapter = { panel = Panel.CHAPTERS },
       ) {
         Timeline(
-          positionMs = target ?: position, durationMs = duration, chapters = chapters, dragging = target != null,
+          positionMs = target ?: position.value, durationMs = duration, chapters = chapters, dragging = target != null,
           onDrag = {
             target = it
             player.preview.show(it)
@@ -318,7 +322,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
 
     if (loaded && trouble == null && !locked && panel == null && target == null && !ended) {
-      Offers(away, recap, skip?.takeIf { controls || position - it.startMs < 10_000 }, raised = controls, player)
+      Offers(away, recap, skip, position, controls, player)
     }
 
     trouble?.let { Trouble(it, player.next, player::playNext, frame::close) }
@@ -377,6 +381,19 @@ private fun Controls(
   onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSubtitles: () -> Unit, onMore: () -> Unit,
   time: String, chapter: String?, onChapter: () -> Unit, timeline: @Composable () -> Unit,
 ) {
+  // In the middle of the picture, wherever the camera is
+  if (!only && loaded) {
+    Box(Modifier.fillMaxSize()) {
+      Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        if (hasPrevious) RoundButton(Icons.Rounded.SkipPrevious, "Previous video", 54.dp, onClick = onPrevious) else if (hasNext) Spacer(Modifier.size(54.dp))
+        RoundButton(
+          if (ended) Icons.Rounded.Replay else if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+          if (ended) "Play again" else if (paused) "Play" else "Pause", 78.dp, onClick = onToggle,
+        )
+        if (hasNext) RoundButton(Icons.Rounded.SkipNext, "Next video", 54.dp, onClick = onNext) else if (hasPrevious) Spacer(Modifier.size(54.dp))
+      }
+    }
+  }
   Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 20.dp, vertical = 14.dp)) {
     if (!only) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -392,27 +409,17 @@ private fun Controls(
           }
         }
       }
-      if (loaded) {
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-          if (hasPrevious) RoundButton(Icons.Rounded.SkipPrevious, "Previous video", 54.dp, onClick = onPrevious) else if (hasNext) Spacer(Modifier.size(54.dp))
-          RoundButton(
-            if (ended) Icons.Rounded.Replay else if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-            if (ended) "Play again" else if (paused) "Play" else "Pause", 78.dp, onClick = onToggle,
-          )
-          if (hasNext) RoundButton(Icons.Rounded.SkipNext, "Next video", 54.dp, onClick = onNext) else if (hasPrevious) Spacer(Modifier.size(54.dp))
-        }
-      }
     }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 4.dp)) {
       Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(time, color = Color.White, style = MaterialTheme.typography.labelLarge)
-        if (chapter != null) {
-          Text(
-            "·  $chapter", Modifier.weight(1f, fill = false).clip(CircleShape).clickable(onClick = onChapter).padding(horizontal = 6.dp, vertical = 6.dp),
+        // All that is left, so that the buttons stand at the edge
+        Box(Modifier.weight(1f)) {
+          if (chapter != null) Text(
+            "·  $chapter", Modifier.clip(CircleShape).clickable(onClick = onChapter).padding(horizontal = 6.dp, vertical = 6.dp),
             color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
           )
         }
-        Spacer(Modifier.weight(1f))
         if (!only) {
           RoundButton(Icons.Rounded.Subtitles, "Subtitles and sound", onClick = onSubtitles)
           RoundButton(Icons.Rounded.MoreHoriz, "More", onClick = onMore)
@@ -469,7 +476,9 @@ private fun BoxScope.Signs(sign: Sign?, faster: Boolean, helping: Boolean) {
 
 /** One button in the corner, for what may be wanted right now. Never two. */
 @Composable
-private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skip: Skip?, raised: Boolean, player: Player) {
+private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, position: State<Long>, raised: Boolean, player: Player) {
+  val fresh by remember(skippable) { derivedStateOf { skippable != null && position.value - skippable.startMs < 10_000 } }
+  val skip = skippable?.takeIf { raised || fresh }
   val icon = if (recap == null && away != null) Icons.Rounded.Replay else Icons.Rounded.SkipNext
   val text = when {
     recap != null -> "Back to where I was"

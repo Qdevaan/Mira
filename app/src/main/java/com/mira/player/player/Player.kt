@@ -140,6 +140,8 @@ class Player(private val app: App) {
   private var goingToMs = 0L
   private var chipWatch: Job? = null
   private var chipGaveUp = false
+  private var previewing = false
+  private var raised = false
 
   private var surface: Surface? = null
   private var waitingForSurface: (() -> Unit)? = null
@@ -180,6 +182,14 @@ class Player(private val app: App) {
           chipWatch?.cancel()
           if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms")
           askedAt = 0
+          // Not before: the first picture shouldn't have to share the phone with it
+          if (!previewing) {
+            previewing = true
+            scope.launch {
+              delay(700)
+              _video.value?.takeIf { _loaded.value && previewing }?.let(preview::open)
+            }
+          }
         }
         MPV.mpvEvent.MPV_EVENT_END_FILE -> if (data["reason"]?.asString() == "error") onTrouble(data["file_error"]?.asString())
       }
@@ -217,6 +227,7 @@ class Player(private val app: App) {
     _ended.value = false
     _helpUntilMs.value = null
     chipWatch?.cancel()
+    previewing = false
     if (chipGaveUp) {
       chipGaveUp = false
       setDecoding(app.settings.now.decoding)
@@ -259,7 +270,6 @@ class Player(private val app: App) {
     _loaded.value = true
     val seen = app.seen.now[video.key]
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
-    preview.open(video)
     session.show(video)
     val picture = mpv.getPropertyString("current-tracks/video/codec")
     val sound = mpv.getPropertyString("current-tracks/audio/codec")
@@ -474,7 +484,7 @@ class Player(private val app: App) {
     chipWatch = scope.launch {
       delay(6_000)
       val local = _video.value?.uri?.scheme.let { it == "content" || it == "file" }
-      if (!local || surface == null || app.settings.now.decoding != Decoding.AUTO || decoder.value.let { it.isNullOrEmpty() || it == "no" }) return@launch
+      if (!local || surface == null || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
       Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
       chipGaveUp = true
       mpv.setPropertyString("hwdec", "no")
@@ -482,9 +492,16 @@ class Player(private val app: App) {
     }
   }
 
+  /** Subtitles make room for the buttons. */
+  fun raiseSubtitles(on: Boolean) {
+    if (raised == on) return
+    raised = on
+    setLook(app.settings.now.subtitleLook)
+  }
+
   private fun setLook(look: SubtitleLook) {
     mpv.setPropertyDouble("sub-scale", look.scale)
-    mpv.setPropertyInt("sub-pos", look.position)
+    mpv.setPropertyInt("sub-pos", if (raised) minOf(look.position, 78) else look.position)
     mpv.setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else "#FFFFFFFF")
     mpv.setPropertyString("sub-border-style", if (look.box) "background-box" else "outline-and-shadow")
     mpv.setPropertyString("sub-back-color", if (look.box) "#B0000000" else "#00000000")

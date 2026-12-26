@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.PixelCopy
@@ -116,10 +117,7 @@ class PlayerActivity : ComponentActivity(), Frame {
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
 
-    WindowCompat.getInsetsController(window, window.decorView).apply {
-      systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-      hide(WindowInsetsCompat.Type.systemBars())
-    }
+    hideBars()
     window.attributes = window.attributes.apply {
       layoutInDisplayCutoutMode = when {
         Build.VERSION.SDK_INT >= 30 -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -163,9 +161,12 @@ class PlayerActivity : ComponentActivity(), Frame {
     val view = screen?.takeIf { it.holder.surface?.isValid == true } ?: return false
     return suspendCancellableCoroutine { waiting ->
       try {
-        PixelCopy.request(view, from, into, { result -> waiting.resume(result == PixelCopy.SUCCESS) }, view.handler ?: Handler(Looper.getMainLooper()))
-      } catch (_: IllegalArgumentException) {
-        // The picture just went away
+        PixelCopy.request(view, from, into, { result ->
+          if (result != PixelCopy.SUCCESS) Log.w("Mira", "no colours from the picture: $result")
+          waiting.resume(result == PixelCopy.SUCCESS)
+        }, view.handler ?: Handler(Looper.getMainLooper()))
+      } catch (gone: IllegalArgumentException) {
+        Log.w("Mira", "no picture to take colours from", gone)
         waiting.resume(false)
       }
     }
@@ -226,6 +227,19 @@ class PlayerActivity : ComponentActivity(), Frame {
     small = isInPictureInPictureMode
     // The floating window was closed
     if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+  }
+
+  private fun hideBars() {
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      hide(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
+  /** They come back with every dialog, and may ignore what was asked before the window was there. */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) hideBars()
   }
 
   override fun onStart() {

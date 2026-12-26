@@ -2,6 +2,7 @@ package com.mira.player.player
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.mira.player.data.Inside
 import com.mira.player.data.Line
 import com.mira.player.data.Lines
@@ -51,7 +52,7 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
     held = wanted
     _state.value = State.Reading
     job = scope.launch(Dispatchers.IO) {
-      val lines = runCatching { if (track.file != null) fromFile(track.file, added) else fromVideo(video, track) { isActive } }.getOrNull()
+      val lines = runCatching { if (track.file != null) fromFile(track.file, added) else fromVideo(video, track) { isActive } }.onFailure { Log.w("Mira", "can't read the subtitles", it) }.getOrNull()
       if (!isActive) return@launch
       _state.value = if (lines.isNullOrEmpty()) State.None("The subtitles of this video can be shown, but not searched.") else State.Read(lines, track)
     }

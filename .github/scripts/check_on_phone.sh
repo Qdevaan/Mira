@@ -136,7 +136,7 @@ state() {
 
 # Prints how colourful the middle of the screen is. A black picture has nearly nothing.
 colour() {
-  ffmpeg -hide_banner -loglevel error -i "$1" -vf 'crop=iw/2:ih/2,signalstats,metadata=print:file=-' -f null - < /dev/null | sed -n 's/.*SATAVG=//p' | head -1
+  ffmpeg -hide_banner -loglevel error -i "$1" -vf "crop=${CROP:-iw/2:ih/2},signalstats,metadata=print:file=-" -f null - < /dev/null | sed -n 's/.*SATAVG=//p' | head -1
 }
 
 # Both have to be there: time that passes and a picture. <file> <name for the picture>
@@ -213,6 +213,18 @@ hold() { HOLD=yes tap "$1"; }
 
 pause() { adb shell input keyevent MEDIA_PAUSE; sleep 1; }
 
+# Brings the buttons of the player. A tap hides them if they are there already. <x> <y> of a free place
+buttons() {
+  local try
+  pause
+  for try in 1 2 3; do
+    if reads 'More'; then return 0; fi
+    adb shell input tap "${1:-1200}" "${2:-300}"
+    sleep 1
+  done
+  if ! reads 'More'; then fault 'The buttons do not come'; fi
+}
+
 check_screens() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 6
@@ -224,9 +236,7 @@ check_screens() {
   sleep 1
   plays 'An episode' 3-playing
   # The middle of the screen brings the buttons
-  pause
-  adb shell input tap 1200 300
-  sleep 1
+  buttons
   shot 4-buttons
   tap 'Subtitles and sound'
   sleep 2
@@ -235,6 +245,8 @@ check_screens() {
   sleep 1
   shot 6-sound
   tap 'Clearer'
+  adb shell input swipe 2000 950 2000 400 400
+  sleep 1
   tap 'Even volume'
   sleep 1
   tap 'Close'
@@ -242,9 +254,7 @@ check_screens() {
   adb shell input keyevent MEDIA_PLAY
   sleep 4
   plays 'With clearer voices' 7-filters
-  pause
-  adb shell input tap 1200 300
-  sleep 1
+  buttons
   tap 'More'
   sleep 2
   shot 8-more
@@ -257,8 +267,7 @@ check_screens() {
   at=$(state)
   if [ "${at#* }" -lt 29000 ] || [ "${at#* }" -gt 45000 ]; then fault "The chapter begins at 30 s, but the player is at $at"; fi
   # A finger that stays on the timeline
-  adb shell input tap 1200 300
-  sleep 1
+  buttons
   (adb shell input swipe 400 960 1500 960 6000 || true) &
   sleep 4
   shot 10-preview
@@ -276,8 +285,9 @@ check_screens() {
   adb shell input keyevent HOME
   sleep 3
   shot 14-floating
-  if ! on_phone 'dumpsys activity activities' | grep -q 'mode=pinned'; then fault 'No floating window opened'; fi
-  plays 'In the floating window' 15-floating
+  if ! on_phone 'dumpsys activity activities' | grep -qi pinned; then fault 'No floating window opened'; fi
+  # It is in the lower right
+  CROP=iw*0.4:ih*0.1:iw*0.5:ih*0.82 plays 'In the floating window' 15-floating
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
   sleep 3
   shot 16-home-and-floating
@@ -301,9 +311,7 @@ check_screens() {
   tap '25 Dec 2026, 14:30'
   sleep 2
   plays 'An upright video' 20-upright
-  pause
-  adb shell input tap 540 500
-  sleep 1
+  buttons 540 500
   tap 'More'
   sleep 2
   shot 21-upright-more
@@ -318,10 +326,8 @@ check_screens() {
   sleep 2
   WHICH=head tap 'Episode 1'
   sleep 5
-  pause
-  adb shell input tap 1200 300
-  sleep 1
-  adb shell input tap 2230 960
+  buttons
+  adb shell input tap 2230 985
   sleep 1
   adb shell input keyevent MEDIA_PLAY
   sleep 5
@@ -417,10 +423,12 @@ check_extras() {
   tap 'Blue Planet'
   sleep 2
   tap 'Continue episode 1'
-  sleep 3
+  sleep 4
+  pause
   shot 1-where-was-i
   tap '5 days ago. Where was I[?]'
-  sleep 3
+  sleep 2
+  pause
   is_at 30 60 'Where was I?'
   shot 2-recap
   tap 'Back to where I was'
@@ -428,9 +436,7 @@ check_extras() {
   is_at 91 115 'Back to where I was'
 
   # What was said
-  pause
-  adb shell input tap 1200 300
-  sleep 1
+  buttons
   tap 'Subtitles and sound'
   sleep 1
   tap 'Search what was said'
@@ -452,7 +458,9 @@ check_extras() {
   # An intro that the chapters know, and the light around the picture
   put_data settings.json '{"glow":true}'
   open_video "$MOVIES/With intro.mkv"
-  sleep 6
+  sleep 9
+  buttons
+  sleep 3
   shot 6-skip-and-glow
   local bar
   bar=$(ffmpeg -hide_banner -loglevel error -i "$OUT/6-skip-and-glow.png" -vf 'crop=60:ih/2:140:ih/4,signalstats,metadata=print:file=-' -f null - < /dev/null | sed -n 's/.*YAVG=//p' | head -1)
@@ -483,7 +491,7 @@ check_extras() {
   tap 'Delete 1 video, .*'
   sleep 3
   shot 9-android-asks
-  tap 'Allow'
+  tap '[Aa][Ll][Ll][Oo][Ww]'
   sleep 4
   if [ "$(on_phone "ls '$film' /sdcard/DCIM/Camera/Copy.mkv 2>/dev/null | wc -l")" != 1 ]; then fault 'Not exactly one of two copies was deleted'; fi
   adb shell am force-stop "$PKG"
@@ -492,8 +500,7 @@ check_extras() {
 }
 
 put_intro_by_hand() {
-  adb shell input tap 1200 300
-  sleep 1
+  buttons
   tap 'More'
   sleep 1
   tap 'Skip the intro'
