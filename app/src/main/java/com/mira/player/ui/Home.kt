@@ -420,7 +420,7 @@ private fun Start(
         }
       }
     }
-    if (shelves.empty) whole("empty") { Instead(Glyphs.Videos, tr("There are no videos on this phone yet."), action = tr("Play a link"), onAction = onLink) }
+    if (shelves.empty) whole("empty") { Middle { Instead(Glyphs.Videos, tr("There are no videos on this phone yet."), action = tr("Play a link"), onAction = onLink) } }
     if (others.isNotEmpty()) {
       shelf(tr("Continue watching")) {
         items(others, { it.address }) { video -> VideoCard(video, seen[video.key], onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
@@ -476,7 +476,7 @@ private fun Found(
     if (address != null) {
       whole("link") { Solid(tr("Play this link"), Modifier.fillMaxWidth().padding(Space.l), Glyphs.Play, plays = true) { onLink(address) } }
     } else if (found.isEmpty()) {
-      whole("nothing") { Instead(Glyphs.Search, tr("Nothing found for “{0}”.", asked.trim()), action = tr("Clear the search"), onAction = onClear) }
+      whole("nothing") { Middle { Instead(Glyphs.Search, tr("Nothing found for “{0}”.", asked.trim()), action = tr("Clear the search"), onAction = onClear) } }
     }
     items(found, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, shelves.queueOf(it)) } }
   }

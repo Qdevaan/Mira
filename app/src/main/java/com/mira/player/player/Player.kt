@@ -554,7 +554,6 @@ class Player(private val app: App) {
 
   private fun onTrouble(reason: String?) {
     val video = _video.value
-    Log.w(TAG, "can't open ${video?.named}: $reason")
     // Sound without a frame around it is hard to tell from noise. Its name says what it is
     val kind = video?.takeIf { !it.streamed && reason != null && !helped }?.let { Bare.kindOf(it.name) }
     if (kind != null) {
@@ -567,6 +566,7 @@ class Player(private val app: App) {
         setPropertyBoolean("pause", false)
       }
     }
+    Log.w(TAG, "can't open ${video?.named}: $reason")
     _barred.value = video != null && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
     _trouble.value = when {
       _video.value?.far == true -> tr("This video can't be read from your PC. Is it on, and on the same Wi-Fi?")

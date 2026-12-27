@@ -75,7 +75,7 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
         }
       }
     }
-    if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) }
+    if (sorted.isEmpty()) whole("nothing") { Middle { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) } }
     items(sorted, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, sorted) } }
   }
 }
@@ -93,7 +93,7 @@ internal fun CollectionPage(name: String, videos: List<Video>, seen: Map<String,
   var asking by remember { mutableStateOf(false) }
   Rows {
     whole("title") { PageTitle(name, onBack) { Tap(Glyphs.Delete, tr("Delete the collection")) { asking = true } } }
-    if (videos.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) }
+    if (videos.isEmpty()) whole("nothing") { Middle { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) } }
     items(videos, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
   }
   if (asking) {
@@ -264,13 +264,18 @@ internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (V
     if (shut) whole("code") { NeedsCode() }
     if (videos.isEmpty() && !shut) {
       whole("nothing") {
-        when {
-          !looked -> RowBones(3)
-          !Vault.mayMove(context) -> Instead(
-            Glyphs.Lock, tr("Mira isn't allowed to open the private folder."), detail = tr("Android calls it “access to all files”. Without it, videos can't be put out of sight."),
-            action = tr("Open settings"),
-          ) { runCatching { context.startActivity(if (Build.VERSION.SDK_INT >= 30) allFilesPage(context.packageName) else appPage(context.packageName)) } }
-          else -> Instead(Glyphs.Lock, tr("Nothing is private yet."), detail = tr("Hold a video and choose “Make it private”. It then only shows up here."), action = tr("Go back"), onAction = onBack)
+        if (!looked) {
+          RowBones(3)
+        } else {
+          Middle {
+            when {
+              !Vault.mayMove(context) -> Instead(
+                Glyphs.Lock, tr("Mira isn't allowed to open the private folder."), detail = tr("Android calls it “access to all files”. Without it, videos can't be put out of sight."),
+                action = tr("Open settings"),
+              ) { runCatching { context.startActivity(if (Build.VERSION.SDK_INT >= 30) allFilesPage(context.packageName) else appPage(context.packageName)) } }
+              else -> Instead(Glyphs.Lock, tr("Nothing is private yet."), detail = tr("Hold a video and choose “Make it private”. It then only shows up here."), action = tr("Go back"), onAction = onBack)
+            }
+          }
         }
       }
     }

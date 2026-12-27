@@ -124,13 +124,13 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
     val trouble = look.trouble
     if (trouble != null) {
       val password = trouble == Pcs.PASSWORD
-      whole("trouble") { Instead(if (password) Glyphs.Lock else Glyphs.Computer, trouble, action = if (password) tr("Sign in again") else tr("Try again")) { if (password) signing = true else again++ } }
+      whole("trouble") { Middle { Instead(if (password) Glyphs.Lock else Glyphs.Computer, trouble, action = if (password) tr("Sign in again") else tr("Try again")) { if (password) signing = true else again++ } } }
     } else if (listing == null) {
       whole("looking") { RowBones(5, picture = path.isNotEmpty()) }
     } else {
       if (listing.folders.isEmpty() && listing.videos.isEmpty()) {
         whole("nothing") {
-          Instead(Glyphs.Folder, if (path.isEmpty()) tr("This PC shares no folders with you.") else tr("There are no videos in this folder."), action = tr("Search again")) { again++ }
+          Middle { Instead(Glyphs.Folder, if (path.isEmpty()) tr("This PC shares no folders with you.") else tr("There are no videos in this folder."), action = tr("Search again")) { again++ } }
         }
       }
       items(listing.folders, { "folder $it" }) { name -> PlaceRow(name) { onFolder(if (path.isEmpty()) name else "$path/$name") } }

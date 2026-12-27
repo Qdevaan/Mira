@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="play_link">Lire le lien dans Mira</string>
+    <string name="load_link">Télécharger avec Mira</string>
+</resources>

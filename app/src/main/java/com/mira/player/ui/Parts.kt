@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.rotate
@@ -411,6 +412,16 @@ fun Instead(icon: ImageVector, text: String, modifier: Modifier = Modifier, deta
     if (action != null) Solid(action, Modifier.padding(top = Space.l), onClick = onAction)
   }
 }
+
+/** Around [Instead] on a page that scrolls, so that it doesn't stick to the top there. */
+@Composable
+fun Middle(content: @Composable () -> Unit) {
+  val high = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+  Box(Modifier.fillMaxWidth().heightIn(min = high * MIDDLE), contentAlignment = Alignment.Center) { content() }
+}
+
+/** So much of the screen is left below a title. */
+private const val MIDDLE = 0.6f
 
 /** Where something will be in a moment. It stands still: it is mostly gone before one could see it move. */
 @Composable

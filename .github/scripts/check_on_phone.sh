@@ -11,6 +11,7 @@
 # "many" fills the phone with 5000 videos,
 # "load" downloads files and streams from a server on this computer, and looks whether everything arrived,
 # "packed" tries the look of subtitles, the colours, the shape, old letters and all pages of the settings,
+# "words" goes through the main pages in four other languages, two of them written from the right,
 # "update" gets a new version from a server that behaves like GitHub, and installs it,
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
@@ -252,7 +253,15 @@ check_codecs() {
   fi
   if [ "${WHOLE:-codecs}" = codecs ]; then adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
   if [ "${WHOLE:-codecs}" = codecs ]; then
-    sleep 3
+    # Once it is allowed, the video begins by itself when one comes back to it
+    adb shell input keyevent HOME
+    sleep 2
+    adb logcat -c || true
+    open_app
+    sleep 5
+    shot 0-allowed
+    if ! on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after' > /dev/null; then fault 'After allowing it the video does not begin by itself'; fi
+    go_back
     open_app
     sleep 3
     shot 0-first-page
@@ -293,7 +302,7 @@ TXT
       -i "$work/chapters.txt" -map 0:v -map 1:a -map 1:a -map 2 -map_metadata 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -g 50 -c:a aac -c:s srt \
       -metadata:s:a:0 language=eng -metadata:s:a:1 language=deu -metadata:s:s:0 language=eng -disposition:s:0 0 "$work/videos/Blue.Planet.S01E0$n.1080p.x264.mkv" < /dev/null
   done
-  if [ "$PART" = extras ]; then
+  if [ "$PART" = extras ] || [ "$PART" = words ]; then
     printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=26\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1\nSTART=26\nEND=60\ntitle=Part one\n' > "$work/intro.txt"
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=960x720:r=25:d=60' -f lavfi -i 'sine=f=330:d=60' -i "$work/intro.txt" -map 0 -map 1 -map_metadata 2 \
       -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/With intro.mkv" < /dev/null
@@ -2276,7 +2285,7 @@ check_load() {
   adb shell svc wifi enable
   for n in $(seq 40); do
     look
-    seen=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*/s[,"]' | wc -l)
+    seen=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*/s[,"]' | wc -l || true)
     if [ "$seen" -ge 2 ]; then break; fi
     sleep 1
   done
@@ -2323,6 +2332,77 @@ check_load() {
   shot 42-key
 }
 
+# The words of the app in the language that is tried
+say() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]])' "app/src/main/assets/words/$language.json" "$1"; }
+
+# <picture> keeps what is on the screen, and what of it is still English
+page() {
+  sleep 1
+  shot "$1"
+  on_phone 'cat /data/local/tmp/ui.xml' > "$work/page.xml"
+  python3 - "$work/page.xml" "app/src/main/assets/words/$language.json" "$1" >> "$OUT/english.txt" <<'PY'
+import html, json, re, sys
+words = set(json.load(open(sys.argv[2], encoding='utf-8')))
+for one in re.findall(r'(?:text|content-desc)="([^"]+)"', open(sys.argv[1], encoding='utf-8').read()):
+    one = html.unescape(one)
+    if one in words and json.load(open(sys.argv[2], encoding='utf-8'))[one] != one: print(sys.argv[3], 'ENGLISH', one, sep=': ')
+    elif re.search(r'[A-Za-z]{3}', one): print(sys.argv[3], one, sep=': ')
+PY
+}
+
+check_words() {
+  local language try
+  for language in ur ar de hi; do
+    adb shell am force-stop "$PKG"
+    on_phone "rm -f /data/data/$PKG/files/seen.json"
+    put_data settings.json "{\"language\":\"$language\"}"
+    open_app
+    look
+    expect "$(say 'Search your videos')" "The first page is not in $language"
+    page "$language-1-home"
+    hold 'With intro'
+    look
+    page "$language-2-options"
+    go_back
+    tap "$(say 'Settings')"
+    sleep 1
+    look
+    page "$language-3-settings"
+    for try in 'Watching:4-watching' 'Subtitles:5-subtitles' 'Downloads:6-downloads'; do
+      tap "$(say "${try%%:*}")"
+      sleep 1
+      look
+      page "$language-${try##*:}"
+      go_back
+    done
+    go_back
+    tap "$(say 'Play a link')"
+    sleep 1
+    look
+    page "$language-7-link"
+    adb shell am force-stop "$PKG"
+    open_video "$MOVIES/With intro.mkv"
+    sleep 6
+    pause
+    for try in 1 2 3; do
+      if reads "$(say 'More')"; then break; fi
+      adb shell input tap 1200 300
+      sleep 1
+    done
+    page "$language-8-player"
+    tap "$(say 'More')"
+    sleep 1
+    look
+    page "$language-9-more"
+    tap "$(say 'Speed')"
+    sleep 1
+    look
+    page "$language-10-speed"
+    adb shell am force-stop "$PKG"
+  done
+  if grep -q ENGLISH "$OUT/english.txt"; then fault "Some words stay English: $(grep -c ENGLISH "$OUT/english.txt")"; fi
+}
+
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
 case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; update) : & ;; *) make_story & ;; esac
 making=$!
@@ -2338,7 +2418,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

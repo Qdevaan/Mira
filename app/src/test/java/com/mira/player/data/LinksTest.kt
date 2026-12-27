@@ -78,4 +78,19 @@ class LinksTest {
     assertEquals(40, shelves.folders.size)
     assertTrue("$ms ms", ms < 1_000)
   }
+
+  @Test
+  fun whatCameLatelyIsAShelfOfItsOwn() {
+    val now = 1_800_000_000L
+    val day = 24L * 60 * 60
+    val videos = (0..29).map { Video(address = "content://$it", name = "Clip $it.mp4", size = it + 1L, folderId = 1, folder = "Camera", added = now - it * day) }
+    val seen = mapOf(videos[1].key to Seen(positionMs = 60_000, durationMs = 100_000), videos[2].key to Seen(durationMs = 100_000, done = true))
+    val shelves = Shelves.of(videos.shuffled(), seen, emptyList(), emptyList(), emptyMap(), posters = false, now = now * 1000)
+    // The newest first, without the one that was begun and the one that was watched
+    assertEquals(listOf(0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13).map { videos[it].address }, shelves.fresh.map { it.address })
+    // Three weeks later nothing of it is new
+    assertTrue(Shelves.of(videos, seen, emptyList(), emptyList(), emptyMap(), posters = false, now = (now + 21 * day) * 1000).fresh.isEmpty())
+    // With a few videos the folders show the same
+    assertTrue(Shelves.of(videos.take(4), emptyMap(), emptyList(), emptyList(), emptyMap(), posters = false, now = now * 1000).fresh.isEmpty())
+  }
 }

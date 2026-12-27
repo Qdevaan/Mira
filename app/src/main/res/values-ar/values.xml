@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="play_link">تشغيل الرابط في Mira</string>
+    <string name="load_link">التنزيل بواسطة Mira</string>
+</resources>

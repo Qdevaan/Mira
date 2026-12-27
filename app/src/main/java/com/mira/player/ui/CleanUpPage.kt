@@ -73,15 +73,17 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
         }
       } else if (shown.isEmpty()) {
         item("nothing") {
-          Instead(
-            Glyphs.Check,
-            when (kind) {
-              Kind.WATCHED -> tr("You haven't finished any videos yet.")
-              Kind.COPIES -> tr("There are no duplicate videos.")
-              Kind.LARGE -> tr("No video is larger than 1 GB.")
-            },
-            action = tr("Go back"), onAction = onBack,
-          )
+          Middle {
+            Instead(
+              Glyphs.Check,
+              when (kind) {
+                Kind.WATCHED -> tr("You haven't finished any videos yet.")
+                Kind.COPIES -> tr("There are no duplicate videos.")
+                Kind.LARGE -> tr("No video is larger than 1 GB.")
+              },
+              action = tr("Go back"), onAction = onBack,
+            )
+          }
         }
       } else if (kind == Kind.COPIES) {
         item("pick") { Quiet(tr("Select all but one of each")) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
