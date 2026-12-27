@@ -2849,6 +2849,20 @@ wait_for() {
   fault "It never says: $2"
 }
 
+# [none]: waits until there is a network, or none. The test phone takes its time with mobile data.
+online() {
+  local n now
+  for n in $(seq 40); do
+    now=$(on_phone 'dumpsys connectivity' | grep -m 1 -oE 'Active default network: [a-z0-9]+' || true)
+    case "$now" in
+      *none) if [ "${1:-}" = none ]; then return 0; fi ;;
+      *[0-9]) if [ -z "${1:-}" ]; then return 0; fi ;;
+    esac
+    sleep 1
+  done
+  return 1
+}
+
 # <address, below the server's>
 look_at() {
   adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/$1'" -n "$PKG/.MainActivity" > /dev/null
@@ -2949,9 +2963,19 @@ check_load() {
   arrived 'Only the sound' "$work/tide.m4a" 'audio:eng' 20
   shot 21-all-saved
 
-  # Two at the same time, and not over mobile data by itself
+  # Without any connection it says so, at the top, even if the list was further down
   adb shell svc wifi disable
-  sleep 8
+  adb shell svc data disable
+  online none || fault 'The phone does not go offline'
+  adb shell input swipe 540 1700 540 700 300
+  sleep 1
+  adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/slow/Open.Sea.2021.1080p.mkv'" -n "$PKG/.MainActivity" > /dev/null
+  wait_for 20 'No connection.*'
+  shot 22-offline
+
+  # Two at the same time, and not over mobile data by itself
+  adb shell svc data enable
+  online || { adb shell svc data disable; sleep 3; adb shell svc data enable; online || fault 'The test phone gets no mobile data'; }
   for n in 1 2; do
     look_at slow/Open.Sea.2021.1080p.mkv
     tap 'Download, [^"]*'

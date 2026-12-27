@@ -197,6 +197,9 @@ class FetchTest {
       }
     }
     assertTrue(Fetch.why(java.net.UnknownHostException("x")).startsWith("No connection"))
+    val unreachable = java.net.ConnectException("Failed to connect to /10.0.0.1:80").apply { initCause(java.io.IOException("connect failed: ENETUNREACH (Network is unreachable)")) }
+    assertTrue(Fetch.why(unreachable).startsWith("No connection"))
+    assertTrue(Fetch.why(java.io.IOException("connection reset")).startsWith("The connection breaks off"))
   }
 
   @Test

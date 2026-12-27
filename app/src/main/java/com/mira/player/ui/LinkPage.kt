@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -134,8 +135,11 @@ internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onCho
     }
   }
 
+  val place = rememberLazyGridState()
   LaunchedEffect(wanted) {
     val link = wanted ?: return@LaunchedEffect
+    // The field, and what comes of the link, are at the top. A coroutine of its own, because this one ends as soon as the link is taken
+    scope.launch { place.scrollToItem(0) }
     App.app.offered.value = null
     if (link.isEmpty()) {
       App.app.wanted.value = null
@@ -163,7 +167,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onCho
   val going = downloads.filter { it.stage != Stage.DONE }
   val done = remember(downloads) { downloads.filter { it.stage == Stage.DONE }.sortedByDescending { it.at } }
   val known = remember(videos) { videos?.associateBy { it.address } }
-  Rows {
+  Rows(place) {
     whole("field") {
       Column(Modifier.padding(horizontal = Space.l).padding(bottom = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         val busy = checking != null

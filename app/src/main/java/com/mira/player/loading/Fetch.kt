@@ -166,8 +166,13 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
       is Trouble -> broken.message!!
       is Refused -> if (broken.status in setOf(401, 403)) tr("The server doesn't allow this. The link may have run out.") else tr("The server refuses ({0}). Try again later.", broken.status)
       is UnknownHostException -> tr("No connection. Try again when you are online.")
-      is IOException -> tr("The connection breaks off again and again. Try again later.")
+      is IOException -> if (isOffline(broken)) tr("No connection. Try again when you are online.") else tr("The connection breaks off again and again. Try again later.")
       else -> tr("Something went wrong.")
     }
+
+    /** Android says it that way when there is no network at all. With a number as the address there is no name that isn't found. */
+    private fun isOffline(broken: Throwable) = generateSequence(broken) { it.cause }.take(DEEP).any { "ENETUNREACH" in it.message.orEmpty() }
+
+    private const val DEEP = 5
   }
 }
