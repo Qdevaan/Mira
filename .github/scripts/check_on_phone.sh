@@ -1300,6 +1300,13 @@ plays_soon() {
   echo "$now"
 }
 
+# A page that no picture can be taken of: where everything is on it, without the code itself
+plan() {
+  look
+  fingers "$1"
+  on_phone 'cat /data/local/tmp/ui.xml' | sed -E 's/"[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}[^"]*"/"(the code)"/' > "$OUT/plan-$1.xml"
+}
+
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
@@ -1348,8 +1355,10 @@ check_private() {
   # Encrypted: nobody can tell from the files what they are, and it plays nevertheless
   local away='/sdcard/.Mira private' code tail
   on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/before.txt" || true
+  plan 1-before
   tap 'Encrypt private videos'
   sleep 2
+  plan 2-the-code
   look
   code=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}[^"]*"' | head -1 | sed 's/&#10;/-/; s/text="//; s/"//')
   if [ "${#code}" != 29 ]; then fault "There is no recovery code (${#code})"; fi
@@ -1363,6 +1372,7 @@ check_private() {
   tap 'Encrypt'
   sleep 8
   expect 'Show the recovery code' 'The videos are not encrypted'
+  plan 3-encrypted
   on_phone "ls -la '$away'" > "$OUT/encrypted.txt"
   if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | grep -qE '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
   if on_phone "grep -rl 'Blue' '$away'" | grep -q .; then fault 'The name can be read in the private folder'; fi
@@ -1378,6 +1388,7 @@ check_private() {
   open_private
   expect 'Your private videos are encrypted.' 'It does not ask for the code'
   if reads 'Blue Planet, episode 3'; then fault 'The names can be read without the code'; fi
+  plan 4-asks
   tap 'Recovery code'
   adb shell input text '0000-0000'
   adb shell input keyevent ENTER
@@ -1392,6 +1403,7 @@ check_private() {
   # And back
   tap 'Encrypt private videos'
   sleep 1
+  plan 5-stop
   tap 'Decrypt'
   sleep 8
   on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/after.txt" || true
