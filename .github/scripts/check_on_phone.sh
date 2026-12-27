@@ -1555,7 +1555,22 @@ check_many() {
   done
   sleep 3
   shot 4-far-below
+  echo "Scrolling through 5000 videos:" >> "$OUT/positions.txt"
   on_phone "dumpsys gfxinfo $PKG" | grep -E 'Total frames|Janky frames:|percentile' | head -6 | tee -a "$OUT/positions.txt"
+  # This phone has no graphics chip, so only what another list needs on it says anything
+  adb shell am start -W -a android.settings.SETTINGS > /dev/null
+  sleep 4
+  on_phone "dumpsys gfxinfo com.android.settings reset" > /dev/null
+  for n in 1 2 3 4 5; do
+    adb shell input swipe 540 1900 540 400 120
+    sleep 0.4
+    adb shell input swipe 540 400 540 1900 120
+    sleep 0.4
+  done
+  echo "Scrolling through Android's own settings:" | tee -a "$OUT/positions.txt"
+  on_phone "dumpsys gfxinfo com.android.settings" | grep -E 'Total frames|Janky frames:|percentile' | head -6 | tee -a "$OUT/positions.txt"
+  adb shell am start -n "$PKG/.MainActivity" > /dev/null
+  sleep 2
   if ! reads 'A rather long name for a home video.*'; then fault 'The long list shows nothing after scrolling'; fi
   go_back
   tap 'Search your videos'
