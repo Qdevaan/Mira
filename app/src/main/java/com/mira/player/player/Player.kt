@@ -1152,6 +1152,19 @@ class Player(private val app: App) {
     }
   }
 
+  /** Subtitles that grow while one watches. They are read again when there is more in them, if they are still chosen or [choose] says so. False if not. */
+  suspend fun showLines(file: File, video: Video, choose: Boolean): Boolean = withContext(Dispatchers.Main.immediate) {
+    if (_video.value?.address != video.address) return@withContext false
+    val track = tracks.value.firstOrNull { it.kind == TrackKind.SUBTITLES && it.file == file.path }
+    if (track == null) {
+      if (choose) addSubtitles(Uri.fromFile(file))
+      return@withContext choose
+    }
+    // This also chooses it
+    if (track.selected || choose) ask { command("sub-reload", track.id.toString()) }
+    track.selected || choose
+  }
+
   /** Sound from a file of its own, such as another language. */
   fun addSound(uri: Uri) {
     val video = _video.value

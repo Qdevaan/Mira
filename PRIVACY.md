@@ -14,6 +14,7 @@ Mira only opens these, and only for the reason next to them.
 | `api.tvmaze.com`, `static.tvmaze.com` | Only if you turn on posters | The names of shows on the main pages |
 | `en.wikipedia.org`, `upload.wikimedia.org` | Only if you turn on posters | The names of films on the main pages |
 | `api.opensubtitles.com` | Only when you look for subtitles there | The title and a checksum of that video, the language, and your own key |
+| `huggingface.co`, and its file servers | The first time you want subtitles written from the speech, once for each of the two models | Nothing about you or your videos. The listening happens on your phone |
 | Addresses you enter | When you play or download something from there | What every download sends |
 | Everything in your own network | When you open "Play on a TV" | The question which TVs are there. The one you choose gets that video and its title |
 | PCs in your own network | When you open "Videos on your PC" | The name and password you entered for that PC. They are kept encrypted |

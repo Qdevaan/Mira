@@ -4,6 +4,7 @@ import com.mira.player.Tongue
 import com.mira.player.said
 import `is`.xyz.mpv.MPVNode
 import com.mira.player.tr
+import java.io.File
 import java.util.Locale
 
 enum class TrackKind { VIDEO, AUDIO, SUBTITLES }
@@ -28,6 +29,7 @@ data class Track(
 ) {
   val label: String
     get() {
+      if (isHeard) return tr("From the speech")
       val spoken = language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Tongue.locale) }?.takeIf { it.isNotBlank() }
       val name = file?.substringAfterLast('/')
       // The engine calls a file next to the video by the end of its name, such as "srt"
@@ -50,6 +52,9 @@ data class Track(
       tr("only signs and foreign speech").takeIf { forced },
       tr("from a file").takeIf { file != null },
     ).joinToString(", ")
+
+  /** Written down by the phone. */
+  val isHeard: Boolean get() = file != null && Hearing.isOurs(File(file))
 
   /** Pictures of text can't be restyled or searched. */
   val isText: Boolean get() = codec !in setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")

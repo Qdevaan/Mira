@@ -15,6 +15,7 @@
 # "update" gets a new version from a server that behaves like GitHub, and installs it,
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
 # "show" takes the pictures for the first page of the project, with films that anybody may use,
+# "heard" lets the phone write down what is said, for which it needs the internet once,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -328,6 +329,13 @@ TXT
     cp "$work/videos/Metropolis.1927.mkv" "$work/videos/holiday in rome.mkv"
     make 'Breaking.Bad.S01E01.720p.mkv' 20 -c:v libx264 -c:a aac
     make 'Breaking.Bad.S01E02.720p.mkv' 20 -c:v libx264 -c:a aac
+  fi
+  if [ "$PART" = heard ]; then
+    # President Kennedy in 1961, which belongs to everybody. Twice, with a pause
+    curl -sfL --retry 3 -o "$work/jfk.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/96ec4d9823e9d0211944172da35f9f29134af990/samples/jfk.wav
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x720:r=25:d=100' -i "$work/jfk.wav" -i "$work/jfk.wav" \
+      -filter_complex '[1:a]adelay=2000[a];[2:a]adelay=62000[b];[a][b]amix=inputs=2:duration=longest:normalize=0,apad=whole_dur=100[s]' -map 0:v -map '[s]' \
+      -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/Speech.mkv" < /dev/null
   fi
   if [ "$PART" = learn ]; then
     # Loud for five seconds, then silent for a long time
@@ -1181,6 +1189,67 @@ check_keys() {
   sleep 2
   if on_phone 'dumpsys window' | grep mCurrentFocus | grep -q PlayerActivity; then fault 'Esc does not leave the video'; fi
   adb shell am force-stop "$PKG"
+}
+
+# What the phone wrote down so far
+lines() { on_phone "cat /data/data/$PKG/files/heard/*/lines.srt 2> /dev/null" || true; }
+
+# <seconds> <what has to be in there>. Prints how long it took
+written() {
+  local begun=$SECONDS
+  while [ $((SECONDS - begun)) -lt "$1" ]; do
+    if lines | grep -qi "$2"; then
+      echo "\"$2\" was written down after $((SECONDS - begun)) s" | tee -a "$OUT/heard.txt"
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+check_heard() {
+  local size
+  open_video "$MOVIES/Speech.mkv"
+  plays 'With speech' 0-plays
+  buttons
+  tap 'Subtitles and sound'
+  sleep 1
+  tap 'Write them from the speech'
+  sleep 1.5
+  shot 1-offer
+  tap 'Write the subtitles'
+  sleep 4
+  shot 2-begins
+  if ! written 240 'country'; then
+    shot 3-nothing
+    lines > "$OUT/lines.srt"
+    fault 'The phone does not write down what is said'
+    return 0
+  fi
+  sleep 2
+  shot 3-writes
+  expect 'Written until.*|All of it is written.*' 'Nobody says how far it is'
+  size=$(on_phone "stat -c %s /data/data/$PKG/files/ears/ggml-base-q5_1.bin")
+  if [ "$size" != 59707625 ]; then fault "What listens is not whole ($size)"; fi
+  # Begun before the video was over, and left. It goes on by itself
+  adb shell am force-stop "$PKG"
+  sleep 1
+  open_video "$MOVIES/Speech.mkv"
+  sleep 3
+  adb shell input keyevent KEYCODE_0
+  sleep 6
+  shot 4-shown
+  if ! written 240 '^00:01:0.*'; then fault 'It does not go on the next time'; fi
+  lines | tee "$OUT/lines.srt"
+  if lines | grep -E '^00:00:(0[2-9]|1[0-3])' | grep -c . > /dev/null; then :; else fault 'The lines come at another time than the words'; fi
+  adb shell input keyevent KEYCODE_6
+  sleep 4
+  shot 5-second-time
+  buttons
+  tap 'Subtitles and sound'
+  sleep 1
+  expect 'From the speech' 'The new subtitles are not in the list'
+  shot 6-list
 }
 
 # This computer is a TV. Calls to everybody don't get out of an emulated phone, so its address is typed
@@ -2745,7 +2814,7 @@ adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

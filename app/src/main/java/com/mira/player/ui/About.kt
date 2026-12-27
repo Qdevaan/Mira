@@ -34,6 +34,7 @@ internal fun AboutMira() {
   Fact("github.com", tr("Asked for new versions. You can turn that off under “Updates”."))
   Fact("tvmaze.com, wikipedia.org", tr("Get the names of films and shows, only if you turn posters on. Never the names of personal or private videos."))
   Fact("opensubtitles.com", tr("Gets the title and a checksum of a video, only when you look for subtitles there."))
+  Fact("huggingface.co", tr("Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone."))
   Fact(tr("Phones you send a video to"), tr("Get only that video, straight over your Wi-Fi, while the page with the code is open."))
   Fact(tr("Links and PCs you enter"), tr("Contacted only to play or download what you asked for."))
 
@@ -49,6 +50,7 @@ internal fun AboutMira() {
     Triple("mpv-android-lib", "MIT", "https://github.com/abdallahmehiz/mpv-android"),
     Triple("mpvKt", "Apache 2.0", "https://github.com/abdallahmehiz/mpvKt"),
     Triple("Anime4K", "MIT", "https://github.com/bloc97/Anime4K"),
+    Triple("whisper.cpp, Whisper", "MIT", "https://github.com/ggml-org/whisper.cpp"),
     Triple("Jetpack Compose", "Apache 2.0", "https://developer.android.com/compose"),
     Triple("smbj", "Apache 2.0", "https://github.com/hierynomus/smbj"),
     Triple("Archivo", "SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),

@@ -107,7 +107,8 @@ class VaultTest {
     here.turn(one)
     assertFalse(vault.needsTurning(one))
     assertEquals(sortedSetOf(".nomedia", "key.copy.json", "key.json", "id-One.mkv.closed", "list.closed"), vault.names())
-    assertFalse(vault.folder.listFiles()!!.any { "One" in it.readText() })
+    // The whole name: three letters are found by chance in so many random bytes
+    assertFalse(vault.folder.listFiles()!!.any { "One.mkv" in it.readText() })
     // Without the key
     val stranger = VaultFolder(here.root)
     assertTrue(stranger.shut)

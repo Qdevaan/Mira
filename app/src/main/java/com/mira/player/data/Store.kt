@@ -140,6 +140,9 @@ data class Settings(
   val skipIntros: Boolean = false,
   /** The language to look for subtitles in, such as "en". The phone's if none was picked. */
   val subtitleLanguage: String? = null,
+  /** How subtitles are written from the speech, and whether all of them at once. */
+  val hear: Spoken.How = Spoken.How(),
+  val hearAll: Boolean = false,
   /** For OpenSubtitles.com, if the app was built without one. */
   val subtitleKey: String = "",
   /** How many a download uses at once. */

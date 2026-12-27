@@ -14,6 +14,7 @@ A video player for Android that plays nearly everything, keeps out of the way, a
   whether it shows up on the main pages, under "Personal", or not at all.
 - **Fingers do the work.** Brightness, volume, seeking with a preview, zoom, double tap, hold to speed up. Each can be turned off where it is made.
 - **Subtitles as you like them.** Size, place, colour, font, wrapping, timing; two at once for learning a language; search in what was said; from OpenSubtitles.com.
+- **Subtitles for videos that have none.** The phone listens and writes them down, also translated into English. No sound leaves it.
 - **Picture and sound.** Colours, shape, sharpening, equalizer, clearer voices, even volume, sound delay for Bluetooth.
 - **From elsewhere.** Links, downloads with several connections and a choice of quality and languages, and shared folders on a PC.
 - **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
@@ -55,6 +56,7 @@ Developed by [Qdevaan](https://github.com/Qdevaan).
 | [mpvKt](https://github.com/abdallahmehiz/mpvKt), whose way of making preview pictures Mira follows | Apache 2.0 |
 | [Anime4K](https://github.com/bloc97/Anime4K) | MIT |
 | [smbj](https://github.com/hierynomus/smbj) | Apache 2.0 |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp), with models of [Whisper](https://github.com/openai/whisper) by OpenAI | MIT |
 | [Jetpack Compose](https://developer.android.com/compose) | Apache 2.0 |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License |
 | [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |

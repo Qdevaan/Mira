@@ -99,7 +99,7 @@ enum class Panel(private val english: String) {
   SUBTITLES(said("Subtitles and sound")), MORE(said("More")), CHAPTERS(said("Chapters")), DETAILS(said("About this video")),
   SAID(said("Search the dialogue")), ONLINE(said("Subtitles online")), INTRO(said("Skip the intro")),
   LOOKS(said("Picture")), SLEEP(said("Sleep timer")), REPEAT(said("Repeat")), SECOND(said("Learn a language")), MARKS(said("Bookmarks")),
-  LETTERS(said("Subtitle style")), TIMING(said("Subtitle timing")), EQUALIZER(said("Equalizer")), COLOURS(said("Colours")), SHAPE(said("Shape")), SPEED(said("Speed")), HABITS(said("Player settings"));
+  LETTERS(said("Subtitle style")), TIMING(said("Subtitle timing")), HEARD(said("Subtitles from the speech")), EQUALIZER(said("Equalizer")), COLOURS(said("Colours")), SHAPE(said("Shape")), SPEED(said("Speed")), HABITS(said("Player settings"));
 
   val title: String get() = tr(english)
 
@@ -107,7 +107,7 @@ enum class Panel(private val english: String) {
   val behind: Panel?
     get() = when (this) {
       SUBTITLES, MORE -> null
-      SAID, ONLINE, SECOND, LETTERS, TIMING -> SUBTITLES
+      SAID, ONLINE, HEARD, SECOND, LETTERS, TIMING -> SUBTITLES
       else -> MORE
     }
 }
@@ -205,6 +205,7 @@ fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     if (subtitles.isEmpty()) Note(tr("This video has no subtitles of its own."))
     Goes(tr("Find subtitles online"), tr("At OpenSubtitles.com")) { onOpen(Panel.ONLINE) }
+    if (Ears.possible) Goes(tr("Write them from the speech"), tr("Your phone listens and writes them down")) { onOpen(Panel.HEARD) }
     Goes(tr("Add a subtitle file"), tr("From your phone")) { pick.launch(arrayOf("*/*")) }
     if (subtitles.any { it.isText }) {
       Goes(tr("Learn a language"), listOfNotNull(tr("On").takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", ")) { onOpen(Panel.SECOND) }

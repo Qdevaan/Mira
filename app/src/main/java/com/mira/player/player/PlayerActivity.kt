@@ -137,6 +137,7 @@ class PlayerActivity : ComponentActivity(), Frame {
     // Not again when Android makes the screen anew
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
+    if (Ears.possible) App.app.hearing.goOn()
 
     // Before the video opens, so that it doesn't have to turn afterwards
     player.video.value?.takeIf { it.width > 0 && it.height > 0 }?.let { turnFor(it.width.toDouble() / it.height) }
