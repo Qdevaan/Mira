@@ -236,4 +236,16 @@ class FetchTest {
     assertEquals(900_000L, Clock.first(bytes))
     assertNull(Clock.first(ByteArray(1000)))
   }
+
+  @Test
+  fun `pieces of sound follow each other`() {
+    val first = Beat(1000.0, null)
+    // Three that came together claim the same time, then one says when it really is
+    assertEquals(listOf(5000L, 6000L, 7000L, 8000L, 9000L), listOf(5000L, 5000L, 5001L, 8010L, 8010L).map(first::at))
+    // Silence stays silence
+    assertEquals(20_000L, first.at(20_000))
+    // The next part begins before this one has ended
+    val second = Beat(1000.0, 20_000)
+    assertEquals(listOf(null, 21_000L, 22_000L), listOf(20_200L, 20_900L, 21_900L).map(second::at))
+  }
 }

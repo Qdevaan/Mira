@@ -52,6 +52,11 @@ class PlayerPartsTest {
     assertEquals("English", Track(1, TrackKind.AUDIO, language = "en").label)
     assertEquals("English · Commentary", Track(1, TrackKind.AUDIO, language = "en", title = "Commentary").label)
     assertEquals("English", Track(1, TrackKind.AUDIO, language = "en", title = "english").label)
+    assertEquals("Film.srt", Track(1, TrackKind.SUBTITLES, title = "srt", file = "/sdcard/Movies/Film.srt").label)
+    assertEquals("German", Track(1, TrackKind.SUBTITLES, language = "de", title = "de.srt", file = "/sdcard/Movies/Film.de.srt").label)
+    assertEquals("MarginL=384,MarginR=384", Track.sides("[Script Info]\r\nPlayResX: 1920\r\nPlayResY: 1080\r\n", 60))
+    assertEquals("MarginL=0,MarginR=0", Track.sides("[Script Info]\nPlayResY: 288", 100))
+    assertEquals("MarginL=96,MarginR=96", Track.sides("", 50))
     assertEquals("Track 4", Track(4, TrackKind.AUDIO, language = "und").label)
     assertEquals("AC-3, 5.1", Track(1, TrackKind.AUDIO, codec = "ac3", channels = 6).detail)
   }

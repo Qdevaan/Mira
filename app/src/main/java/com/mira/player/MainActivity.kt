@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -47,10 +49,15 @@ class MainActivity : ComponentActivity() {
     check()
     if (savedInstanceState == null) wanted(intent)
     setContent {
+      var askedAt by remember { mutableLongStateOf(0) }
+      var couldAgain by remember { mutableStateOf(false) }
       val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         check()
         // Android asks twice at most. After that, only its settings help
-        if (allowed != Allowed.YES && !shouldShowRequestPermissionRationale(Library.permissions.first())) allowed = Allowed.REFUSED
+        // It answers at once then, without showing a question. One that was only closed can be asked again
+        val shown = SystemClock.elapsedRealtime() - askedAt > 700
+        val again = shouldShowRequestPermissionRationale(Library.permissions.first())
+        if (allowed != Allowed.YES) allowed = if (again || (shown && !couldAgain)) Allowed.NOT_ASKED else Allowed.REFUSED
       }
       val settings by App.app.settings.flow.collectAsState()
       val open by App.app.open.collectAsState()
@@ -68,7 +75,11 @@ class MainActivity : ComponentActivity() {
           Box(Modifier.fillMaxSize().background(colours.background)) { Locked("Mira", spacing(), null) { App.app.open.value = true } }
         } else {
           pages.SaveableStateProvider("home") { Home(allowed) {
-            if (allowed == Allowed.REFUSED) runCatching { startActivity(appPage(packageName)) } else ask.launch(Library.permissions)
+            if (allowed == Allowed.REFUSED) runCatching { startActivity(appPage(packageName)) } else {
+              askedAt = SystemClock.elapsedRealtime()
+              couldAgain = shouldShowRequestPermissionRationale(Library.permissions.first())
+              ask.launch(Library.permissions)
+            }
           } }
         }
       }

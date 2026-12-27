@@ -17,9 +17,37 @@ internal class Stretch(val files: List<File>, val seconds: Double)
 /** The pieces of a picture or of a sound. [picture] and [sound] say what of them is wanted. */
 internal class Reel(val stretches: List<Stretch>, val picture: Boolean, val sound: Boolean, val language: String? = null)
 
+/**
+ * Counts the pieces of a sound, each [length] µs long, because several may claim to begin at the same time.
+ * What was there before ended with a piece at [before].
+ */
+internal class Beat(private val length: Double, before: Long?) {
+  private var next = before?.let { it + length }
+  private var begun = false
+
+  /** When a piece begins that claims [time]. Null if something else sounds then. */
+  fun at(time: Long): Long? {
+    val due = next
+    val at = when {
+      due == null -> time.toDouble()
+      // A new part may begin a little before the last one ended
+      !begun && time < due - length / 2 -> return null
+      // Nothing was to be heard for a while
+      time > due + length / 2 -> time.toDouble()
+      else -> due
+    }
+    begun = true
+    next = at + length
+    return at.toLong()
+  }
+}
+
 /** Puts the picture and the sounds of a stream into one file, as they are. Nothing gets worse. */
 internal object Join {
-  private class Open(val reel: Reel, val source: MediaExtractor, val pieces: Joined, val clock: Long, val tracks: Map<Int, Int>, val sounds: Set<Int>) {
+  /** [beats] says how long a piece of a sound is, in µs, where Android only guesses when each begins. */
+  private class Open(
+    val reel: Reel, val source: MediaExtractor, val pieces: Joined, val clock: Long, val tracks: Map<Int, Int>, val sounds: Set<Int>, val beats: Map<Int, Double>,
+  ) {
     /** When the clock begins for this one, in µs. */
     val first: Long get() = clock + source.sampleTime.coerceAtLeast(0)
   }
@@ -47,6 +75,7 @@ internal object Join {
           }
           if (!started) writer.start()
           started = true
+          val counts = HashMap<Int, Beat>()
           val together = open.minOf { it.first }
           val starts = open.associateWith { one ->
             // Each has its own beginning only if they obviously don't go by the same clock
@@ -61,8 +90,17 @@ internal object Join {
             val track = one.tracks[one.source.sampleTrackIndex]
             if (track != null) {
               var time = (one.source.sampleTime + starts.getValue(one)).coerceAtLeast(0)
+              val beat = one.beats[one.source.sampleTrackIndex]
+              if (beat != null) {
+                val counted = counts.getOrPut(track) { Beat(beat, last[track]) }.at(time)
+                if (counted == null) {
+                  one.source.advance()
+                  continue
+                }
+                time = counted
+              }
               // Sound that goes backwards isn't accepted, nor two pieces of it at the same time. Where Android mixes that up, it goes on as before
-              if (one.source.sampleTrackIndex in one.sounds) last[track]?.let { before ->
+              if (beat == null && one.source.sampleTrackIndex in one.sounds) last[track]?.let { before ->
                 if (time < before + 1_000) time = before + (steps[track] ?: 1_000) else steps[track] = minOf(time - before, 100_000)
               }
               last[track] = time
@@ -96,9 +134,15 @@ internal object Join {
     val source = MediaExtractor()
     try {
       source.setDataSource(pieces.forAndroid())
+      val head = ByteArray(minOf(pieces.size, 512L * 1024).toInt())
+      var held = 0
+      while (held < head.size) held += pieces.read(held.toLong(), head, held, head.size - held).also { if (it <= 0) throw IOException("it is cut off") }
+      // Only pieces of television streams have one
+      val clock = Clock.first(head)
       val mine = HashMap<Int, Int>()
       var pictures = 0
       val sounds = HashSet<Int>()
+      val beats = HashMap<Int, Double>()
       for (i in 0 until source.trackCount) {
         val format = source.getTrackFormat(i)
         val picture = format.kind.startsWith("video/")
@@ -113,18 +157,28 @@ internal object Join {
           tracks[name] = writer.addTrack(format)
         }
         mine[i] = tracks[name] ?: continue
-        if (!picture) sounds += i
+        if (!picture) {
+          sounds += i
+          if (clock != null) beat(format)?.let { beats[i] = it }
+        }
         source.selectTrack(i)
       }
-      val head = ByteArray(minOf(pieces.size, 512L * 1024).toInt())
-      var held = 0
-      while (held < head.size) held += pieces.read(held.toLong(), head, held, head.size - held).also { if (it <= 0) throw IOException("it is cut off") }
-      return Open(reel, source, pieces, (Clock.first(head) ?: 0) * 100 / 9, mine, sounds)
+      return Open(reel, source, pieces, (clock ?: 0) * 100 / 9, mine, sounds, beats)
     } catch (failed: Exception) {
       source.release()
       pieces.close()
       throw failed
     }
+  }
+
+  private fun beat(format: MediaFormat): Double? {
+    val samples = when (format.kind) {
+      "audio/mp4a-latm" -> 1024
+      "audio/ac3" -> 1536
+      else -> return null
+    }
+    val rate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 0
+    return if (rate > 0) samples * 1_000_000.0 / rate else null
   }
 
   private val MediaFormat.kind: String get() = getString(MediaFormat.KEY_MIME).orEmpty()

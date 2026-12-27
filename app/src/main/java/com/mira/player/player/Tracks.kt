@@ -26,8 +26,10 @@ data class Track(
   val label: String
     get() {
       val spoken = language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }?.takeIf { it.isNotBlank() }
-      val own = title?.takeIf { it.isNotBlank() && !it.equals(spoken, ignoreCase = true) }
-      return listOfNotNull(spoken, own).joinToString(" · ").ifEmpty { file?.substringAfterLast('/') ?: "Track $id" }
+      val name = file?.substringAfterLast('/')
+      // The engine calls a file next to the video by the end of its name, such as "srt"
+      val own = title?.takeIf { it.isNotBlank() && !it.equals(spoken, ignoreCase = true) && name?.endsWith(it, ignoreCase = true) != true }
+      return listOfNotNull(spoken, own).joinToString(" · ").ifEmpty { name ?: "Track $id" }
     }
 
   val detail: String
@@ -50,6 +52,14 @@ data class Track(
   val isText: Boolean get() = codec !in setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")
 
   companion object {
+    /** What makes styled subtitles [width] percent wide. They measure in a unit of their own, which their [header] tells. */
+    fun sides(header: String, width: Int): String {
+      fun size(name: String) = Regex("(?mi)^\\s*$name:\\s*(\\d+)").find(header)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+      val wide = size("PlayResX") ?: size("PlayResY")?.let { it * 4 / 3 } ?: 384
+      val side = wide * (100 - width.coerceIn(10, 100)) / 200
+      return "MarginL=$side,MarginR=$side"
+    }
+
     private val NAMES = mapOf(
       "SUBRIP" to "SRT", "HDMV_PGS_SUBTITLE" to "Blu-ray pictures", "DVD_SUBTITLE" to "DVD pictures",
       "DVB_SUBTITLE" to "TV pictures", "MOV_TEXT" to "Text", "WEBVTT" to "VTT", "EAC3" to "E-AC-3", "AC3" to "AC-3",

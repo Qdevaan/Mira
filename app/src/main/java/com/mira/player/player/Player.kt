@@ -219,7 +219,10 @@ class Player(private val app: App) {
   private var chipGaveUp = false
   private var previewing = false
   private var raised = false
-  private var lastLook: SubtitleLook? = null
+  /** What the engine was told about styled subtitles. */
+  private var lastStyle: String? = null
+  private var lastSides: String? = null
+  private var lastSpeech: Boolean? = null
 
   /** For this video only: [aspect] is such as "4:3", [stretched] fills the screen whatever that does to faces. */
   data class Shape(val aspect: String? = null, val stretched: Boolean = false, val turned: Int = 0, val mirrored: Boolean = false)
@@ -397,6 +400,9 @@ class Player(private val app: App) {
       }
     }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
+    // Styled subtitles measure in a unit of their own
+    tracks.map { all -> all.firstOrNull { it.kind == TrackKind.SUBTITLES && it.selected }?.id }.distinctUntilChanged().filterNotNull()
+      .onEach { app.settings.now.subtitleLook.let { look -> if (look.everywhere) setLook(look) } }.launchIn(scope)
     combine(app.settings.flow.map { Triple(it.sharper, it.comfort, it.picture) }.distinctUntilChanged(), _shape.map { it.mirrored }.distinctUntilChanged()) { (sharper, comfort, look), mirrored ->
       Triple(sharper, comfort, Shaders.look(look, mirrored))
     }.conflate().onEach { (sharper, comfort, look) ->
@@ -863,7 +869,7 @@ class Player(private val app: App) {
     chipWatch?.cancel()
     // Without a screen, the picture comes back with the next one
     if (on || surface != null) ask { setPropertyString("vid", if (on) "no" else "auto") }
-    if (!on && surface != null && _loaded.value && !paused.value) watchTheChip()
+    if (!on && surface != null && _loaded.value && !paused.value) watchTheChip(back = true)
     Background.set(app, on)
   }
 
@@ -1129,7 +1135,9 @@ class Player(private val app: App) {
   private fun MPV.replace(track: Track, copy: String, source: String) {
     replaced[copy] = Replaced(source, track.id)
     beside[source]?.let { beside[copy] = it }
-    if (command("sub-add", copy, if (track.selected) "select" else "auto", track.title.orEmpty(), track.language.orEmpty()) >= 0) command("sub-remove", track.id.toString())
+    // The list may be from before the engine chose
+    val chosen = track.selected || getPropertyString("sid") == track.id.toString()
+    if (command("sub-add", copy, if (chosen) "select" else "auto", track.title.orEmpty(), track.language.orEmpty()) >= 0) command("sub-remove", track.id.toString())
   }
 
   /** The encoding by hand, for when what is shown makes no sense. Null lets the app find it. */
@@ -1195,13 +1203,15 @@ class Player(private val app: App) {
   }
 
   /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
-  private fun watchTheChip() {
+  private fun watchTheChip(back: Boolean = false) {
     chipWatch?.cancel()
     chipWatch = scope.launch {
       delay(6_000)
       // What comes from far away may only be late
       val here = _video.value?.streamed != true || (_loaded.value && !waiting.value)
       if (!here || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
+      // Where one can't go back in a stream, a picture that comes back has to wait for the next whole one
+      if (back && withContext(engine.asCoroutineDispatcher()) { mpv.getPropertyBoolean("seekable") } == false) return@launch
       Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
       chipGaveUp = true
       val to = goingToMs
@@ -1227,8 +1237,6 @@ class Player(private val app: App) {
   }
 
   private fun setLook(look: SubtitleLook) {
-    val last = lastLook
-    lastLook = look
     val position = if (look.atTop) 100 else if (raised) minOf(look.position, 70) else look.position
     val comfort = app.settings.now.comfort
     ask {
@@ -1247,11 +1255,16 @@ class Player(private val app: App) {
       put("sub-font", LetterFiles.nameOf(look.letters))
       // 960 is the whole width of what the engine measures in, and there is one at each side
       put("sub-margin-x", "${maxOf(19, 480 * (100 - look.width) / 100)}")
-      put("sub-ass-style-overrides", if (look.wrap) "WrapStyle=0" else "WrapStyle=2")
+      if (look.everywhere) getPropertyString("sub-ass-extradata")?.let { lastSides = Track.sides(it, look.width) }
+      val style = listOfNotNull(if (look.wrap) "WrapStyle=0" else "WrapStyle=2", lastSides.takeIf { look.everywhere }).joinToString(",")
+      put("sub-ass-style-overrides", style)
       put("sub-ass-override", if (look.everywhere) "force" else "scale")
       put("sub-filter-sdh", if (look.onlySpeech) "yes" else "no")
       put("sub-filter-sdh-harder", if (look.onlySpeech) "yes" else "no")
-      if (last != null && (last.wrap != look.wrap || last.onlySpeech != look.onlySpeech)) again("sid")
+      val other = (lastStyle != null && lastStyle != style) || (lastSpeech != null && lastSpeech != look.onlySpeech)
+      lastStyle = style
+      lastSpeech = look.onlySpeech
+      if (other) again("sid")
     }
   }
 

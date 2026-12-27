@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -130,8 +131,11 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
           // A long list, which scrolls by itself
           Column(Modifier.imePadding()) { content(Panel.SAID) }
         } else {
-          Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l).navigationBarsPadding()) {
-            shown?.let { content(it) }
+          // Each begins at its beginning, wherever the one before was
+          key(shown) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l).navigationBarsPadding()) {
+              shown?.let { content(it) }
+            }
           }
         }
       }

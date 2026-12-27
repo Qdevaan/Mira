@@ -214,7 +214,7 @@ opens() {
     if echo "$log" | grep -cE "first picture after|can't open" > /dev/null; then break; fi
   done
   local what
-  what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/')
+  what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/' || true)
   sleep 0.5
   adb exec-out screencap -p | ffmpeg -hide_banner -loglevel error -y -i - -vf scale=480:-2 "$OUT/$1.png" < /dev/stdin || true
   if echo "$log" | grep -c 'first picture after' > /dev/null && [ "$what" != 'picture null, sound null' ]; then
@@ -616,6 +616,7 @@ expect() {
     sleep 1
   done
   shot "missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
+  on_phone 'cat /data/local/tmp/ui.xml' > "$OUT/missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').xml" || true
   fault "$2"
 }
 
@@ -1488,25 +1489,33 @@ go_back() {
 }
 
 check_look() {
-  local before at
+  local before at no="Don[^\"]{1,8}t allow[^\"]*"
   mkdir -p "$work/web"
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=640x360:r=25:d=90' -f lavfi -i 'sine=f=330:d=90' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac \
     -movflags +faststart "$work/web/Open.Sea.2021.mp4" < /dev/null
-  (cd "$work/web" && python3 -m http.server 8000 > /dev/null 2>&1 &)
+  python3 "$(dirname "$0")/serve.py" "$work/web" 8000 > /dev/null 2>&1 &
 
   # Nothing is allowed yet, nor refused
   adb uninstall "$PKG" > /dev/null
   adb install "$apk" > /dev/null
   open_app
   shot 1-not-asked
+  # A question that is closed without an answer can be asked again
   tap 'Show my videos'
+  expect "$no" 'Android does not ask'
+  shot 2-asked
+  adb shell input keyevent BACK
   sleep 2
-  tap 'Don.{1,3}t allow'
+  shot 2-closed
+  tap 'Show my videos'
+  expect "$no" 'After closing the question it does not come again'
+  DEEPER=3 tap "$no"
   sleep 2
   shot 2-refused-once
-  tap '(Show my videos|Open settings)'
+  tap 'Show my videos'
+  expect "$no" 'After refusing once the question does not come again'
+  DEEPER=3 tap "$no"
   sleep 2
-  if reads 'Don.{1,3}t allow'; then tap 'Don.{1,3}t allow'; sleep 2; fi
   shot 3-refused
   expect 'Open settings' 'There is no way to the settings after refusing'
   tap 'Open settings'
@@ -1813,7 +1822,7 @@ check_packed() {
   put_data settings.json '{"equalizer":[7,4,0,-3,5],"mono":true,"balance":-40,"headphones":true,"voices":"CLEARER","evenVolume":true,"smooth":true,"deinterlace":true,"picture":{"brightness":10,"contrast":20,"colour":30,"gamma":15,"hue":5},"startSpeed":1.25}'
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   plays 'Everything at once' 29-everything
-  if on_phone 'logcat -d' | grep -iE 'lavfi.*(error|invalid)|af.*(fail|disab)' | grep -v grep > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
+  if on_phone 'logcat -d' | grep -E ' (mpv|Mira) *:' | grep -iE 'lavfi.*(error|invalid)|af.*(fail|disab)' > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
   buttons
   tap 'Subtitles and sound'
   sleep 1
@@ -1909,7 +1918,7 @@ check_update() {
   go_back
   sleep 1
   shot 5-first-page
-  before=$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)
+  before=$(on_phone "dumpsys package $PKG" | grep lastUpdateTime | tail -n 1)
   sleep 1
   tap 'A new version is ready'
   sleep 3
@@ -1918,13 +1927,13 @@ check_update() {
   adb shell input keyevent BACK
   sleep 6
   shot 7-installing
-  if [ "$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)" = "$before" ]; then
+  if [ "$(on_phone "dumpsys package $PKG" | grep lastUpdateTime | tail -n 1)" = "$before" ]; then
     # Some phones ask once more
     tap '(Update|UPDATE|Install|INSTALL)'
     sleep 8
     shot 8-asked
   fi
-  now=$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)
+  now=$(on_phone "dumpsys package $PKG" | grep lastUpdateTime | tail -n 1)
   echo "$before, then $now" | tee -a "$OUT/positions.txt"
   if [ "$now" = "$before" ]; then fault 'The new version is not installed'; fi
   open_app
