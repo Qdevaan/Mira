@@ -80,7 +80,13 @@ start_phone() {
   fi
   timeout 300 adb wait-for-device
   timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-  adb root > /dev/null
+  # Just after the start the phone sometimes hangs up on the first call
+  for try in 1 2 3 4 5; do
+    if adb root > /dev/null; then break; fi
+    if [ $try = 5 ]; then exit 1; fi
+    sleep 4
+    adb wait-for-device
+  done
   adb wait-for-device
   # Nothing of the phone's own may stand in front of the app
   adb shell settings put secure immersive_mode_confirmations confirmed
