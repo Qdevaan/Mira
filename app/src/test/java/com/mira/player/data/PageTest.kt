@@ -134,10 +134,21 @@ class PageTest {
     val finds = Finds()
     finds.ask("https://v16-webapp-prime.tiktok.com/video/tos/next/?a=1988&mime_type=video_mp4")
     assertTrue(finds.any)
-    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100, true, null, "mp4", false)) }, head = { Loose(it, "avc1") })
+    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100_000, true, null, "mp4", false)) }, head = { Loose(it, "avc1") })
     assertEquals(source, offering.address)
     assertEquals("a", offering.by)
     assertTrue(offering.sounds.isEmpty())
+  }
+
+  @Test
+  fun aFileWithNothingInItIsNotTheVideo() {
+    val finds = Finds()
+    finds.ask("https://v16.tiktok.com/video/real/?mime_type=video_mp4")
+    val sight = Sight(at = "https://www.tiktok.com/@a/video/1", source = "https://v16.tiktok.com/video/empty.mp4", seconds = 10.0)
+    fun ask(address: String) = Offering(address, "x", WebFile(if ("real" in address) 900_000 else 1_200, true, null, "mp4", false))
+    assertEquals("https://v16.tiktok.com/video/real/?mime_type=video_mp4", finds.offer(sight, of = ::ask, head = { Loose(it, "avc1") }).address)
+    // And rather nothing than that
+    assertThrows(Trouble::class.java) { Finds().offer(sight, of = ::ask, head = { Loose(it, "avc1") }) }
   }
 
   @Test

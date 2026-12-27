@@ -1,14 +1,14 @@
 package com.mira.player.data
 
 import com.mira.player.tr
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Base64
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 /** What a web page tells of itself and of the video one looks at. Made by assets/page/look.js. */
 @Serializable
@@ -154,6 +154,8 @@ class Finds {
     /** The file as it is, and its sound alone, if the file's beginning says that it has both. */
     fun whole(address: String): Offering? {
       val one = tried { of(address) } ?: return null
+      // Some pages first play a file with nothing in it, to see whether the browser lets them. The video itself comes after that
+      if (one.file != null && one.file.size in 0 until (look.seconds * STUB_RATE).toLong().coerceAtLeast(STUB)) return null
       if (one.file == null || one.file.sound) return named(one)
       val inside = runCatching { head(address) }.getOrNull()?.takeIf { it.picture && Codec.sound(it.codecs) != null }
       val sounds = inside?.let { Offerings.loose(address, one.name, listOf(it), look.seconds, newPhone).sounds }.orEmpty()
@@ -187,6 +189,10 @@ class Finds {
   companion object {
     private const val MOST = 60
     private const val TRIED = 8
+
+    /** No video is smaller than that, in bytes, or in bytes for each second. */
+    private const val STUB = 10_000L
+    private const val STUB_RATE = 500
 
     /** The second description may stand behind the long tables of the first. */
     private const val HEAD = 256 * 1024

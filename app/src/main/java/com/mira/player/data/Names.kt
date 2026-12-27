@@ -5,7 +5,6 @@ import com.mira.player.tr
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** What a file's name says about the video in it. */
 data class Tidy(val title: String, val season: Int? = null, val episode: Int? = null, val year: Int? = null) {
@@ -55,7 +54,8 @@ object Names {
 
   fun isHdr(fileName: String): Boolean = HDR.containsMatchIn(fileName)
 
-  private val YEAR = Regex("""(?<!\d)[(\[]?((?:19|20)\d{2})[)\]]?(?![\dx])""")
+  /** Not the end of somebody's name, as in "scout2015, what they said". */
+  private val YEAR = Regex("""(?<!\d)[(\[]?((?:19|20)\d{2})[)\]]?(?![\dx]|(?<=\p{L}\d{4}), )""")
   private val CAMERA = Regex("""(?i)^(?:vid|pxl|mvimg|video|screen_?recording|screenrecorder)?[ _-]*((?:19|20)\d{2})-?(\d{2})-?(\d{2})[ _-]+(\d{2})[.:-]?(\d{2})[.:-]?\d{2}.*$""")
   private val WHATSAPP = Regex("""(?i)^vid-((?:19|20)\d{2})(\d{2})(\d{2})-wa\d+.*$""")
 

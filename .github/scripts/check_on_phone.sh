@@ -3137,7 +3137,7 @@ check_pages() {
         tap 'Download[^"]*'
         sleep 15
         shot "$n-$name-saved"
-        echo "$name: $(on_phone "ls -l $folder | tail -1")" | tee -a "$OUT/positions.txt"
+        echo "$name: $(on_phone "ls -lt $folder | sed -n 2p")" | tee -a "$OUT/positions.txt"
       else
         echo "$name: it can't be asked for from here" | tee -a "$OUT/positions.txt"
       fi

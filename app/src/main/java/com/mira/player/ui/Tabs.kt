@@ -83,8 +83,26 @@ enum class Tab(private val english: String, private val sign: () -> ImageVector)
   val icon: ImageVector get() = sign()
 }
 
-/** By how much all names have to shrink, so that the longest one fits into a place. All of them, because they stand next to each other. */
-internal fun namesFit(names: List<Float>, place: Float): Float = (place / (names.maxOrNull() ?: 0f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+/** How wide each page's place is, and by how much all names shrink where there isn't enough room for them. */
+internal class Shares(val small: Float, val widths: List<Float>) {
+  private val starts = widths.runningFold(0f, Float::plus)
+
+  /** Where the pill begins and how wide it is, also on its way from one page to the next, and a hair beyond the last one. */
+  fun pill(at: Float): Pair<Float, Float> {
+    if (widths.size < 2) return 0f to widths.sum()
+    val from = at.toInt().coerceIn(0, widths.size - 2)
+    val part = at - from
+    return starts[from] + (starts[from + 1] - starts[from]) * part to widths[from] + (widths[from + 1] - widths[from]) * part
+  }
+}
+
+/** A long name gets more of the [whole] than a short one, so that the pill has the same [edge] beside each of them. All shrink alike, because they stand next to each other. */
+internal fun shares(names: List<Float>, whole: Float, edge: Float): Shares {
+  val room = (whole - 2 * edge * names.size).coerceAtLeast(1f)
+  val small = (room / names.sum().coerceAtLeast(1f)).coerceAtMost(1f)
+  val over = (whole - names.sum() * small) / names.size
+  return Shares(small, names.map { it * small + over })
+}
 
 /**
  * The one piece at the bottom: what plays, and below it the places. It floats over the page, and either half folds away when it isn't
@@ -127,34 +145,34 @@ internal fun Dock(tabs: List<Tab>, state: PagerState, tabbed: Boolean, playing: 
   }
 }
 
-/** A place of the same width for each page. A pill glides behind the one where one is. */
+/** A place for each page. A pill glides behind the one where one is. */
 @Composable
 private fun Places(tabs: List<Tab>, state: PagerState, low: Boolean, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
   val haptic = LocalHapticFeedback.current
   val measurer = rememberTextMeasurer()
   val density = LocalDensity.current
-  val each = maxWidth / tabs.size
   val style = Type.caption.strong.atMost(1.2f)
   val words = tabs.map { it.title }
-  val small = remember(words, style, each, density) {
-    with(density) { namesFit(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, (each - Space.xs).toPx()) }
+  val whole = maxWidth
+  val shares = remember(words, style, whole, density) {
+    with(density) { shares(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, whole.toPx(), Space.s.toPx()) }
   }
-  val fitting = if (small < 1f) style.smaller(small) else style
+  val fitting = if (shares.small < 1f) style.smaller(shares.small) else style
   val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
   val pill = colours.accent
   val place = remember { Animatable(state.currentPage.toFloat()) }
   LaunchedEffect(state) { snapshotFlow { state.currentPage + state.currentPageOffsetFraction }.collectLatest { place.animateTo(it, Motion.settle()) } }
   Row(
     Modifier.fillMaxWidth().drawBehind {
-      val wide = each.toPx()
-      drawRoundRect(pill, Offset(if (mirrored) size.width - (place.value + 1) * wide else place.value * wide, 0f), Area(wide, size.height), CornerRadius((Space.xl + Space.xs).toPx()))
+      val (from, wide) = shares.pill(place.value)
+      drawRoundRect(pill, Offset(if (mirrored) size.width - from - wide else from, 0f), Area(wide, size.height), CornerRadius((Space.xl + Space.xs).toPx()))
     },
   ) {
     tabs.forEachIndexed { n, tab ->
       val on = state.targetPage == n
       val ink by animateColorAsState(if (on) colours.onAccent else colours.muted, tween(Motion.NORMAL), label = "ink")
       Column(
-        Modifier.weight(1f).height(if (low) Size.touch else Size.place).clip(Radius.control).selectable(on, role = Role.Tab) {
+        Modifier.width(with(density) { shares.widths[n].toDp() }).height(if (low) Size.touch else Size.place).clip(Radius.control).selectable(on, role = Role.Tab) {
           haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
           onPick(n)
         },

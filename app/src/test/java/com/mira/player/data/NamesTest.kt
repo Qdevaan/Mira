@@ -26,6 +26,8 @@ class NamesTest {
     check("The Matrix (1999).mkv", "The Matrix", year = 1999)
     check("Blade Runner 2049 (2017) [4K].mkv", "Blade Runner 2049", year = 2017)
     check("Spirited Away 1080p dual audio.mkv", "Spirited Away")
+    check("Dune2021.1080p.mkv", "Dune", year = 2021)
+    check("scout2015, Scramble up your name.mp4", "scout2015, Scramble up your name")
   }
 
   @Test
