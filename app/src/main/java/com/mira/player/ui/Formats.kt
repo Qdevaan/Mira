@@ -20,12 +20,12 @@ internal object Known {
   )
   val sounds = listOf(
     "AAC" to "aac", "MP3" to "mp3", "Dolby Digital" to "ac3", "Dolby Digital Plus" to "eac3", "Dolby TrueHD" to "truehd", "DTS, DTS-HD" to "dts", "FLAC" to "flac", "ALAC" to "alac",
-    "Opus" to "opus", "Vorbis" to "vorbis", "WMA" to "wmav2", "WMA Pro" to "wmapro", "MP2" to "mp2", "AMR" to "amrnb", "Monkey's Audio" to "ape", "WavPack" to "wavpack", "TTA" to "tta",
+    "Opus" to "opus", "Vorbis" to "vorbis", "WMA" to "wmav2", "WMA Pro" to "wmapro", "MP2" to "mp2", "AMR" to "amr_nb", "Monkey's Audio" to "ape", "WavPack" to "wavpack", "TTA" to "tta",
     "TAK" to "tak", "Musepack" to "musepack8", "RealAudio" to "cook", "ATRAC" to "atrac3p", "DSD" to "dsd_lsbf", "Speex" to "speex", "xHE-AAC, LOAS" to "aac_latm", "PCM" to "pcm_s24le",
   )
+  /** The engine only lists pictures and sounds. These are always part of FFmpeg. */
   val texts = listOf(
-    "SRT" to "subrip", "ASS and SSA" to "ass", "WebVTT" to "webvtt", "Blu-ray (PGS)" to "hdmv_pgs_subtitle", "DVD (VobSub)" to "dvd_subtitle", "TV (DVB)" to "dvb_subtitle",
-    "MP4 text" to "mov_text", "SAMI" to "sami", "MicroDVD" to "microdvd", "Closed captions" to "eia_608", "TTML" to "ttml",
+    "SRT", "ASS and SSA", "WebVTT", "Blu-ray (PGS)", "DVD (VobSub)", "TV (DVB)", "MP4 text", "SAMI", "MicroDVD", "SubViewer", "MPL2", "RealText", "Closed captions",
   )
   val files = listOf(
     "MKV, WebM" to "matroska", "MP4, MOV, 3GP" to "mov", "AVI" to "avi", "TS, M2TS" to "mpegts", "MPG, VOB" to "mpeg", "WMV, ASF" to "asf", "FLV" to "flv", "RM, RMVB" to "rm",
@@ -54,13 +54,13 @@ internal fun Formats() {
   val all by produceState<Pair<List<String>, List<String>>?>(null) { value = App.app.player.abilities() }
   val chip by produceState<List<String>?>(null) { value = withContext(Dispatchers.Default) { runCatching { chip() }.getOrDefault(emptyList()) } }
   val (codecs, files) = all ?: return RowBones(6, picture = false)
-  Note("Mira brings its own decoders for ${codecs.size} kinds of video, sound and subtitles, and opens ${files.size} kinds of files and streams. Whatever your phone's chip can't do, they do in software.")
+  Note("Mira brings its own decoders for ${codecs.size} kinds of video and sound, and opens ${files.size} kinds of files and streams. Whatever your phone's chip can't do, they do in software.")
   Heading("Video")
   Note(Known.there(Known.pictures, codecs).joinToString(" · "))
   Heading("Sound")
   Note(Known.there(Known.sounds, codecs).joinToString(" · "))
   Heading("Subtitles")
-  Note(Known.there(Known.texts, codecs).joinToString(" · "))
+  Note(Known.texts.joinToString(" · "))
   Heading("Files and streams")
   Note(Known.there(Known.files, files).joinToString(" · "))
   chip?.takeIf { it.isNotEmpty() }?.let {

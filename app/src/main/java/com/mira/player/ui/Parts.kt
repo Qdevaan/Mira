@@ -292,7 +292,8 @@ private fun <T> Answers(answers: List<Pair<T, String>>, each: Int, chosen: T, on
 @Composable
 fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, toggles: Boolean = false, onClick: () -> Unit) {
   Column(
-    modifier.heightIn(min = Size.play).clip(Radius.control)
+    // What is on stands on a ground of its own, not only in another colour
+    modifier.padding(horizontal = Space.xs).heightIn(min = Size.play).clip(Radius.control).background(if (on) colours.high else Color.Transparent)
       .then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(vertical = Space.s, horizontal = Space.xs),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
