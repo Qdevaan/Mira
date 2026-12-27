@@ -222,6 +222,7 @@ opens() {
   else
     echo "| $1 | does not play | $what |" | tee -a "$OUT/plays.md"
     fault "$1: does not play"
+    { echo "== $1"; on_phone 'logcat -d' | grep -E ' (mpv|Mira) *:' | grep -vE 'property|event:' | tail -n 15; } >> "$OUT/why.txt" || true
   fi
 }
 
@@ -237,6 +238,8 @@ check_codecs() {
   shot 0-all-below
   on_phone 'logcat -d -s Mira:I' | grep 'can decode' > "$OUT/decoders.txt" || fault 'The engine does not say what it can decode'
   printf '| Video | Result | Decoded |\n|---|---|---|\n' >> "$OUT/plays.md"
+  # Without this Android only lets the app read what it takes for a video itself. That has nothing to do with decoding
+  if [ "${WHOLE:-codecs}" = codecs ]; then adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
   for file in "$work"/videos/*; do opens "$(basename "$file")"; done
 }
 
@@ -1489,7 +1492,7 @@ go_back() {
 }
 
 check_look() {
-  local before at no="Don[^\"]{1,8}t allow[^\"]*"
+  local before at no="[Dd][Oo][Nn][^\"]{1,8}[Tt] [Aa][Ll][Ll][Oo][Ww][^\"]*"
   mkdir -p "$work/web"
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=640x360:r=25:d=90' -f lavfi -i 'sine=f=330:d=90' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac \
     -movflags +faststart "$work/web/Open.Sea.2021.mp4" < /dev/null
@@ -1761,7 +1764,8 @@ check_packed() {
   tap 'Written in'
   sleep 1
   shot 10-letters
-  tap 'Greek'
+  # It opens at what is chosen, and may lie further down or up
+  tap 'Greek.*'
   sleep 2
   tap 'Close'
   sleep 1
@@ -1802,6 +1806,9 @@ check_packed() {
   tap 'Mirror'
   sleep 1
   shot 25-shape
+  adb shell input swipe 2100 500 2100 1000 300
+  adb shell input swipe 2100 500 2100 1000 300
+  sleep 1
   tap 'Stretch'
   sleep 1
   shot 26-stretched
@@ -2009,7 +2016,11 @@ arrived() {
   if [ "$tracks" != "$3" ]; then fault "$1 has $tracks instead of $3"; fi
   if ! python3 -c "import sys; sys.exit(abs($length - $4) > 0.6)"; then fault "$1 is $length s long instead of $4"; fi
   if [ -n "$picture" ] && ! python3 -c "import sys; sys.exit(abs($picture - $sound) > 0.1)"; then fault "$1: picture and sound are apart"; fi
-  if [ -n "$(ffmpeg -v error -i "$2" -f null - 2>&1 < /dev/null | tee "$work/damage.txt" | head -3)" ]; then fault "$1 is damaged: $(head -c 300 "$work/damage.txt")"; fi
+  if [ -n "$(ffmpeg -v error -i "$2" -f null - 2>&1 < /dev/null | tee "$work/damage.txt" | head -3)" ]; then
+    # To find out where
+    ffprobe -v error -select_streams a:0 -show_entries packet=pts,dts,duration,size -of csv=p=0 "$2" 2>&1 < /dev/null | sed -n '1,40p' > "$OUT/damaged-$(echo "$1" | tr ' ' '-').csv" || true
+    cp "$2" "$OUT/damaged-$(echo "$1" | tr ' ' '-').mp4" || true
+    fault "$1 is damaged: $(head -c 300 "$work/damage.txt")"; fi
 }
 
 # <seconds> <regex>
