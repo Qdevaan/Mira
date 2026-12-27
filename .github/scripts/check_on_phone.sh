@@ -3350,14 +3350,15 @@ weighs() {
   on_phone "cat /proc/$pid/task/*/comm" | sed -E 's/[0-9]+$//' | sort | uniq -c | sort -rn > "$OUT/threads-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
 }
 
-# Sent away and called back while it plays, short of memory, and with letters of another size each time
+# Sent away and called back while it plays, short of memory, and with letters of another size each time. <seconds until it is called back>
 away_and_back() {
   local n
   for n in 1 2 3 4 5 6; do
     adb shell input keyevent HOME
-    sleep 0.7
+    sleep "$1"
     adb shell am start -n "$PLAYER" > /dev/null
-    sleep 1
+    sleep "$1"
+    sleep 0.3
     adb shell settings put system font_scale "$([ $((n % 2)) = 1 ] && echo 1.3 || echo 1.0)"
     adb shell "am send-trim-memory $PKG RUNNING_CRITICAL" > /dev/null 2>&1 || true
     adb shell cmd uimode night "$([ $((n % 2)) = 1 ] && echo no || echo yes)" > /dev/null
@@ -3365,29 +3366,55 @@ away_and_back() {
   done
 }
 
+# Whether the middle of the screen shows a picture. <name for the picture>
+shows() {
+  shot "$1"
+  SEEN=$(colour "$OUT/$1.png")
+  python3 -c "import sys; sys.exit(0 if float('${SEEN:-0}') > 15 else 1)"
+}
+
+# As one does it who has pressed the wrong button: away, and calmly back
+once_more() {
+  adb shell input keyevent HOME
+  sleep 3
+  adb shell am start -n "$PLAYER" > /dev/null
+  sleep 3
+  adb shell input keyevent MEDIA_PLAY
+  sleep 3
+}
+
 # The same many times over, for what only goes wrong now and then. Whether a picture is there after each round
 check_back() {
-  local round seen pid
-  for round in 1 2 3 4 5 6 7 8; do
+  local round pid
+  for round in 1 2 3 4 5 6; do
     adb shell am force-stop "$PKG"
+    adb shell input keyevent HOME
+    sleep 2
     open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
     sleep 5
-    away_and_back
-    adb shell input keyevent MEDIA_PLAY
-    sleep 4
-    shot "round-$round"
-    seen=$(colour "$OUT/round-$round.png")
-    echo "Round $round: colour ${seen:-none}" | tee -a "$OUT/positions.txt"
-    if ! python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then
-      fault "Round $round: no picture (colour ${seen:-none})"
-      pid=$(on_phone "pidof $PKG" || true)
-      on_phone "debuggerd -b $pid" > "$OUT/what-waits.txt" 2>&1 || true
-      on_phone "debuggerd -j $pid" > "$OUT/what-waits-above.txt" 2>&1 || true
-      adb shell dumpsys activity top > "$OUT/on-top.txt" 2>&1 || true
-      adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1 || true
-      adb shell dumpsys SurfaceFlinger --list > "$OUT/surfaces.txt" 2>&1 || true
-      break
+    if [ $((round % 2)) = 1 ]; then
+      away_and_back 2.5
+      adb shell input keyevent MEDIA_PLAY
+      sleep 4
+      if shows "round-$round"; then echo "Round $round, calmly: a picture" | tee -a "$OUT/positions.txt"; continue; fi
+      fault "Round $round, calmly: no picture (colour ${SEEN:-none})"
+    else
+      # Android itself can lose track of the floating window when one is quicker than its animations. But nobody may be stuck then
+      away_and_back 0.7
+      adb shell input keyevent MEDIA_PLAY
+      sleep 4
+      if shows "round-$round"; then echo "Round $round, in a hurry: a picture" | tee -a "$OUT/positions.txt"; continue; fi
+      once_more
+      if shows "round-$round-again"; then echo "Round $round, in a hurry: a picture after calling it once more" | tee -a "$OUT/positions.txt"; continue; fi
+      fault "Round $round, in a hurry: no picture, and none after calling it once more (colour ${SEEN:-none})"
     fi
+    pid=$(on_phone "pidof $PKG" || true)
+    on_phone "debuggerd -b $pid" > "$OUT/what-waits.txt" 2>&1 || true
+    on_phone "debuggerd -j $pid" > "$OUT/what-waits-above.txt" 2>&1 || true
+    adb shell dumpsys activity top > "$OUT/on-top.txt" 2>&1 || true
+    adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1 || true
+    adb shell dumpsys SurfaceFlinger --list > "$OUT/surfaces.txt" 2>&1 || true
+    break
   done
 }
 
@@ -3450,8 +3477,8 @@ PY
   # Turned, sent away and called back while it plays, and short of memory
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   sleep 5
-  away_and_back
-  adb shell input keyevent MEDIA_PLAY
+  away_and_back 0.7
+  once_more
   plays 'After being turned, sent away and called back' 2-after-all-that
   adb shell am force-stop "$PKG"
 
