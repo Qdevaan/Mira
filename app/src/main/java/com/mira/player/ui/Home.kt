@@ -280,7 +280,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
                 when (val one = tabs[n]) {
                   Tab.WATCH -> videos { now ->
                     WatchTab(
-                      now, seen, top, films, { to(Tab.DOWNLOADS) }, { go(HEARTS) }, { to(Tab.PERSONAL) }, onAllow, { go(SHOW + it) },
+                      now, seen, here == Tab.WATCH, top, films, { to(Tab.DOWNLOADS) }, { go(HEARTS) }, { to(Tab.PERSONAL) }, onAllow, { go(SHOW + it) },
                       {
                         to(Tab.VIDEOS)
                         scope.launch { kinds.scrollToPage(waysOf(now).indexOf(Way.SHOWS).coerceAtLeast(0)) }

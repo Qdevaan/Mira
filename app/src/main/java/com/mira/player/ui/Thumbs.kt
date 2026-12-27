@@ -102,7 +102,11 @@ object Thumbs {
 @Composable
 fun Thumb(video: Video, modifier: Modifier = Modifier, large: Boolean = false) {
   val context = LocalContext.current
-  val picture by produceState(Thumbs.now(video, large), video.key, large) { value = Thumbs.of(context, video, large) ?: value }
+  val picture by produceState(Thumbs.now(video, large), video.key, large) {
+    // The small one is there much sooner
+    if (large && value == null) value = Thumbs.of(context, video, false)
+    value = Thumbs.of(context, video, large) ?: value
+  }
   // Comes in softly where it had to be fetched, and is simply there where it was seen before
   val there by animateFloatAsState(if (picture != null) 1f else 0f, tween(Motion.NORMAL), label = "picture")
   Box(modifier.background(colours.high), contentAlignment = Alignment.Center) {

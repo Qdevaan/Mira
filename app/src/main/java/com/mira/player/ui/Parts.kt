@@ -481,12 +481,13 @@ fun Section(text: String, count: Int? = null, onOpen: (() -> Unit)? = null) {
 fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) -> String, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
   Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     names.forEach { name ->
+      // A black one would be lost on black
       val (ground, ink) = doorOf(name)
       Column(
         Modifier.width(Size.door).presses().clip(Radius.small).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs + Space.xs / 2),
       ) {
-        Box(Modifier.size(Size.door).background(ground, Radius.door), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(Size.door).background(if (ground == colours.background) colours.high else ground, Radius.door), contentAlignment = Alignment.Center) {
           sign(name)?.let { Icon(it, null, Modifier.size(Size.iconLarge), tint = ink) }
         }
         Name(name, colours.text, style = Type.caption)

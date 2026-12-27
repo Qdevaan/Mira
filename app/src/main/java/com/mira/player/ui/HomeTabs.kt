@@ -132,7 +132,7 @@ internal fun heroes(shelves: Shelves): List<Video> = shelves.goOn.take(HEROES).i
 
 @Composable
 internal fun WatchTab(
-  shelves: Shelves, seen: Map<String, Seen>, state: LazyGridState, films: PagerState, onLink: () -> Unit, onHearts: () -> Unit, onPersonal: () -> Unit, onAllow: () -> Unit, onShow: (String) -> Unit, onShows: () -> Unit,
+  shelves: Shelves, seen: Map<String, Seen>, front: Boolean, state: LazyGridState, films: PagerState, onLink: () -> Unit, onHearts: () -> Unit, onPersonal: () -> Unit, onAllow: () -> Unit, onShow: (String) -> Unit, onShows: () -> Unit,
   onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
 ) = BoxWithConstraints {
   val updating by App.app.updating.state.collectAsState()
@@ -185,7 +185,8 @@ internal fun WatchTab(
     val away by remember { derivedStateOf { state.firstVisibleItemIndex > 0 } }
     val there by animateFloatAsState(if (away) 1f else 0f, tween(Motion.QUICK), label = "clock")
     Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { drawRect(ground, alpha = there) })
-    LaunchedEffect(away) { Film.covered.value = !away }
+    // The page stays there while one is on the next one
+    LaunchedEffect(away, front) { Film.covered.value = front && !away }
     DisposableEffect(Unit) { onDispose { Film.covered.value = false } }
   }
 }
