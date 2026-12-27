@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -399,6 +400,8 @@ class Player(private val app: App) {
     skip.onEach { if (it != null && app.settings.now.skipIntros && !it.isCredits && skipped.add(it)) skip(it) }.launchIn(scope)
     scope.launch {
       while (true) {
+        // Without a video there is nothing to look after, and the phone can rest
+        _video.first { it != null }
         delay(10_000)
         if (busySince > 0 && SystemClock.elapsedRealtime() - busySince > 8_000) Log.e(TAG, "the engine hangs")
         if (!paused.value) remember()
@@ -1103,7 +1106,8 @@ class Player(private val app: App) {
       var fast = false
       while (true) {
         delay(60)
-        if (paused.value || !_loaded.value) continue
+        // Not a glance as long as nothing can be heard
+        if (paused.value || !_loaded.value) combine(paused, _loaded) { still, there -> !still && there }.first { it }
         ask {
           val level = Quiet.level(getPropertyString("af-metadata/${Sound.EAR}/by-key/lavfi.astats.Overall.RMS_level")) ?: return@ask
           val now = quiet.hears(level, SystemClock.elapsedRealtime())

@@ -126,9 +126,23 @@ class PageTest {
     val finds = Finds()
     finds.ask("https://v16-webapp-prime.tiktok.com/video/tos/next/?a=1988&mime_type=video_mp4")
     assertTrue(finds.any)
-    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100, true, null, "mp4", false)) })
+    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100, true, null, "mp4", false)) }, head = { Loose(it, "avc1") })
     assertEquals(source, offering.address)
     assertEquals("a", offering.by)
+    assertTrue(offering.sounds.isEmpty())
+  }
+
+  @Test
+  fun theSoundOfAFileCanBeHadAlone() {
+    val file = Offering("https://example.org/a.mp4", "x", WebFile(1_000_000, true, null, "mp4", false))
+    val offering = Finds().offer(Sight(at = "https://example.org/a", source = file.address, seconds = 10.0), of = { file }, head = { Loose(it, "avc1,mp4a", 720, 1280, 1_000_000) })
+    assertEquals(file.file, offering.file)
+    assertEquals(listOf(Offerings.ONLY_SOUND), offering.sounds.map { it.id })
+    // Later, without the page
+    val again = Offerings.loose(offering.address, "a", offering.loose, offering.seconds)
+    assertEquals(listOf(Offerings.ONLY_SOUND), again.sounds.map { it.id })
+    assertEquals(file.address, again.sounds.single().pieces!!().single().address)
+    assertTrue(again.soundsOf(again.pictures.single()).isEmpty())
   }
 
   @Test

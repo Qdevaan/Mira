@@ -237,7 +237,10 @@ object Offerings {
         val height = min(one.width, one.height)
         Rendition("${one.width}x${one.height}-${one.size}", quality(height, 0.0, rate(one)), bitrate = rate(one), codecs = one.codecs, height = height, pieces = pieces(one))
       },
-      sounds = listOfNotNull(sound?.let { Rendition("sound", tr("Sound"), bitrate = rate(it), codecs = it.codecs, standard = true, pieces = pieces(it)) }),
+      sounds = if (sound == null) {
+        // Then it is in the same file, if there is any
+        listOfNotNull(pictures.filter { Codec.sound(it.codecs) == "mp4a" }.minByOrNull { it.size }?.let { Rendition(ONLY_SOUND, tr("Sound"), bitrate = rate(it), codecs = "mp4a", sounds = ONLY_SOUND, pieces = pieces(it)) })
+      } else listOfNotNull(sound.let { Rendition("sound", tr("Sound"), bitrate = rate(it), codecs = it.codecs, standard = true, pieces = pieces(it)) }),
       seconds = time, loose = all,
     )
   }

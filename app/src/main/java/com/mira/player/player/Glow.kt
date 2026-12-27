@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.mira.player.ui.Over
 import com.mira.player.ui.size
 import kotlin.math.roundToInt
@@ -70,7 +73,9 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
   val now = remember(place) { FloatArray(WIDE * HIGH * 3) }
   var light by remember(place) { mutableStateOf<ImageBitmap?>(null) }
 
-  LaunchedEffect(place, playing) {
+  val life = LocalLifecycleOwner.current.lifecycle
+  // Behind other apps nobody sees it
+  LaunchedEffect(place, playing) { life.repeatOnLifecycle(Lifecycle.State.STARTED) {
     val small = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(WIDE * HIGH)
     while (true) {
@@ -87,7 +92,7 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
       }
       delay(100)
     }
-  }
+  } }
 
   val shown = light ?: return
   Canvas(Modifier.fillMaxSize()) {

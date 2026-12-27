@@ -76,6 +76,9 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.mira.player.data.Settings
 import com.mira.player.ui.GestureSketch
 import com.mira.player.ui.Hold
@@ -706,11 +709,14 @@ private fun Modifier.solid() = pointerInput(Unit) { detectTapGestures { } }
 @Composable
 private fun ClockAndBattery() {
   val context = LocalContext.current
+  val life = LocalLifecycleOwner.current.lifecycle
   val now by produceState("") {
-    while (true) {
-      val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-      value = DateFormat.getTimeFormat(context).format(Date()) + if (battery in 0..100) " · $battery%" else ""
-      delay(10_000)
+    life.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        value = DateFormat.getTimeFormat(context).format(Date()) + if (battery in 0..100) " · $battery%" else ""
+        delay(10_000)
+      }
     }
   }
   Text(now, Modifier.padding(horizontal = Space.s), color = Over.muted, style = Type.label, maxLines = 1)

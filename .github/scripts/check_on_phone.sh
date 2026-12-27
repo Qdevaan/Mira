@@ -2992,6 +2992,18 @@ check_pages() {
   adb pull "$folder/$name" "$work/page-cat.mp4" > /dev/null || fault 'The guarded video is not in Movies/Mira'
   if ! cmp "$work/page-cat.mp4" "$web/guarded/cat.mp4"; then fault 'The guarded video is not the same as on the server'; fi
 
+  # Only its sound
+  from_page http://10.0.2.2:8000/cat.html 7-sound
+  tap 'Only the sound'
+  sleep 1
+  tap 'Download, [^"]*'
+  for n in $(seq 40); do
+    if on_phone 'ls /sdcard/Music/Mira 2> /dev/null' | grep -q 'A cat'; then break; fi
+    sleep 1
+  done
+  adb pull '/sdcard/Music/Mira/A cat.m4a' "$work/page-cat.m4a" > /dev/null || fault 'The sound of the video is not in Music/Mira'
+  arrived 'The sound of a video' "$work/page-cat.m4a" 'audio:und' 10
+
   # What came before stays there, also after the app was closed, and after a file is gone
   adb shell am force-stop "$PKG"
   open_app

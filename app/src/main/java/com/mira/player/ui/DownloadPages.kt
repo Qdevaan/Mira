@@ -80,11 +80,14 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
   val key = settings.subtitleKey.ifEmpty { BuildConfig.SUBTITLE_KEY }
   var online by remember { mutableStateOf(false) }
   var writing by remember { mutableStateOf(false) }
+
+  /** Of a file, which has everything in it otherwise. */
+  var alone by remember { mutableStateOf(false) }
   val metered by App.app.downloads.metered.collectAsState()
   var asking by remember { mutableStateOf(false) }
 
   fun load(anywhere: Boolean) =
-    onLoad(name, picture, chosenSounds, subtitles.filter { it.label !in without }, subtitleLanguage(settings).takeIf { online && key.isNotEmpty() }, anywhere)
+    onLoad(name, picture, if (offering.file != null && !alone) emptyList() else chosenSounds, subtitles.filter { it.label !in without }, subtitleLanguage(settings).takeIf { online && key.isNotEmpty() }, anywhere)
 
   fun take(one: Rendition?) {
     picture = one
@@ -101,7 +104,8 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
       if (offering.file != null) {
         val file = offering.file
         Heading(tr("Quality"))
-        Choice(tr("Original"), listOf(file.extension.uppercase(), size(file.size).takeIf { file.size > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), true) {}
+        Choice(tr("Original"), listOf(file.extension.uppercase(), size(file.size).takeIf { file.size > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), !alone) { alone = false }
+        if (offering.sounds.isNotEmpty()) Choice(tr("Only the sound"), tr("Goes into your music"), alone) { alone = true }
         Note(if (file.sound) tr("This is only sound. It goes into your music.") else tr("This link is a single file, so there is one quality. All its sound and subtitles come along."))
       }
       if (offering.pictures.isNotEmpty()) {

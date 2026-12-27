@@ -144,7 +144,16 @@ class Finds {
 
     fun named(one: Offering) = Offering(one.address, look.name, one.file, one.pictures, one.sounds, one.subtitles, one.seconds, one.loose, look.at, look.by)
 
-    if (look.source.isNotEmpty()) tried { of(look.source) }?.let { return named(it) }
+    /** The file as it is, and its sound alone, if the file's beginning says that it has both. */
+    fun whole(address: String): Offering? {
+      val one = tried { of(address) } ?: return null
+      if (one.file == null || one.file.sound) return named(one)
+      val inside = runCatching { head(address) }.getOrNull()?.takeIf { it.picture && Codec.sound(it.codecs) != null }
+      val sounds = inside?.let { Offerings.loose(address, one.name, listOf(it), look.seconds, newPhone).sounds }.orEmpty()
+      return Offering(address, look.name, one.file, sounds = sounds, seconds = look.seconds, loose = listOfNotNull(inside), page = look.at, by = look.by)
+    }
+
+    if (look.source.isNotEmpty()) whole(look.source)?.let { return it }
 
     // The lists: the one with everything was asked for before those that it leads to
     var good: Offering? = null
@@ -164,14 +173,16 @@ class Finds {
 
     // Pieces of a stream are files too, and a page that has a stream has nothing else
     val files = if (finds.any { it.kind == Kind.LIST }) emptyList() else finds.filter { it.kind == Kind.FILE }.map { it.address }
-    for (address in (files + look.others).distinct().take(TRIED)) tried { of(address) }?.let { return named(it) }
+    for (address in (files + look.others).distinct().take(TRIED)) whole(address)?.let { return it }
     throw told ?: Trouble(tr("There is no video here that Mira can see yet. Start it, and try again."))
   }
 
   companion object {
     private const val MOST = 60
     private const val TRIED = 8
-    private const val HEAD = 8192
+
+    /** The second description may stand behind the long tables of the first. */
+    private const val HEAD = 256 * 1024
     private val FILE = Regex("""\.(?:mp4|m4v|webm|mov)$""")
     private val GROUP = Regex(""""(?:xpv_asset_id|video_id)":"?(\d+)""")
     private val SECONDS = Regex(""""duration_s":(\d+(?:\.\d+)?)""")

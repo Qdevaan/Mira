@@ -191,11 +191,13 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
 
   fun add(offering: Offering, name: String, picture: Rendition?, sounds: List<Rendition>, subtitles: List<Rendition>, online: String?, anywhere: Boolean) {
     val at = System.currentTimeMillis()
+    // Of a file one may want the sound alone
+    val file = offering.file?.takeIf { sounds.isEmpty() }
     val one = Download(
       id = at.toString(36), address = offering.address, name = Offerings.clean(name), at = at, picture = picture?.id, sounds = sounds.map { it.id }, subtitles = subtitles.map { it.id },
-      online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: tr("Sound"), size = offering.size(picture, sounds).coerceAtLeast(0),
-      single = offering.file != null, sound = offering.file?.sound ?: (picture == null), anywhere = anywhere,
-      page = offering.page, by = offering.by, loose = offering.loose, seconds = offering.seconds,
+      online = online, label = if (file != null) file.extension.uppercase() else picture?.label ?: tr("Sound"), size = offering.size(picture, sounds).coerceAtLeast(0),
+      single = file != null, sound = file?.sound ?: (picture == null), anywhere = anywhere,
+      page = offering.page, by = offering.by, loose = offering.loose.takeIf { file == null }.orEmpty(), seconds = offering.seconds,
     )
     kept.change { listOf(one) + it }
     start()

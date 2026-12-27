@@ -89,12 +89,16 @@ class Together(private val app: App, private val player: Player, private val sco
     others.clear()
     _state.value = State.Leads(page, 0)
     job = scope.launch {
-      while (true) {
+      var alone = 0
+      while (alone < FORGOTTEN) {
         delay(1_000)
         val still = SystemClock.elapsedRealtime() - 4_000
         others.values.removeAll { it < still }
         _state.value = State.Leads(page, others.size)
+        // Nobody is there and nothing plays, so somebody forgot to end it
+        if (others.isEmpty() && player.paused.value) alone++ else alone = 0
       }
+      end()
     }
     return true
   }
@@ -150,7 +154,7 @@ h.onclick=function(){h.hidden=true;m.hidden=true;v.hidden=false;ask();setInterva
       var silent = 0
       while (true) {
         // Something else was opened
-        if (player.video.value?.address != base + playing + WITH) break
+        if (player.video.value?.address != base + playing + WITH || silent > FORGOTTEN) break
         val asked = SystemClock.elapsedRealtime()
         val lead = withContext(Dispatchers.IO) { runCatching { Kept.JSON.decodeFromString(Lead.serializer(), Web.text("$base$NOW?me=$me").second) }.getOrNull() }
         // The answer was on its way for half of that
@@ -203,6 +207,9 @@ h.onclick=function(){h.hidden=true;m.hidden=true;v.hidden=false;ask();setInterva
   companion object {
     private const val NOW = "/now"
     private const val WITH = "?with"
+
+    /** So many seconds without anybody at the other end. */
+    private const val FORGOTTEN = 600
 
     fun mayShare(video: Video) = !video.hidden && (video.far || !video.streamed)
 
