@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -167,7 +168,7 @@ fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect
             }
           }
         },
-        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art),
+        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art).border(Sizes.hair, Over.text, Radius.art),
       )
       Column(
         Modifier.padding(top = Space.xs).background(Over.bar, Radius.art).padding(horizontal = Space.s, vertical = Space.xs),
