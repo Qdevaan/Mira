@@ -3,12 +3,11 @@ package com.mira.player.ui
 import android.app.Activity
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,10 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Video
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Deletes videos for good, but never without asking. [onDone] is told whether they went. */
 @Composable
@@ -36,32 +35,30 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
   }
 
   asking?.let { videos ->
-    AlertDialog(
-      { asking = null },
-      confirmButton = {
-        TextButton({
-          asking = null
-          scope.launch {
-            withContext(Dispatchers.IO) {
-              videos.forEach { video ->
-                runCatching { if (video.hidden) video.path?.let { File(it).delete() } else context.contentResolver.delete(video.uri, null, null) }
-              }
+    val one = videos.size == 1
+    Question(
+      if (one) "Delete this video?" else "Delete ${videos.size} videos?",
+      {
+        asking = null
+        onDone(false)
+      },
+      "Delete",
+      {
+        asking = null
+        scope.launch {
+          val left = withContext(Dispatchers.IO) {
+            videos.count { video ->
+              runCatching { if (video.hidden) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
             }
-            App.app.library.refresh()
-            App.app.vault.refresh()
-            onDone(true)
           }
-        }) { Text("Delete") }
+          App.app.library.refresh()
+          App.app.vault.refresh()
+          if (left > 0) Toast.makeText(context, "$left of them can’t be deleted. Android doesn’t let Mira change this place.", Toast.LENGTH_LONG).show()
+          onDone(left == 0)
+        }
       },
-      dismissButton = {
-        TextButton({
-          asking = null
-          onDone(false)
-        }) { Text(if (videos.size == 1) "Keep it" else "Keep them") }
-      },
-      title = { Text(if (videos.size == 1) "Delete this video?" else "Delete ${videos.size} videos?") },
-      text = { Text(if (videos.size == 1) "“${videos[0].title}” is removed from the phone for good." else "They are removed from the phone for good.") },
-    )
+      if (one) "Keep it" else "Keep them",
+    ) { Text(if (one) "“${videos[0].title}” is removed from the phone for good." else "They are removed from the phone for good.") }
   }
 
   return { videos ->

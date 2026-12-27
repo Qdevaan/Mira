@@ -5,33 +5,39 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Backup
 import com.mira.player.data.Decoding
 import com.mira.player.data.Library
+import com.mira.player.data.Look
 import com.mira.player.data.Settings
-import com.mira.player.player.Goes
-import com.mira.player.player.Heading
-import com.mira.player.player.OnOff
-import com.mira.player.player.OneOf
+import com.mira.player.data.Tint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,8 +65,12 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
     }
   }
 
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
     PageTitle("Settings", onBack)
+
+    Heading("Look")
+    OneOf(listOf(Look.DARK to "Dark", Look.BLACK to "Black", Look.LIGHT to "Light", Look.PHONE to "Like phone"), settings.look) { look -> change { it.copy(look = look) } }
+    Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
 
     Heading("Your videos")
     Goes("Videos on your PC", "Over your Wi-Fi, without copying them", onClick = onPcs)
@@ -83,7 +93,7 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
       change { it.copy(helpWhenSkippingBack = on) }
     }
     OnOff("Skip intros without asking", "Where the video has chapters, or where you marked one", settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
-    OnOff("Glow around the picture", "Its colours shine into the black bars. Uses a little more battery", settings.glow) { on -> change { it.copy(glow = on) } }
+    OnOff("Light beside the picture", "The colours of the video in its black bars. Uses a little more battery", settings.glow) { on -> change { it.copy(glow = on) } }
     Heading("A double tap skips")
     OneOf(listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
 
@@ -91,13 +101,12 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
     OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
       change { it.copy(decoding = how) }
     }
-    Text(
+    Note(
       when (settings.decoding) {
         Decoding.AUTO -> "The phone's video chip where it does well, software for everything else."
         Decoding.HARDWARE -> "The video chip for everything it accepts. Software only if it can't."
         Decoding.SOFTWARE -> "Never the video chip. For videos that look wrong otherwise. Uses more battery."
       },
-      Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     if (Build.VERSION.SDK_INT >= 30) {
@@ -112,9 +121,40 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
     Goes("Save a backup", "Where you were in your videos, bookmarks, collections and settings. Not the videos") { save.launch("Mira backup.json") }
     Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 
-    Text(
-      "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3.",
-      Modifier.padding(horizontal = 12.dp, vertical = 28.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Note(
+      "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3. Letters: Archivo. Icons: Material Symbols.",
+      Modifier.padding(top = Space.xl),
     )
+  }
+}
+
+private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {
+  Tint.PLAIN -> if (dark) "White" else "Black"
+  Tint.YELLOW -> "Yellow"
+  Tint.RED -> "Red"
+  Tint.GREEN -> "Green"
+  Tint.BLUE -> "Blue"
+  Tint.PHONE -> "Your phone's"
+}
+
+/** The colour of the play button, of how far a video has gone, and of what is chosen. */
+@Composable
+private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) {
+  val phone = phoneTint(LocalContext.current)
+  val dark = colours.dark
+  Row(Modifier.fillMaxWidth().padding(horizontal = Space.s, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+    Tint.entries.filter { it != Tint.PHONE || phone != null }.forEach { tint ->
+      val palette = paletteOf(if (dark) Look.DARK else Look.LIGHT, tint, dark, phone)
+      val on = tint == chosen
+      Box(
+        Modifier.size(Size.touch).clip(Radius.play).selectable(on, role = Role.RadioButton) { onChoose(tint) }.semantics { contentDescription = nameOf(tint, dark) },
+        contentAlignment = Alignment.Center,
+      ) {
+        Box(Modifier.size(Size.iconLarge).background(palette.accent, Radius.play), contentAlignment = Alignment.Center) {
+          if (on) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = palette.onAccent)
+        }
+      }
+    }
+    Text(nameOf(chosen, dark), Modifier.weight(1f).padding(horizontal = Space.s), style = Type.label, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

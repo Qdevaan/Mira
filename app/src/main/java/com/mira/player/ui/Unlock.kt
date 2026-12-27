@@ -12,27 +12,16 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 
@@ -80,19 +69,13 @@ fun Locked(title: String, padding: PaddingValues, onBack: (() -> Unit)?, onOk: (
   }
   Column(Modifier.fillMaxSize().padding(padding)) {
     if (onBack != null) PageTitle(title, onBack)
-    Column(
-      Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    ) {
-      Icon(Icons.Rounded.Lock, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
       if (unlock != null) {
-        Button(unlock, Modifier.height(50.dp)) { Text("Unlock") }
+        Instead(Glyphs.Lock, "$title is locked.".takeIf { onBack == null } ?: "These videos are locked.", action = "Unlock", onAction = unlock)
       } else {
-        Text(
-          "Your phone needs a screen lock first, such as a PIN or a fingerprint.",
-          Modifier.widthIn(max = 340.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-        )
-        Button({ runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } }) { Text("Set one") }
+        Instead(Glyphs.Lock, "Your phone has no screen lock.", detail = "Set one first, such as a PIN or a fingerprint. Without it anyone could look here.", action = "Set one") {
+          runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
       }
     }
   }
