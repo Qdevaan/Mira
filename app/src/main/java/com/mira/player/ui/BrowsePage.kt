@@ -3,6 +3,7 @@ package com.mira.player.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -94,7 +95,8 @@ internal object Browser {
   }.getOrNull()
 
   /** What JavaScript answers is JSON, with JSON in it. */
-  fun read(answer: String?): Sight? = runCatching { json.decodeFromString<Sight>(json.decodeFromString<String>(answer!!)) }.getOrNull()
+  fun read(answer: String?): Sight? = runCatching { json.decodeFromString<Sight>(json.decodeFromString<String>(answer!!)) }
+    .onFailure { Log.w("Mira", "what the page says can't be read", it) }.getOrNull()
 
   /** Signs out everywhere. */
   fun forget() {
@@ -140,6 +142,7 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
           delay(LOOK_MS)
           web.evaluateJavascript(script) { answer -> Browser.read(answer)?.let { look = it } }
           asked = finds.any
+          Log.i("Mira", "page: asked $asked, look ${look != null}, source ${look?.source?.length}, others ${look?.others?.size}, ${look?.width}x${look?.height}")
         }
       } finally {
         // It may be gone already

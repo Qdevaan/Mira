@@ -41,6 +41,9 @@ wrong="$OUT/wrong.txt"
 
 fault() { echo "$1" | tee -a "$wrong"; }
 
+# What the phone wrote down is needed most when a check ends too early
+trap '[ -f "$OUT/log.txt" ] || timeout 60 adb logcat -d > "$OUT/log.txt" 2> /dev/null || true' EXIT
+
 # A phone that no longer answers would keep everything waiting. Then what it is stuck in is written down, and that was it
 adb() {
   local code=0
@@ -2973,7 +2976,7 @@ check_pages() {
   tap 'Download, about [^"]*'
   wait_for 60 'Saved, 720p.*'
   shot 3-saved
-  name=$(on_phone "ls $folder" | grep '^someone, The tide' | grep mp4 | head -1)
+  name=$(on_phone "ls $folder" | grep '^someone, The tide' | grep mp4 | head -1 || true)
   if [ -z "$name" ]; then fault "It is not named after who made it: $(on_phone "ls $folder" | tr '\n' ' ')"; fi
   adb pull "$folder/$name" "$work/page-stream.mp4" > /dev/null || fault 'The video of the page is not in Movies/Mira'
   arrived 'A stream on a page' "$work/page-stream.mp4" 'audio:eng video:und' 20
@@ -2988,7 +2991,7 @@ check_pages() {
   done
   sleep 2
   shot 5-saved
-  name=$(on_phone "ls $folder" | grep 'A reel' | head -1)
+  name=$(on_phone "ls $folder" | grep 'A reel' | head -1 || true)
   adb pull "$folder/$name" "$work/page-reel.mp4" > /dev/null || fault 'The video in pieces is not in Movies/Mira'
   arrived 'A video in pieces' "$work/page-reel.mp4" 'audio:und video:und' 12
 
@@ -2997,7 +3000,7 @@ check_pages() {
   tap 'Download, [^"]*'
   sleep 8
   shot 7-saved
-  name=$(on_phone "ls $folder" | grep 'A cat' | head -1)
+  name=$(on_phone "ls $folder" | grep 'A cat' | head -1 || true)
   adb pull "$folder/$name" "$work/page-cat.mp4" > /dev/null || fault 'The guarded video is not in Movies/Mira'
   if ! cmp "$work/page-cat.mp4" "$web/guarded/cat.mp4"; then fault 'The guarded video is not the same as on the server'; fi
 
