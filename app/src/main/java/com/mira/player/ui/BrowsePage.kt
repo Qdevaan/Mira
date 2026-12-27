@@ -238,7 +238,7 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
       verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
       val said = trouble ?: if (there) look?.name.orEmpty() else tr("Open a post and start its video. Then you can download it here.")
-      Text(said, style = Type.label, color = if (trouble != null) colours.error else colours.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(said, style = Type.label, color = if (trouble != null) colours.error else colours.muted, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Loads(tr("Download this video"), if (asking != null) -1f else null, tr("Checking what is available"), Modifier.fillMaxWidth(), Glyphs.Download, enabled = there && asking == null, plays = true, onClick = ::load)
     }
   }

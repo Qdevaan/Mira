@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.LocalIndication
 import com.mira.player.Tongue
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -25,7 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Look
 
-private val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, com.mira.player.data.Tint.PLAIN, true) }
+internal val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, com.mira.player.data.Tint.PLAIN, true) }
 
 /** The colours of the screen one is on. */
 val colours: Palette
@@ -62,7 +63,7 @@ fun MiraTheme(palette: Palette, content: @Composable () -> Unit) {
     )
   }
   MaterialTheme(scheme, shapes = SHAPES, typography = TYPE) {
-    CompositionLocalProvider(LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
+    CompositionLocalProvider(LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalIndication provides Touched, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
   }
 }
 

@@ -1,5 +1,6 @@
 package com.mira.player.data
 
+import com.mira.player.ui.Thumbs
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -39,7 +40,7 @@ class Near(private val context: Context) {
         val save = if (path.endsWith(SAVE)) listOf("Content-Disposition: attachment; filename*=UTF-8''" + Uri.encode(video.name)) else emptyList()
         listOf("Content-Type: " + kindOf(video.name), "transferMode.dlna.org: Streaming", "contentFeatures.dlna.org: " + Tv.FEATURES) + save
       },
-      answers = { path -> if (path == "/") Doorway.Answer("text/html; charset=utf-8", page(video, name)) else null },
+      answers = { path -> if (path == "/") Doorway.Answer("text/html; charset=utf-8", page(video, name, Thumbs.forPage(context, video))) else null },
     ) { path ->
       if (Uri.decode(path.substringBefore('?')) != "/" + video.name) throw IOException("no such video")
       val bits = bits(context, video)
@@ -96,15 +97,17 @@ class Near(private val context: Context) {
       else -> 2
     }
 
+    /** The look of the pages that others open in their browser: the same greys, one column, and nothing that goes beyond its edges. */
+    internal const val DRESS = "body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(0,480px);place-content:center;gap:16px;padding:24px;box-sizing:border-box;background:#000;color:#f0f0f0;font:16px/24px system-ui,sans-serif}" +
+      "h1{margin:0;font-size:20px;line-height:24px;overflow-wrap:anywhere}p{margin:0;color:#ababab}img{display:block;width:100%;height:auto;max-height:40vh;object-fit:cover;border-radius:12px}video{width:100%;max-height:80vh}" +
+      "a,button{display:block;border:0;padding:12px 24px;border-radius:16px;text-align:center;font:inherit;font-size:min(16px,4.5vw);font-weight:600;white-space:nowrap;text-decoration:none;background:#242424;color:#f0f0f0}" +
+      ".first{background:#f0f0f0;color:#141414}:focus-visible{outline:2px solid #f0f0f0;outline-offset:3px}[hidden]{display:none}"
+
     internal fun safe(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** What the other one sees. The link for Mira is one that Android gives to it, if it is there. */
-    private fun page(video: Video, name: String): String = """<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(video.title)}</title><style>
-body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;background:#000;color:#f2f1ef;font:16px/24px system-ui,sans-serif}
-h1{margin:0;font-size:20px;line-height:24px;overflow-wrap:anywhere}p{margin:0;color:#ababab}
-a{display:block;padding:12px 24px;border-radius:16px;text-align:center;font-weight:600;text-decoration:none;background:#242424;color:#f2f1ef}a.first{background:#f2f1ef;color:#141414}
-</style></head><body><h1>${safe(video.title)}</h1><p>${safe(size(video.size))}</p>
+    private fun page(video: Video, name: String, picture: String): String = """<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(video.title)}</title><style>$DRESS</style></head><body>$picture<h1>${safe(video.title)}</h1><p>${safe(size(video.size))}</p>
 <a class="first" href=".$name$SAVE" download>${safe(tr("Save on this device"))}</a><a id="mira" href=".$name" hidden>${safe(tr("Play in Mira"))}</a>
 <script>if(/Android/.test(navigator.userAgent)){var a=document.getElementById('mira');a.hidden=false;a.href='intent://'+location.host+location.pathname+'$name'.slice(1)+'#Intent;scheme=http;type=video/*;package=com.mira.player;end'}</script>
 </body></html>"""

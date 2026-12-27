@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.ui.Thumbs
 import android.net.Uri
 import android.os.SystemClock
 import com.mira.player.App
@@ -116,12 +117,9 @@ class Together(private val app: App, private val player: Player, private val sco
     val video = shared()
     val name = video?.let(::pathOf).orEmpty()
     fun safe(text: String) = Near.safe(text)
+    val picture = video?.let { Thumbs.forPage(App.app, it) }.orEmpty()
     return """<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(video?.title ?: "Mira")}</title><style>
-body{margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;box-sizing:border-box;background:#000;color:#f2f1ef;font:16px/24px system-ui,sans-serif}
-h1{margin:0;font-size:20px;line-height:24px;overflow-wrap:anywhere}p{margin:0;color:#ababab}video{width:100%;max-height:80vh}
-a,button{display:block;border:0;padding:12px 24px;border-radius:16px;text-align:center;font:inherit;font-weight:600;text-decoration:none;background:#242424;color:#f2f1ef}.first{background:#f2f1ef;color:#141414}[hidden]{display:none}
-</style></head><body><h1>${safe(video?.title.orEmpty())}</h1><p>${safe(tr("You see the same as the other phone, at the same moment."))}</p><p id="cant" hidden>${safe(tr("This browser can't play the video. Mira can."))}</p>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(video?.title ?: "Mira")}</title><style>${Near.DRESS}</style></head><body>$picture<h1>${safe(video?.title.orEmpty())}</h1><p>${safe(tr("You see the same as the other phone, at the same moment."))}</p><p id="cant" hidden>${safe(tr("This browser can't play the video. Mira can."))}</p>
 <a id="mira" class="first" href="#" hidden>${safe(tr("Watch in Mira"))}</a><button id="here">${safe(tr("Watch in this browser"))}</button><video id="v" playsinline hidden></video>
 <script>
 var v=document.getElementById('v'),m=document.getElementById('mira'),h=document.getElementById('here'),path='',me=Math.random().toString(36).slice(2);

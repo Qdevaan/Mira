@@ -86,8 +86,8 @@ private val PLAIN = KeyboardOptions(capitalization = KeyboardCapitalization.Char
 private fun TheCode(code: String) {
   val context = LocalContext.current
   // Two lines of the same length are easier to write down
-  Text(code.split('-').chunked(3).joinToString("\n") { it.joinToString("-") }, style = Type.title)
-  Quiet(tr("Copy the code")) { copy(context, code) }
+  Text(code.split('-').chunked(3).joinToString("\n") { it.joinToString("-") }, style = Type.title.code)
+  Quiet(tr("Copy the code"), Modifier.flush()) { copy(context, code) }
 }
 
 private fun copy(context: Context, code: String) {

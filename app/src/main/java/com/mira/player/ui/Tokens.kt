@@ -58,6 +58,9 @@ object Size {
   val progress = 4.dp
   val progressHeld = 8.dp
   val hair = 1.dp
+
+  /** Around what the arrow keys or the Tab key of a keyboard have reached. */
+  val ring = 2.dp
   val playhead = 16.dp
   val playheadHeld = 24.dp
 
@@ -165,6 +168,9 @@ object Type {
   val all = listOf(display, title, body, label, caption)
 }
 
+/** For codes and addresses, which somebody may copy by hand: a zero has a stroke through it, so that it is no O. */
+val TextStyle.code: TextStyle get() = copy(fontFeatureSettings = "tnum, zero")
+
 /** So much smaller, and a hair more, since letters don't shrink evenly. */
 fun TextStyle.smaller(part: Float): TextStyle = copy(fontSize = fontSize * (part * 0.97f))
 
@@ -197,7 +203,7 @@ data class Palette(
 )
 
 private val INK = Color(0xFF141414)
-private val PAPER = Color(0xFFF2F1EF)
+private val PAPER = Color(0xFFF0F0F0)
 
 private val DARK = Palette(
   dark = true, background = Color(0xFF121212), raised = Color(0xFF1E1E1E), high = Color(0xFF2B2B2B),
@@ -248,6 +254,9 @@ object Over {
   val text = PAPER
   val muted = Color(0xFFDDDDDD)
   val rest = text.copy(alpha = 0.28f)
+
+  /** Where a finger is. In between, so that it can be seen on a light button as well as on a dark page. */
+  val touched = Color(0xFF808080)
 
   /** Of the timeline, as far as it is already here. */
   val loaded = text.copy(alpha = 0.55f)

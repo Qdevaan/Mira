@@ -1496,6 +1496,7 @@ check_sending() {
   address="http://127.0.0.1:9000/$(cut -d/ -f4 <<< "$address")"
   curl -s "$address/" > "$OUT/send.html" || true
   if ! grep -q 'Save on this device' "$OUT/send.html"; then fault 'The other phone does not get the page'; fi
+  if ! grep -q '<img[^>]*base64,' "$OUT/send.html"; then fault 'The page shows no picture of the video'; fi
   curl -s -o "$work/sent.mkv" "$address/Inception.2010.1080p.BluRay.mkv?save" || true
   if ! cmp "$work/sent.mkv" "$work/videos/Inception.2010.1080p.BluRay.mkv"; then fault 'The other phone does not get the same file'; fi
   if [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/Two.mkv")" = 200 ]; then fault 'The other phone gets files that were not sent'; fi
@@ -3196,10 +3197,29 @@ check_rest() {
   sleep 10
   adb shell input keyevent HOME
   at_rest 'A web page was open and the app left'
+  walks
   # It has nothing planned for later either
   if on_phone 'dumpsys alarm' | grep -E "^ *(ELAPSED|RTC).*$PKG"; then fault 'An alarm is set'; fi
   if on_phone "dumpsys jobscheduler" | grep -E "JOB #.*$PKG"; then fault 'A job is planned'; fi
   cat "$OUT/rest.md"
+}
+
+# With a keyboard: the Tab key goes from one thing to the next, and one sees where it is
+walks() {
+  local n places
+  adb shell am force-stop "$PKG"
+  open_app
+  sleep 2
+  places=''
+  for n in 1 2 3 4 5; do
+    adb shell input keyevent TAB
+    sleep 1
+    look
+    places+=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE '<node[^>]*focused="true"[^>]*>' | tail -1 | grep -oE 'bounds="[^"]*"')$'\n'
+    if [ "$n" = 1 ] || [ "$n" = 3 ]; then shot "4-keyboard-$n"; fi
+  done
+  echo "The keyboard goes to: $(tr '\n' ' ' <<< "$places")" | tee -a "$OUT/positions.txt"
+  if [ "$(sort -u <<< "$places" | grep -c bounds)" -lt 3 ]; then fault 'The Tab key does not go through the page'; fi
 }
 
 # <name> <size>

@@ -37,6 +37,33 @@ class TokensTest {
     nowhere("Icons", """Icons\.|R\.drawable\.(?!ic_(play|pause|back|on|download)\b)""")
   }
 
+  /** Without a tint, everything is of one grey: neither warm nor cold. */
+  @Test
+  fun allGreysAreOfOneTone() {
+    for (look in Look.entries) for (phoneIsDark in listOf(true, false)) {
+      val palette = paletteOf(look, Tint.PLAIN, phoneIsDark)
+      for (one in listOf(palette.background, palette.raised, palette.high, palette.text, palette.muted, palette.accent, palette.onAccent, Over.text, Over.muted, Over.touched)) {
+        assertTrue("$look: $one", one.red == one.green && one.green == one.blue)
+      }
+    }
+  }
+
+  @Test
+  fun nothingIsHiddenBeyondTheSide() = nowhere("Rows that have to be pushed", """horizontalScroll""")
+
+  /** A button never has two lines of text, so all of them write through the same function. */
+  @Test
+  fun buttonsHaveOneLine() {
+    val parts = screens.first { it.name == "Parts.kt" }.readText()
+    for (button in listOf("fun Solid", "fun Quiet", "fun Pill")) {
+      val body = parts.substringAfter(button).substringBefore("\n}\n")
+      assertTrue(button, "Name(text" in body && " Text(" !in body)
+    }
+  }
+
+  @Test
+  fun aZeroInACodeIsNoLetter() = assertTrue("zero" in Type.label.code.fontFeatureSettings.orEmpty())
+
   @Test
   fun distancesAreOfTheScale() {
     assertEquals(listOf(4f, 8f, 12f, 16f, 24f, 32f), listOf(Space.xs, Space.s, Space.m, Space.l, Space.xl, Space.xxl).map { it.value })

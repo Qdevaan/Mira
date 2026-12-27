@@ -108,7 +108,7 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
           Field(
             address, tr("The TV's address, such as 192.168.1.20"), label = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { there() }),
           ) { address = it }
-          Quiet(tr("Look there"), enabled = address.isNotBlank(), onClick = there)
+          Quiet(tr("Look there"), Modifier.flush(), enabled = address.isNotBlank(), onClick = there)
         }
       }
     }

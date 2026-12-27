@@ -148,7 +148,7 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
       load(false)
     }, tr("Cancel")) {
       Text(if (bytes > 0) tr("This download uses about {0} of your mobile data.", size(bytes)) else tr("This download uses your mobile data, and nobody knows how much."))
-      Quiet(tr("Download now anyway")) {
+      Quiet(tr("Download now anyway"), Modifier.flush()) {
         asking = false
         load(true)
       }

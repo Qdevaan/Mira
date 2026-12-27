@@ -1,5 +1,10 @@
 package com.mira.player.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Build
@@ -173,16 +178,20 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
             if (text.isBlank()) trouble = tr("Nothing was copied yet.")
           }
         }
-        trouble?.let { Text(it, style = Type.label, color = colours.error) }
         val busy = checking != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
           Loads(tr("Play"), if (busy && !looking) -1f else null, tr("Checking the link"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
           Loads(tr("Download"), if (looking) -1f else null, tr("Checking what is available"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
-        Text(
-          tr("Works with posts, pages with a video, video files and streams. Or tap “Share” in any app and choose Mira."),
-          style = Type.label, color = colours.muted,
-        )
+        // What went wrong stands in the place of the hint, so that nothing moves under a finger
+        Box {
+          val wrong = trouble
+          Text(
+            tr("Works with posts, pages with a video, video files and streams. Or tap “Share” in any app and choose Mira."),
+            if (wrong == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, style = Type.label, color = colours.muted,
+          )
+          if (wrong != null) Text(wrong, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = colours.error)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
           Pages.KNOWN.forEach { (name, page) -> Pill(name, tr("Open {0}", name)) { onBrowse(page) } }
         }
@@ -196,7 +205,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
     items(done, { "download " + it.id }) { one ->
       DoneRow(one, known?.get(one.saved), one.page?.let { page -> { onBrowse(page) } }, { again(one) }, { removing = one }) { onPlay(known?.get(one.saved) ?: App.app.library.outside(Uri.parse(one.saved))) }
     }
-    if (done.size > SOME) whole("forget") { Box(Modifier.padding(horizontal = Space.s)) { Quiet(tr("Clear the history")) { forgetting = true } } }
+    if (done.size > SOME) whole("forget") { Quiet(tr("Clear the history")) { forgetting = true } }
     if (downloads.isEmpty() && onBack == null) whole("none") { Instead(Glyphs.Download, tr("Nothing downloaded yet."), detail = tr("Everything you download is listed here.")) }
     if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links"), recent.size) }
     items(recent, { it.address }) { link ->
@@ -210,7 +219,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
       App.app.downloads.remove(one.id, too)
       removing = null
     }, tr("Keep it"), final = too) {
-      Text(if (too) tr("“{0}” is deleted from your phone.", one.name) else tr("“{0}” stays on your phone.", one.name))
+      Quoted(if (too) tr("“{0}” is deleted from your phone.", one.name) else tr("“{0}” stays on your phone.", one.name))
       Choice(tr("Only clear the list"), chosen = !too) { too = false }
       Choice(tr("Delete the file too"), chosen = too) { too = true }
     }

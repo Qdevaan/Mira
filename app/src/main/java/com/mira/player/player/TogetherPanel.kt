@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.ui.code
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +52,7 @@ fun TogetherPanel() {
         if (now.others == 0) Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
       }
       Quiet(tr("Stop"), wide) { together.end() }
-      SelectionContainer(wide) { Text(held(now.page), Modifier.fillMaxWidth(), style = Type.label, color = colours.muted, textAlign = TextAlign.Center) }
+      SelectionContainer(wide) { Text(held(now.page), Modifier.fillMaxWidth(), style = Type.label.code, color = colours.muted, textAlign = TextAlign.Center) }
     }
     is Together.State.Follows -> {
       Note(if (now.lost) tr("The other phone doesn't answer any more.") else tr("This phone follows the other one. Pausing and skipping happens there."))

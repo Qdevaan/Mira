@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import kotlin.math.roundToInt
 import com.mira.player.player.Sound
 import com.mira.player.data.Voices
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -269,11 +269,9 @@ private fun LoadingSettings() {
   val context = LocalContext.current
   Heading(tr("Web pages"))
   Note(tr("If you sign in to a page under “Downloads”, only that page knows. It is remembered on this phone, and never in a backup."))
-  Box(Modifier.padding(horizontal = Space.s)) {
-    Quiet(tr("Sign out of web pages")) {
-      Browser.forget()
-      tell(context, tr("Signed out of all pages"))
-    }
+  Quiet(tr("Sign out of web pages")) {
+    Browser.forget()
+    tell(context, tr("Signed out of all pages"))
   }
 }
 
@@ -322,7 +320,7 @@ private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) {
   // Where the phone's colour is nearly one of the others, two dots that look the same help nobody
   val others = Tint.entries.filter { it != Tint.PHONE }.map { paletteOf(Look.DARK, it, true).accent }
   val same = phone != null && others.any { near(it, phone.first) }
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.s)) {
+  FlowRow(Modifier.fillMaxWidth().padding(horizontal = Space.s)) {
     Tint.entries.filter { it != Tint.PHONE || it == chosen || (phone != null && !same) }.forEach { tint ->
       val palette = paletteOf(if (dark) Look.DARK else Look.LIGHT, tint, dark, phone)
       val on = tint == chosen

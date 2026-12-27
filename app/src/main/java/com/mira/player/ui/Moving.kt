@@ -240,7 +240,7 @@ private fun HoldWords(text: String, icon: ImageVector?, ink: Color, modifier: Mo
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
   ) {
     if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Text(text, color = ink, style = Type.label.strong, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    Name(text, ink)
   }
 }
 
@@ -301,7 +301,7 @@ fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modif
           horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
         ) {
           if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-          Text(text, color = ink, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Name(text, ink)
         }
       }
     }

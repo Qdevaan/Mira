@@ -64,7 +64,7 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
         }
       },
       if (one) tr("Keep it") else tr("Keep them"), final = true,
-    ) { Text(if (one) tr("“{0}” is removed from the phone for good.", videos[0].title) else tr("They are removed from the phone for good.")) }
+    ) { Quoted(if (one) tr("“{0}” is removed from the phone for good.", videos[0].title) else tr("They are removed from the phone for good.")) }
   }
 
   return { videos ->

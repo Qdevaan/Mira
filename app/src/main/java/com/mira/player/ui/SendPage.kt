@@ -1,5 +1,10 @@
 package com.mira.player.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
 import android.content.Intent
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -75,10 +80,13 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
     } else {
       whole("code") {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
-          Text(video.title, Modifier.fillMaxWidth(), style = Type.title, textAlign = TextAlign.Center)
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art))
+            Text(video.title, Modifier.weight(1f), style = Type.body.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          }
           Code(one.page)
           Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), Modifier.widthIn(max = Size.reading), color = colours.muted, textAlign = TextAlign.Center)
-          SelectionContainer { Text(held(one.page), style = Type.label) }
+          SelectionContainer { Text(held(one.page), style = Type.label.code) }
           val part by near.part.collectAsState()
           if (part > 0f) {
             Text(if (part >= 0.999f) tr("All of it is sent.") else tr("Sent {0}", held("${(part * 100).roundToInt()}%")), style = Type.label.strong)

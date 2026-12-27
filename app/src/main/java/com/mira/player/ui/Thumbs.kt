@@ -1,5 +1,8 @@
 package com.mira.player.ui
 
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.runBlocking
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -54,6 +57,13 @@ object Thumbs {
     val made = withContext(few) { runCatching { make(context, video, if (large) LARGE else SMALL) }.getOrNull() }
     if (made != null) kept.put(key, made) else none += key
     return made
+  }
+
+  /** For a page that another phone opens: the picture is in the page itself. Not on the main thread. */
+  fun forPage(context: Context, video: Video): String {
+    val picture = runBlocking { of(context, video, false) } ?: return ""
+    val bytes = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    return """<img alt="" width="${picture.width}" height="${picture.height}" src="data:image/jpeg;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}">"""
   }
 
   private val SMALL = Size(512, 320)

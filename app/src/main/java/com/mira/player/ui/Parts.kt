@@ -1,5 +1,10 @@
 package com.mira.player.ui
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -108,6 +113,56 @@ fun PlayButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, s
   ) { Icon(icon, text, Modifier.size(size / 2), tint = colours.onAccent) }
 }
 
+/** The words on a button. They stay on one line: where there is no room, they get smaller, and are cut off only at the very end. */
+@Composable
+internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier) =
+  Text(text, modifier.fits(), color = ink, style = Type.label.strong, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+
+private fun Modifier.fits() = layout { words, room ->
+  val most = if (room.hasBoundedWidth) (room.maxWidth / LEAST).toInt() else Constraints.Infinity
+  val whole = words.measure(Constraints(maxWidth = most))
+  val part = if (room.hasBoundedWidth && whole.width > room.maxWidth) room.maxWidth.toFloat() / whole.width else 1f
+  val wide = (whole.width * part).roundToInt()
+  val high = (whole.height * part).roundToInt()
+  layout(wide, high) {
+    whole.placeWithLayer((wide - whole.width) / 2, (high - whole.height) / 2) {
+      scaleX = part
+      scaleY = part
+    }
+  }
+}
+
+/** Smaller than this part of its size, nobody could read it. */
+private const val LEAST = 0.65f
+
+/** For a [Quiet] button among text: its words begin where the text begins, although the button is larger. */
+fun Modifier.flush() = layout { button, room ->
+  val by = Space.l.roundToPx()
+  val whole = button.measure(room.offset(horizontal = by))
+  layout((whole.width - by).coerceAtLeast(0), whole.height) { whole.placeRelative(-by, 0) }
+}
+
+/** A text that may begin with a quotation mark. That one hangs outside, so that all lines have the same edge. */
+@Composable
+fun Quoted(text: String) {
+  val style = Type.body
+  val measurer = rememberTextMeasurer()
+  val mark = text.firstOrNull()?.takeIf { it in MARKS }
+  if (mark == null) return Text(text, style = style)
+  val by = remember(mark, style, LocalDensity.current) { measurer.measure("$mark", style).size.width }
+  val indent = with(LocalDensity.current) { by.toSp() }
+  Text(
+    text,
+    Modifier.layout { words, room ->
+      val whole = words.measure(room.offset(horizontal = by))
+      layout((whole.width - by).coerceAtLeast(0), whole.height) { whole.placeRelative(-by, 0) }
+    },
+    style = style.copy(textIndent = TextIndent(restLine = indent)),
+  )
+}
+
+private const val MARKS = "\"“”„«»‹›‘’"
+
 /** What one most likely wants to do here. One on a screen. [plays] gives it the accent's colour. */
 @Composable
 fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, plays: Boolean = false, onClick: () -> Unit) {
@@ -119,7 +174,7 @@ fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
   ) {
     if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Text(text, color = ink, style = Type.label.strong, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    Name(text, ink)
   }
 }
 
@@ -129,7 +184,7 @@ fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, 
   Box(
     modifier.heightIn(min = Size.touch).clip(Radius.control).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
     contentAlignment = Alignment.Center,
-  ) { Text(text, color = if (enabled) colours.text else colours.muted, style = Type.label.strong) }
+  ) { Name(text, if (enabled) colours.text else colours.muted) }
 }
 
 // To choose
@@ -389,7 +444,7 @@ fun Pill(text: String, says: String = text, onClick: () -> Unit) {
   Box(
     Modifier.heightIn(min = Size.touch).clip(Radius.play).background(colours.raised).clickable(role = Role.Button, onClickLabel = says, onClick = onClick).padding(horizontal = Space.l, vertical = Space.s),
     contentAlignment = Alignment.Center,
-  ) { Text(text, style = Type.label.strong) }
+  ) { Name(text, colours.text) }
 }
 
 @Composable
@@ -432,7 +487,7 @@ fun Field(
       Box(Modifier.weight(1f)) {
         if (text.isEmpty() && !label) Text(hint, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicTextField(
-          text, onChange, inner.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true, textStyle = Type.body.copy(color = colours.text),
+          text, onChange, inner.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true, textStyle = (if (keyboard.autoCorrectEnabled == false || keyboard.keyboardType == KeyboardType.Uri) Type.body.code else Type.body).copy(color = colours.text),
           cursorBrush = SolidColor(colours.accent), keyboardOptions = keyboard, keyboardActions = actions,
           visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         )

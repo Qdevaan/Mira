@@ -141,7 +141,7 @@ internal fun ShowsTab(shelves: Shelves, seen: Map<String, Seen>, onShow: (String
       val about = listOfNotNull(film.tidy.year, clock(film.durationMs)).joinToString(", ")
       PosterCard(known[Posters.keyOf(film)], film, film.tidy.title, about, modifier, { onHold(film) }) { onPlay(film, listOf(film)) }
     }
-    if (!settings.posters) whole("posters") { Quiet(tr("Show posters for films and shows"), Modifier.padding(horizontal = Space.s, vertical = Space.l)) { App.app.settings.change { it.copy(posters = true) } } }
+    if (!settings.posters) whole("posters") { Quiet(tr("Show posters for films and shows"), Modifier.padding(vertical = Space.l)) { App.app.settings.change { it.copy(posters = true) } } }
   }
 }
 
