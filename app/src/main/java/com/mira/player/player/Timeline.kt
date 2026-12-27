@@ -48,6 +48,7 @@ import com.mira.player.ui.Space
 import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.strong
 
 /** A line in pieces, one for each chapter. */
 @Composable

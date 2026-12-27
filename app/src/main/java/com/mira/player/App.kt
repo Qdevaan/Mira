@@ -17,6 +17,7 @@ import com.mira.player.data.Posters
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
+import com.mira.player.data.Video
 import com.mira.player.player.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

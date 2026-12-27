@@ -39,6 +39,7 @@ import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
+import com.mira.player.ui.Quiet
 import com.mira.player.ui.Radius
 import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size
@@ -47,6 +48,7 @@ import com.mira.player.ui.Space
 import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.strong
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException

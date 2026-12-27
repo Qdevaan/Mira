@@ -70,6 +70,7 @@ import com.mira.player.ui.Instead
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Over
 import com.mira.player.ui.PlayButton
+import com.mira.player.ui.Quiet
 import com.mira.player.ui.Radius
 import com.mira.player.ui.Size
 import com.mira.player.ui.Solid
@@ -79,6 +80,7 @@ import com.mira.player.ui.Type
 import com.mira.player.ui.appPage
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.strong
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
