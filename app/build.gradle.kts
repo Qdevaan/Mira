@@ -80,6 +80,8 @@ android {
   packaging {
     // Compressed in the APK, which makes the download much smaller
     jniLibs.useLegacyPackaging = true
+    // Is built along with whisper.cpp, for another kind of model that nothing here uses
+    jniLibs.excludes += "**/libparakeet.so"
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     // Comes with the encryption for PCs, and is for things that aren't used
     resources.excludes += listOf("/META-INF/versions/9/OSGI-INF/MANIFEST.MF", "/org/bouncycastle/pqc/**", "/org/bouncycastle/x509/**")
