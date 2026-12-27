@@ -238,8 +238,8 @@ opens() {
 check_codecs() {
   local file
   open_app
-  tap 'Settings'
-  tap 'Supported formats'
+  tab 'Settings'
+  row 'Supported formats'
   sleep 4
   shot 0-all
   adb shell input swipe 540 1900 540 700 300
@@ -272,8 +272,7 @@ check_codecs() {
     again
     sleep 3
     shot 0-first-page
-    tap 'Search your videos'
-  sleep 1
+    search
     adb shell input text 'broadcast'
     sleep 3
     expect 'broadcast' 'The rarer files are not in the list'
@@ -378,8 +377,8 @@ make_films() {
 }
 
 check_show() {
-  local steel="$MOVIES/Tears.of.Steel.2012.720p.mkv" key
-  put_data settings.json '{"look":"BLACK","tint":"PINK"}'
+  local steel="$MOVIES/Tears.of.Steel.2012.720p.mkv"
+  put_data settings.json '{"look":"BLACK"}'
   open_video "$steel"
   plays 'Tears of Steel' 0-plays
   adb shell input keyevent KEYCODE_5
@@ -387,39 +386,55 @@ check_show() {
   shot 1-plain
   buttons
   shot 2-player
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 2
   shot 3-subtitles
+  tap 'Close'
+  buttons
+  tap 'Sound'
+  sleep 2
+  shot 3-sound
   tap 'Close'
   buttons
   tap 'More'
   sleep 2
   shot 4-more
-  tap 'Close'
+  # And held upright
+  tap 'Rotate'
+  sleep 3
+  buttons 540 700
+  shot 4-upright
+  tap 'More'
+  sleep 2
+  shot 4-upright-more
   adb shell am force-stop "$PKG"
+  looks 5
+  put_data settings.json '{"look":"LIGHT"}'
+  adb shell am force-stop "$PKG"
+  looks 6
+  put_data settings.json '{"look":"BLACK","tint":"VIOLET"}'
+  again
+  sleep 3
+  shot 7-violet
+}
+
+# <what the pictures begin with> Every page at the bottom, and what is under "Videos"
+looks() {
+  local n=1 one
   open_app
   sleep 3
-  shot 5-watch
-  tab 'Folders'
+  shot "$1-0-watch"
+  adb shell input swipe 900 700 200 700 250
+  sleep 2
+  shot "$1-0-watch-next"
+  adb shell input swipe 540 1700 540 700 400
   sleep 1
-  shot 6-folders
-  tab 'Personal'
-  sleep 1
-  shot 7-personal
-  tap 'Settings'
-  sleep 1.5
-  shot 8-settings
-  tap 'Gestures and buttons'
-  sleep 1.5
-  shot 9-gestures
-  put_data settings.json '{"look":"LIGHT","tint":"BLUE"}'
-  again
-  sleep 3
-  shot 10-light
-  put_data settings.json '{"look":"DARK","tint":"PLAIN"}'
-  again
-  sleep 3
-  shot 11-plain
+  shot "$1-0-watch-below"
+  for one in All Films Shows Folders Personal Downloads Settings; do
+    tab "$one"
+    shot "$1-$n-$(tr 'A-Z' 'a-z' <<< "$one")"
+    n=$((n + 1))
+  done
 }
 
 put_videos() {
@@ -498,7 +513,6 @@ check_formats() {
   done
 }
 
-# Taps what has this text or description. The last one if there are several, or the first with WHICH=head.
 # Writes down what is on the screen. Afterwards Android's tool locks the phone the way it was turned just then, which in a video
 # is sideways. So back to upright, which a video doesn't care about
 look() {
@@ -515,14 +529,36 @@ closed() {
   fault 'The player does not close'
 }
 
+# What of it is called like this, as "left top right bottom" for each. <text>, from what comes through the pipe
+places_of() { grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   '; }
+
+# Taps what has this text or description. The last one if there are several, or the first with WHICH=head, or with WHICH=page the first
+# that isn't in the dock at the bottom of the app
 tap() {
-  local bounds wanted="$1"
+  local bounds='' wanted="$1" all page dock='' low=2260
   adb shell rm -f /data/local/tmp/ui.xml
   look
-  bounds=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | "${WHICH:-tail}" -n 1 |
-    grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   ') || true
+  all=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' || true)
+  # The dock comes after the page, and lies over it
+  page="${all%%resource-id=\"dock\"*}"
+  if [ "$page" != "$all" ]; then
+    dock="${all#*resource-id=\"dock\"}"
+    low=$(grep -oE 'bounds="\[[0-9]+,[0-9]+' <<< "$dock" | head -1 | grep -oE '[0-9]+$' || echo 2260)
+    if [ -z "${WHICH:-}" ]; then bounds=$(places_of "$1" <<< "$dock" | tail -n 1) || true; fi
+  fi
+  if [ -n "$bounds" ]; then
+    low=9999
+  elif [ "${WHICH:-}" = page ]; then
+    bounds=$(places_of "$1" <<< "$page" | head -n 1) || true
+  else
+    bounds=$(places_of "$1" <<< "$page" | "${WHICH:-tail}" -n 1) || true
+    if [ -z "$bounds" ] && [ -n "${WHICH:-}" ]; then
+      bounds=$(places_of "$1" <<< "$dock" | head -n 1) || true
+      if [ -n "$bounds" ]; then low=9999; fi
+    fi
+  fi
   # Further down the page, or the panel at the side
-  if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt "${DEEPEST:-3}" ]; then
+  if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt "${DEEPEST:-5}" ]; then
     if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 900 2100 500 500; else adb shell input swipe 540 1700 540 1100 500; fi
     sleep 1
     DEEPER=$((${DEEPER:-0} + 1)) tap "$wanted"
@@ -536,9 +572,9 @@ tap() {
   # shellcheck disable=SC2086
   set -- $bounds
   local x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
-  # What is behind the phone's own bar can be seen but not touched. Then up with it, once
-  if [ $y -gt 2260 ] && [ "${AGAIN:-}" != yes ]; then
-    adb shell input swipe 540 1700 540 1000 600
+  # What is behind the dock or the phone's own bar can be seen but not touched. Then up with it, once
+  if [ $y -gt "$low" ] && [ "${AGAIN:-}" != yes ]; then
+    adb shell input swipe 540 1600 540 900 600
     sleep 1
     AGAIN=yes tap "$wanted"
     return
@@ -551,10 +587,25 @@ hold() { HOLD=900 tap "$1"; }
 # For what can't be undone the finger has to stay for a while
 press() { HOLD=2500 tap "$1"; }
 
-# One of the pages at the bottom
+# One of the pages at the bottom, or one of the ways to look at the videos
 tab() {
-  tap "$1"
+  case "$1" in All | Films | Shows | Folders)
+    tap 'Videos'
+    sleep 1.5
+    WHICH=page tap "$1" ;;
+  *) tap "$1" ;;
+  esac
   sleep 1.5
+}
+
+# A row of a page, even if one of the pages at the bottom is called the same
+row() { WHICH=page tap "$1"; }
+
+# Opens the field to search in
+search() {
+  tab 'Videos'
+  tap 'Search your videos'
+  sleep 1
 }
 
 # <percent> taps the timeline there. <percent> <percent> <ms> drags from one place to the other
@@ -667,6 +718,8 @@ check_places() {
   if reads 'Camera'; then fault 'A folder that is not to be shown is there'; fi
   adb shell am force-stop "$PKG"
   open_app
+  tap 'Videos'
+  sleep 1.5
   if reads 'Shows'; then fault 'The shows of a personal folder have a page of their own'; fi
 }
 
@@ -685,7 +738,7 @@ check_screens() {
   # The middle of the screen brings the buttons
   buttons
   shot 4-buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 2
   shot 5-subtitles
   # A panel lies over the video. Nothing of the video may move or change its size because of it
@@ -700,8 +753,6 @@ check_screens() {
   if ! python3 -c "import sys; sys.exit(0 if float('${differs:-99}') < 6 else 1)"; then fault "A panel changes the video ($differs)"; fi
   check_pinch
   buttons
-  tap 'Subtitles and sound'
-  sleep 1
   tap 'Sound'
   sleep 1
   shot 6-sound
@@ -766,7 +817,7 @@ check_screens() {
   tap 'Settings'
   sleep 2
   shot 18-settings
-  tap 'Back'
+  go_back
   sleep 1
   tab 'Folders'
   shot 18-folders
@@ -981,7 +1032,7 @@ check_extras() {
 
   # What was said
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 1
   tap 'Search the dialogue'
   sleep 3
@@ -1056,7 +1107,7 @@ check_more() {
   shot 2-without-bars
   if ! on_phone 'logcat -d -s Mira:I' | has 'without the black bars: 1280x5'; then fault 'The black bars were not cut off'; fi
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 1
   tap 'English'
   sleep 1
@@ -1247,7 +1298,7 @@ check_heard() {
   open_video "$MOVIES/Speech.mkv"
   plays 'With speech' 0-plays
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 1
   tap 'Write them from the speech'
   sleep 1.5
@@ -1283,7 +1334,7 @@ check_heard() {
   sleep 4
   shot 5-second-time
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 1
   expect 'From the speech' 'The new subtitles are not in the list'
   shot 6-list
@@ -1299,7 +1350,7 @@ check_heard() {
 # A video that is much larger than it has to be, made smaller
 check_smaller() {
   local name before after
-  adb shell input swipe 540 700 540 1900 200
+  tab 'Videos'
   hold 'Too large'
   sleep 2
   shot 30-options
@@ -1359,7 +1410,7 @@ check_kids() {
   pause
   if ! reads 'Play|Pause'; then adb shell input tap 1200 300; sleep 1; fi
   shot 53-kids-buttons
-  if reads 'More' || reads 'Subtitles and sound'; then fault 'Children get at the settings of the player'; fi
+  if reads 'More' || reads 'Subtitles'; then fault 'Children get at the settings of the player'; fi
   unpin
   put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30,\"day\":$(($(on_phone 'date +%s') / 86400)),\"usedMs\":1790000}}"
   open_app
@@ -1572,8 +1623,7 @@ check_learn() {
   put_data settings.json '{}'
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
-  tap 'Search your videos'
-  sleep 1
+  search
   adb shell input text 'https://example.org/a.mp4'
   sleep 2
   expect 'Play this link' 'A link can not be played'
@@ -1646,20 +1696,20 @@ check_lock() {
   put_data settings.json '{"lock":true}'
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 3
-  if reads 'Search your videos'; then fault 'The app opens although it is locked'; fi
+  if reads 'Watch'; then fault 'The app opens although it is locked'; fi
   unlock
-  expect 'Search your videos' 'The app does not open after unlocking'
+  expect 'Watch' 'The app does not open after unlocking'
   adb shell input keyevent HOME
   sleep 3
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
-  expect 'Search your videos' 'The app locks although one was only away for a moment'
+  expect 'Watch' 'The app locks although one was only away for a moment'
   adb shell input keyevent HOME
   sleep 65
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
   sleep 3
-  if reads 'Search your videos'; then fault 'The app stays open however long one is away'; fi
+  if reads 'Watch'; then fault 'The app stays open however long one is away'; fi
   unlock
-  expect 'Search your videos' 'The app does not open again after unlocking'
+  expect 'Watch' 'The app does not open again after unlocking'
   adb shell am force-stop "$PKG"
   # What another app hands over needs no lock
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
@@ -1763,7 +1813,7 @@ check_pc() {
   sleep 3
   is_at 24 59 'Skipping in a video on the PC'
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 2
   shot 7-subtitles
   expect '[^"]*(SRT|srt)[^"]*' 'The subtitles next to the video on the PC are not there'
@@ -1789,7 +1839,7 @@ check_pc() {
   sleep 3
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-  expect 'Search your videos' 'The app does not open again after it was ended while the PC did not answer'
+  expect 'Watch' 'The app does not open again after it was ended while the PC did not answer'
   sudo pkill -CONT smbd
   sleep 2
   tab 'Folders'
@@ -1843,7 +1893,7 @@ check_pc() {
 
 open_private() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-  expect 'Search your videos' 'The app does not come back'
+  expect 'Watch' 'The app does not come back'
   tab 'Personal'
   tap 'Private videos'
   sleep 3
@@ -1876,7 +1926,7 @@ check_private() {
   sleep 4
   adb shell locksettings set-pin 1111 > /dev/null
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-  expect 'Search your videos' 'The app does not come back'
+  expect 'Watch' 'The app does not come back'
   sleep 2
   tab 'Folders'
   tap 'Series'
@@ -2098,15 +2148,14 @@ check_posters() {
   tap 'Settings'
   sleep 1
   shot 2-settings
-  tap 'Library and privacy'
+  row 'Library and privacy'
   sleep 2
   tap 'Posters'
   sleep 1
   shot 2-turned-on
   if ! on_phone "cat /data/data/$PKG/files/settings.json" | has '"posters": *true'; then fault 'Posters can not be turned on'; fi
-  tap 'Back'
-  sleep 1
-  tap 'Back'
+  go_back
+  go_back
   for try in $(seq 30); do
     if [ "$(on_phone "ls /data/data/$PKG/files/posters 2>/dev/null | grep -c jpg")" -ge 3 ]; then break; fi
     sleep 1
@@ -2120,14 +2169,12 @@ check_posters() {
   tab 'Shows'
   shot 3-shows
   expect 'Films' 'The films do not show'
-  # Below the videos that came lately
-  adb shell input swipe 540 1700 540 1100 500
-  sleep 1
+  tab 'Films'
+  shot 3-films
   expect 'Night of the Living Dead' 'A film is missing'
-  adb shell input swipe 540 900 540 1900 300
-  sleep 1
   if [ "$(grep -o '"file":"' "$OUT/posters.json" | wc -l)" -lt 3 ]; then fault 'Not all posters were found'; fi
   if grep -qi 'holiday' "$OUT/posters.json"; then fault 'The name of an own video was asked about'; fi
+  tab 'Shows'
   tap 'Breaking Bad'
   sleep 2
   shot 4-show
@@ -2138,6 +2185,7 @@ check_posters() {
   if reads 'From TVmaze'; then fault 'A wrong poster stays'; fi
   tap 'Back'
   sleep 1
+  tab 'Films'
   hold 'Night of the Living Dead'
   sleep 2
   shot 6-film
@@ -2154,6 +2202,8 @@ check_posters() {
   shot 7-light
   tab 'Shows'
   shot 7-light-shows
+  tab 'Films'
+  shot 7-light-films
 }
 
 # Everything that can be pressed has to have a name for those who can't see it, and to be large enough for a finger. <name>
@@ -2310,6 +2360,9 @@ check_look() {
   again
   shot 20-home
   fingers 'Home'
+  tab 'All'
+  shot 20-videos
+  fingers 'Videos'
   tab 'Folders'
   shot 20-folders
   fingers 'Folders'
@@ -2323,24 +2376,23 @@ check_look() {
   shot 21-show
   fingers 'A show'
   go_back
+  tab 'Watch'
   adb shell input swipe 540 1700 540 700 500
   sleep 1
   shot 22-home-below
+  tab 'Downloads'
+  shot 22-downloads
+  fingers 'Downloads'
   tap 'Settings'
   sleep 1
   shot 23-settings
   fingers 'Settings'
-  tap 'Appearance'
-  sleep 1
-  fingers 'Appearance'
   tap 'Pink'
   sleep 1
   shot 24-pink
   go_back
-  go_back
   shot 25-home-pink
-  tap 'Search your videos'
-  sleep 1
+  search
   adb shell input text planet
   sleep 2
   shot 26-search
@@ -2348,6 +2400,8 @@ check_look() {
   put_data settings.json '{"look":"LIGHT","tint":"RED"}'
   open_app
   shot 27-light-red
+  tab 'Videos'
+  shot 27-light-videos
   tab 'Folders'
   shot 27-light-folders
   tap 'Settings'
@@ -2471,7 +2525,7 @@ check_packed() {
   with 8-old-letters '{"subtitleLook":{"onlySpeech":true},"textLanguage":"ru"}' "$MOVIES/Old letters.mkv"
   if ! on_phone 'logcat -d -s Mira:I' | has 'made readable'; then fault 'Old letters are not made readable'; fi
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 1
   shot 9-panel
   tap 'Old letters.srt'
@@ -2560,8 +2614,6 @@ check_packed() {
   plays 'Everything at once' 29-everything
   if on_phone 'logcat -d' | grep -E ' (mpv|Mira) *:' | grep -iE 'lavfi.*(error|invalid)|af.*(fail|disab)' > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
   buttons
-  tap 'Subtitles and sound'
-  sleep 1
   tap 'Sound'
   sleep 1
   shot 30-sound
@@ -2587,8 +2639,8 @@ check_packed() {
   adb shell input swipe 540 600 540 1900 300
   sleep 1
   n=41
-  for part in Appearance Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads Updates Backup 'Supported formats' 'About Mira'; do
-    tap "$part"
+  for part in 'Library and privacy' 'App language' 'Gestures and buttons' Subtitles Sound Picture Watching Updates Downloads Backup 'Supported formats' 'About Mira'; do
+    row "$part"
     sleep 1
     shot "$n-$(echo "$part" | tr 'A-Z ' 'a-z-')"
     fingers "$part"
@@ -2603,7 +2655,7 @@ check_packed() {
     go_back
     n=$((n + 1))
   done
-  adb shell input swipe 540 600 540 1900 200
+  for n in 1 2 3; do adb shell input swipe 540 600 540 1900 200; done
   sleep 1
   tap 'Search the settings'
   adb shell input text 'gamma'
@@ -2627,8 +2679,8 @@ check_update() {
   on_phone "mkdir -p /data/data/$PKG/no_backup && cp /data/local/tmp/updates.json /data/data/$PKG/no_backup/updates.json && chown -R $uid:$uid /data/data/$PKG/no_backup && restorecon -R /data/data/$PKG"
   open_app
   sleep 4
-  tap 'Settings'
-  tap 'Updates'
+  tab 'Settings'
+  row 'Updates'
   sleep 1
   # It may have looked by itself already
   if ! reads 'Install Mira 9[.]9[.]99999'; then tap 'Check for updates'; fi
@@ -2844,7 +2896,7 @@ check_load() {
   sleep 2
   plays 'The stream from the phone' 13-stream-plays
   buttons
-  tap 'Subtitles and sound'
+  tap 'Subtitles'
   sleep 2
   shot 14-its-subtitles
   adb shell am force-stop "$PKG"
@@ -3386,9 +3438,13 @@ check_words() {
     put_data settings.json "{\"language\":\"$language\"}"
     open_app
     look
-    expect "$(say 'Search your videos')" "The first page is not in $language"
+    expect "$(say 'Watch')" "The first page is not in $language"
     page "$language-1-home"
-    tap "$(say 'Folders')"
+    tap "$(say 'Videos')"
+    sleep 1.5
+    look
+    page "$language-1-videos"
+    WHICH=page tap "$(say 'Folders')"
     sleep 1.5
     look
     page "$language-1-folders"
@@ -3407,14 +3463,13 @@ check_words() {
     sleep 1
     look
     page "$language-3-settings"
-    for try in 'Watching:4-watching' 'Subtitles:5-subtitles' 'Downloads:6-downloads' 'About Mira:6-about'; do
-      tap "$(say "${try%%:*}")"
+    for try in 'Subtitles:5-subtitles' 'Watching:4-watching' 'Downloads:6-downloads' 'About Mira:6-about'; do
+      row "$(say "${try%%:*}")"
       sleep 1
       look
       page "$language-${try##*:}"
       go_back
     done
-    go_back
     tap "$(say 'Downloads')"
     sleep 1
     look

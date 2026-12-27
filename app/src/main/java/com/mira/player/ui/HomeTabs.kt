@@ -147,7 +147,9 @@ internal fun WatchTab(
   fun play(video: Video) = onPlay(video, shelves.queueOf(video))
 
   Rows(state, top = if (heroes.isEmpty()) null else Dp.Hairline) {
-    if (heroes.isNotEmpty()) whole("hero") { Heroes(heroes, seen, films, maxWidth, onHold, ::play) } else whole("title") { TopRow(tr("Watch")) }
+    if (heroes.isNotEmpty()) whole("hero") { Heroes(heroes, seen, films, maxWidth, onHold, ::play) } else whole("title") {
+      Text(tr("Watch"), Modifier.padding(start = Space.xl, end = Space.xl, top = Space.l, bottom = Space.m).semantics { heading() }, style = Type.display.atMost(1.3f))
+    }
     if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
     if (some) whole("some") { OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), Glyphs.Info, onClick = onAllow) } }
     if (shelves.main.empty) {

@@ -104,6 +104,7 @@ import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.onCard
 import com.mira.player.ui.reading
+import com.mira.player.ui.strong
 import com.mira.player.ui.times
 import com.mira.player.ui.turn
 import java.util.Locale

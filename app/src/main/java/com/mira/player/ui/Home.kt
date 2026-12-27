@@ -203,14 +203,16 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
 
   fun link(address: String) = App.app.link(address).let { play(it, listOf(it)) }
 
-  BackHandler(page != HOME || asked != null) { if (page != HOME) back() else asked = null }
-
   var tab by rememberSaveable { mutableStateOf(Tab.WATCH) }
   val tabs = Tab.entries
   val state = rememberPagerState(tab.ordinal) { tabs.size }
   LaunchedEffect(state) { snapshotFlow { state.settledPage }.collect { tab = tabs[it] } }
   val here = tabs[state.currentPage]
   val scope = rememberCoroutineScope()
+  fun to(one: Tab) = scope.launch { state.animateScrollToPage(one.ordinal) }.let { }
+
+  // From any of the tabs, back leads to the first one, and only from there out of the app
+  BackHandler(page != HOME || asked != null || here != Tab.WATCH) { if (page != HOME) back() else if (asked != null) asked = null else to(Tab.WATCH) }
 
   LaunchedEffect(wanted) {
     if (wanted != null) {
@@ -221,8 +223,6 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     // Android only lets downloads begin while the app can be seen
     App.app.downloads.start()
   }
-
-  fun to(one: Tab) = scope.launch { state.animateScrollToPage(one.ordinal) }.let { }
 
   val top = rememberLazyGridState()
   val heroes = remember(shelves) { shelves?.let(::heroes).orEmpty() }

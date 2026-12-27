@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -60,6 +61,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +90,7 @@ internal fun namesFit(names: List<Float>, place: Float): Float = (place / (names
  * The one piece at the bottom: what plays, and below it the places. It floats over the page, and either half folds away when it isn't
  * needed. Where the screen is low, the two stand side by side.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun Dock(tabs: List<Tab>, state: PagerState, tabbed: Boolean, playing: (@Composable () -> Unit)?, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
   // Kept while it goes
@@ -102,7 +106,12 @@ internal fun Dock(tabs: List<Tab>, state: PagerState, tabbed: Boolean, playing: 
     ) {
       val piece = Modifier.widthIn(max = if (low && tabbed && playing != null) Size.dockLow else Size.dock).fillMaxWidth().lifted(Radius.sheet).clip(Radius.sheet).background(colours.high)
         // Not through to the page
-        .pointerInput(Unit) { detectTapGestures { } }.padding(Space.xs + Space.xs / 2)
+        .pointerInput(Unit) { detectTapGestures { } }
+        // So that the checks know what lies below it
+        .semantics {
+          testTag = "dock"
+          testTagsAsResourceId = true
+        }.padding(Space.xs + Space.xs / 2)
       if (low) {
         Row(piece, verticalAlignment = Alignment.CenterVertically) {
           if (playing != null) Box(Modifier.weight(1f)) { playing() }

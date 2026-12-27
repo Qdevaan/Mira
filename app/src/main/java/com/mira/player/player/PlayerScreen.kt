@@ -1,6 +1,5 @@
 package com.mira.player.player
 
-import android.graphics.Rect
 import android.os.BatteryManager
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
