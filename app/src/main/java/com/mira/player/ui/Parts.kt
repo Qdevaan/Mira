@@ -1,5 +1,8 @@
 package com.mira.player.ui
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -270,14 +273,27 @@ fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose:
   }
 }
 
-/** A few short answers side by side. The chosen one is underlined. */
+/** A few short answers side by side, on more than one line if the words need the room. The chosen one is underlined. */
 @Composable
 fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
-  // Large letters need more than one line
-  val each = if (LocalDensity.current.fontScale > 1.3f && answers.size > 3) (answers.size + 1) / 2 else answers.size
-  Column(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
-    answers.chunked(each).forEach { some -> Answers(some, each, chosen, onChoose) }
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val style = Type.label.strong
+  val widest = remember(answers.map { it.second }, density, style) {
+    val space = with(density) { (Space.xs * 2).toPx() }
+    answers.maxOfOrNull { (_, text) -> measurer.measure(held(text), style, maxLines = 1, softWrap = false).size.width + space } ?: 0f
   }
+  BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+    val each = sideBySide(answers.size, widest, constraints.maxWidth.toFloat())
+    Column { answers.chunked(each).forEach { some -> Answers(some, each, chosen, onChoose) } }
+  }
+}
+
+/** How many answers fit on a line, so that the lines are about equally long. */
+internal fun sideBySide(count: Int, widest: Float, width: Float): Int {
+  var lines = 1
+  while (lines < count && widest * ((count + lines - 1) / lines) > width) lines++
+  return ((count + lines - 1) / lines).coerceAtLeast(1)
 }
 
 @Composable
@@ -304,6 +320,16 @@ private fun <T> Answers(answers: List<Pair<T, String>>, each: Int, chosen: T, on
   }
 }
 
+/** A name on two lines at most. A word that is too long gets smaller letters, and isn't broken in two. */
+@Composable
+private fun Whole(text: String, ink: Color, style: TextStyle) = BoxWithConstraints(contentAlignment = Alignment.Center) {
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val longest = remember(text, style, density) { text.split(' ').maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } }
+  val fitting = if (longest > constraints.maxWidth) style.smaller(constraints.maxWidth.toFloat() / longest) else style
+  Text(text, color = ink, style = fitting, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+}
+
 /** An icon with its name below. */
 @Composable
 fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, toggles: Boolean = false, onClick: () -> Unit) {
@@ -315,7 +341,7 @@ fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boo
   ) {
     val ink = if (on) colours.accent else colours.text
     Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Text(text, color = ink, style = (if (on) Type.caption.strong else Type.caption).atMost(1.3f), maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+    Whole(text, ink, (if (on) Type.caption.strong else Type.caption).atMost(1.3f))
   }
 }
 

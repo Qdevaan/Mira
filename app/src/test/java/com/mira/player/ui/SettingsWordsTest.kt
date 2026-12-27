@@ -23,4 +23,13 @@ class SettingsWordsTest {
     assertTrue(SettingsWords.find("subtitles font").any { it.title == "Font" })
     assertTrue(SettingsWords.find("xyz").isEmpty())
   }
+
+  @Test
+  fun answersMoveToMoreLinesInsteadOfBeingCutOff() {
+    assertEquals(4, sideBySide(4, 90f, 380f))
+    assertEquals(2, sideBySide(4, 100f, 380f))
+    assertEquals(3, sideBySide(5, 100f, 380f))
+    assertEquals(1, sideBySide(3, 500f, 380f))
+    assertEquals(1, sideBySide(0, 0f, 380f))
+  }
 }

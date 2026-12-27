@@ -110,6 +110,9 @@ object Type {
   val all = listOf(display, title, body, label, caption)
 }
 
+/** So much smaller, and a hair more, since letters don't shrink evenly. */
+fun TextStyle.smaller(part: Float): TextStyle = copy(fontSize = fontSize * (part * 0.97f))
+
 /** For the few words that stand side by side, and would be cut off if they grew without an end. */
 @Composable
 fun TextStyle.atMost(scale: Float): TextStyle {

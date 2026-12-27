@@ -144,7 +144,7 @@ private fun tell(context: Context, text: String) = Toast.makeText(context, text,
 @Composable
 private fun LookSettings() {
   val settings = now()
-  OneOf(listOf(Look.DARK to tr("Dark"), Look.BLACK to tr("Black"), Look.LIGHT to tr("Light"), Look.PHONE to tr("Same as phone")), settings.look) { look -> change { it.copy(look = look) } }
+  OneOf(listOf(Look.DARK to tr("Dark"), Look.BLACK to tr("Black"), Look.LIGHT to tr("Light"), Look.PHONE to tr("Auto")), settings.look) { look -> change { it.copy(look = look) } }
   Heading(tr("Accent colour"))
   Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
   Note(tr("Used for the play button, progress and whatever is selected."))
