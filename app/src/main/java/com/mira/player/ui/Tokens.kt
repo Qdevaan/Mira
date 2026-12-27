@@ -120,6 +120,9 @@ object Size {
   /** So wide should two pictures side by side be at least, for a row of a mosaic. */
   val mosaic = 132.dp
 
+  /** A code that another phone reads with its camera. */
+  val code = 220.dp
+
   /** The picture on which one sets the gestures. */
   val sketch = 184.dp
 }

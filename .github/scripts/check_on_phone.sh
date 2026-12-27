@@ -1082,7 +1082,63 @@ check_more() {
   shot 16-asleep
   if on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
   adb shell am force-stop "$PKG"
+  check_keys
+}
 
+# As with a tablet's keyboard, or in DeX
+check_keys() {
+  open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
+  plays 'Before the keys' 17-keys
+  adb shell input keyevent KEYCODE_SPACE
+  sleep 1
+  if [[ "$(state)" != PAUSED* ]]; then fault 'The space bar does not pause'; fi
+  adb shell input keyevent KEYCODE_5
+  sleep 2
+  is_at 57 63 'The key 5'
+  adb shell input keyevent KEYCODE_DPAD_RIGHT
+  sleep 2
+  is_at 66 74 'The arrow to the right'
+  shot 18-arrow
+  adb shell input keyevent KEYCODE_J
+  sleep 2
+  is_at 57 63 'The key J'
+  adb shell input keyevent KEYCODE_SPACE
+  sleep 2
+  if [[ "$(state)" != PLAYING* ]]; then fault 'The space bar does not play'; fi
+  adb shell input keyevent KEYCODE_N
+  sleep 4
+  if ! on_phone 'logcat -d -s Mira:I' | grep -c 'opened Blue.Planet.S01E02' > /dev/null; then fault 'The key N does not go to the next episode'; fi
+  adb shell input keyevent KEYCODE_ESCAPE
+  sleep 2
+  if on_phone 'dumpsys window' | grep mCurrentFocus | grep -q PlayerActivity; then fault 'Esc does not leave the video'; fi
+  adb shell am force-stop "$PKG"
+}
+
+# This computer is the other phone. It gets the address from the page, as a camera would, and takes the video
+check_sending() {
+  local address port
+  hold 'Inception .2010.'
+  sleep 2
+  tap 'Send to another phone'
+  sleep 3
+  shot 24-send
+  fingers 'Send to another phone'
+  look
+  address=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*http://[0-9.]*:[0-9]*/[0-9a-f]*/' | head -1 | sed 's/.*http:/http:/')
+  port=$(sed -E 's|.*:([0-9]+)/.*|\1|' <<< "$address")
+  echo "The other phone finds it at $address" | tee -a "$OUT/positions.txt"
+  if [ -z "$port" ]; then fault 'There is no address to send from'; return 0; fi
+  adb forward tcp:9000 "tcp:$port" > /dev/null
+  address="http://127.0.0.1:9000/$(cut -d/ -f4 <<< "$address")"
+  curl -s "$address/" > "$OUT/send.html" || true
+  if ! grep -q 'Save on this device' "$OUT/send.html"; then fault 'The other phone does not get the page'; fi
+  curl -s -o "$work/sent.mkv" "$address/Inception.2010.1080p.BluRay.mkv?save" || true
+  if ! cmp "$work/sent.mkv" "$work/videos/Inception.2010.1080p.BluRay.mkv"; then fault 'The other phone does not get the same file'; fi
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/Two.mkv")" = 200 ]; then fault 'The other phone gets files that were not sent'; fi
+  expect 'All of it is sent.' 'Nobody says that it is sent'
+  shot 25-sent
+  go_back
+  if curl -s -m 5 "$address/" | grep -q 'Save'; then fault 'It still sends after one left the page'; fi
 }
 
 # The other half of it, on a phone of its own
@@ -1153,8 +1209,10 @@ check_learn() {
   sleep 2
   hold 'Inception .2010.'
   sleep 2
+  shot 19-options
   tap 'Watch later'
   sleep 2
+  check_sending
   adb shell input keyevent BACK
   sleep 1
   shot 20-watch-later

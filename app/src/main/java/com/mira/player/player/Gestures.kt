@@ -3,7 +3,10 @@ package com.mira.player.player
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.positionChanged
 import com.mira.player.ui.Size
 import kotlinx.coroutines.Job
@@ -14,10 +17,11 @@ import kotlin.math.abs
 
 /** What a finger on the video can mean. The amounts are parts of the screen's height or width. */
 interface Touches {
-  fun tap()
+  /** With a mouse it is a click, and that means what it does on a computer. */
+  fun tap(mouse: Boolean)
 
   /** -1 on the left, 1 on the right, 0 in the middle. Again and again with each tap that follows quickly. */
-  fun doubleTap(side: Int)
+  fun doubleTap(side: Int, mouse: Boolean)
   fun hold(on: Boolean)
   fun brighter(by: Float)
   fun louder(by: Float)
@@ -31,6 +35,11 @@ interface Touches {
 
   /** Larger than the screen: then one finger moves the picture, as it does with a photo. */
   val zoomed: Boolean
+
+  /** A mouse moves over the video, turns its wheel, or asks for the menu. */
+  fun hover()
+  fun wheel(by: Float)
+  fun menu()
 }
 
 private enum class Doing { NOTHING_YET, HOLDING, BRIGHTNESS, VOLUME, MOVING, PUSHING, ZOOMING, LEFT_ALONE }
@@ -46,6 +55,21 @@ private const val PLAINLY = 1.5f
 /** Along these edges a swipe belongs to Android. */
 private val EDGE = Size.edge
 
+/** What a mouse does without a button. Only watches, except for the wheel. */
+internal suspend fun PointerInputScope.mouse(on: () -> Touches) = awaitPointerEventScope {
+  while (true) {
+    val event = awaitPointerEvent()
+    val one = event.changes.firstOrNull { it.type == PointerType.Mouse && !it.isConsumed } ?: continue
+    when (event.type) {
+      PointerEventType.Move -> if (!one.pressed) on().hover()
+      PointerEventType.Scroll -> {
+        on().wheel(-one.scrollDelta.y)
+        one.consume()
+      }
+    }
+  }
+}
+
 internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = coroutineScope {
   var lastTap = 0L
   var lastSide = 9
@@ -55,6 +79,11 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
     val down = awaitFirstDown()
     // Another finger is busy with something else, such as the timeline
     if (currentEvent.changes.any { it.pressed && it.id != down.id && it.isConsumed }) return@awaitEachGesture
+    val mouse = down.type == PointerType.Mouse
+    if (mouse && currentEvent.buttons.isSecondaryPressed) {
+      down.consume()
+      return@awaitEachGesture on().menu()
+    }
     val start = down.position
     val slop = viewConfiguration.touchSlop * 1.3f
     val edge = EDGE.toPx()
@@ -137,12 +166,12 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
         val side = if (start.x < size.width * 0.36f) -1 else if (start.x > size.width * 0.64f) 1 else 0
         if (now - lastTap < BETWEEN_TAPS_MS && side == lastSide) {
           alone?.cancel()
-          on().doubleTap(side)
+          on().doubleTap(side, mouse)
         } else {
           alone?.cancel()
           alone = launch {
             delay(BETWEEN_TAPS_MS)
-            on().tap()
+            on().tap(mouse)
           }
         }
         lastTap = now

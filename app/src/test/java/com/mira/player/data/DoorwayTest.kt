@@ -107,4 +107,18 @@ class DoorwayTest {
     val got = runCatching { answer.inputStream.use { it.readBytes() }.size }.getOrDefault(0)
     assertTrue("$got came", got < inside.size)
   }
+
+  @Test
+  fun `another device can ask what it is, read a page and take the file, until it is shut`() {
+    val door = Doorway(everyone = true, secretBytes = 6, heads = { listOf("Content-Type: video/mp4") }, answers = { if (it == "/") Doorway.Answer("text/html", "<h1>ä</h1>") else null }) { Film() }
+    val about = ask(door.address("/film.mp4")).apply { requestMethod = "HEAD" }
+    assertEquals(200, about.responseCode)
+    assertEquals("video/mp4", about.contentType)
+    assertEquals(inside.size, about.contentLength)
+    assertEquals("<h1>ä</h1>", ask(door.address("/")).inputStream.use { it.readBytes() }.decodeToString())
+    assertArrayEquals(inside, ask(door.address("/film.mp4")).inputStream.use { it.readBytes() })
+    val before = door.address("/film.mp4")
+    door.shut()
+    assertTrue(runCatching { ask(before).responseCode }.isFailure)
+  }
 }

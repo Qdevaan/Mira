@@ -116,6 +116,9 @@ private const val COLLECTION = "collection:"
 private const val HEARTS = "hearts"
 private const val PCS = "pcs"
 
+/** With the address of the video. */
+private const val SEND = "send:"
+
 /** With the PC, a line, and the folder on it. */
 private const val PC = "pc:"
 
@@ -263,6 +266,10 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
             }
             all == null -> Column(Modifier.padding(spacing())) { RowBones(6) }
             where == CLEAN_UP -> CleanUpPage(remember(shelves) { shelves?.let { it.main.all + it.personal.all }.orEmpty() }, seen, ::back)
+            where.startsWith(SEND) -> {
+              val video = videos.firstOrNull { it.address == where.removePrefix(SEND) }
+              if (video != null) SendPage(video, ::back) else LaunchedEffect(Unit) { back() }
+            }
             where.startsWith(FOLDER) -> {
               val id = where.removePrefix(FOLDER).toLongOrNull()
               FolderPage(videos.filter { it.folderId == id }, seen, ::back, { held = it }, ::play)
@@ -306,7 +313,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   }
   val refused by App.app.vault.trouble.collectAsState()
   refused?.let { text -> Question(text, App.app.vault::forgetTrouble, "OK", App.app.vault::forgetTrouble) {} }
-  held?.let { video -> Options(video, seen[video.key], { held = null }) { play(video, listOf(video), fromStart = true) } }
+  held?.let { video -> Options(video, seen[video.key], { held = null }, { go(SEND + video.address) }) { play(video, listOf(video), fromStart = true) } }
 }
 
 @Composable

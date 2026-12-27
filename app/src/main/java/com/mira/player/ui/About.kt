@@ -31,9 +31,10 @@ internal fun AboutMira() {
 
   Heading(tr("What leaves your phone"))
   Fact(tr("No ads, no tracking, no account"), tr("Mira has no server of its own and counts nothing."))
-  Fact("api.github.com", tr("Asked for new versions. You can turn that off under “Updates”."))
-  Fact("api.tvmaze.com, en.wikipedia.org", tr("Get the names of films and shows, only if you turn posters on. Never the names of personal or private videos."))
-  Fact("api.opensubtitles.com", tr("Gets a title, only when you look for subtitles there."))
+  Fact("github.com", tr("Asked for new versions. You can turn that off under “Updates”."))
+  Fact("tvmaze.com, wikipedia.org", tr("Get the names of films and shows, only if you turn posters on. Never the names of personal or private videos."))
+  Fact("opensubtitles.com", tr("Gets the title and a checksum of a video, only when you look for subtitles there."))
+  Fact(tr("Phones you send a video to"), tr("Get only that video, straight over your Wi-Fi, while the page with the code is open."))
   Fact(tr("Links and PCs you enter"), tr("Contacted only to play or download what you asked for."))
 
   Heading(tr("What Mira may do"))

@@ -45,6 +45,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -120,6 +121,7 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 
 /** What the screen asks of the window it is in. */
@@ -135,6 +137,10 @@ interface Frame {
 
   /** Null when the phone has no floating windows. */
   val float: (() -> Unit)?
+
+  /** From a keyboard. While [typing], keys belong to what is open over the video. */
+  val pressed: SharedFlow<Pair<Press, Int>>
+  var typing: Boolean
 }
 
 /** What is shown for a moment because of a gesture. */
@@ -278,6 +284,19 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     if (before == null) before = Triple(frame.brightness, frame.volume, player.boost.value)
   }
 
+  fun fill() {
+    fills = zoom <= 1.01f
+    zoomTo(if (fills) filling else 1f)
+  }
+
+  fun skipBy(side: Int) {
+    val seconds = App.app.settings.now.skipSeconds
+    player.skip(side * seconds)
+    val before = (sign as? Sign.Skipped)?.takeIf { it.side == side }?.seconds ?: 0
+    sign = Sign.Skipped(side, before + seconds)
+  }
+
+  var hovered by remember { mutableLongStateOf(0L) }
   val touches = object : Touches {
     override val zoomed get() = zoom > 1.02f && !fills && !locked
 
@@ -297,19 +316,39 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       }
     }
 
-    override fun tap() {
-      if (controls) controls = false else look()
+    override fun tap(mouse: Boolean) {
+      if (mouse && !locked) {
+        player.toggle()
+        look()
+      } else if (controls) {
+        controls = false
+      } else {
+        look()
+      }
     }
 
-    override fun doubleTap(side: Int) {
+    override fun hover() {
+      // Not for each step of it
+      if (!controls || System.currentTimeMillis() - hovered > 500) {
+        hovered = System.currentTimeMillis()
+        look()
+      }
+    }
+
+    override fun wheel(by: Float) {
+      if (!locked) volumeBy(by * 0.04f)
+    }
+
+    override fun menu() {
+      if (!locked) panel = Panel.MORE
+    }
+
+    override fun doubleTap(side: Int, mouse: Boolean) {
       if (locked) return
-      if (!settings.doubleTap) return tap()
+      if (mouse) return fill()
+      if (!settings.doubleTap) return tap(false)
       haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-      if (side == 0) return player.toggle()
-      val seconds = App.app.settings.now.skipSeconds
-      player.skip(side * seconds)
-      val before = (sign as? Sign.Skipped)?.takeIf { it.side == side }?.seconds ?: 0
-      sign = Sign.Skipped(side, before + seconds)
+      if (side == 0) player.toggle() else skipBy(side)
     }
 
     override fun hold(on: Boolean) {
@@ -407,6 +446,32 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   }
   val on by rememberUpdatedState(touches)
 
+  LaunchedEffect(panel, movingSubtitles) { frame.typing = panel != null || movingSubtitles }
+  LaunchedEffect(Unit) {
+    frame.pressed.collect { (press, tenth) ->
+      if (locked) return@collect look()
+      look()
+      when (press) {
+        Press.TOGGLE -> player.toggle()
+        Press.BACK -> skipBy(-1)
+        Press.ON -> skipBy(1)
+        Press.LOUDER -> on.wheel(1f)
+        Press.QUIETER -> on.wheel(-1f)
+        Press.FILL -> fill()
+        Press.SUBTITLES -> {
+          val all = player.tracks.value.filter { it.kind == TrackKind.SUBTITLES }
+          player.chooseSubtitles(if (all.any { it.selected }) null else all.firstOrNull()?.id)
+        }
+        Press.NEXT -> if (player.next != null) player.playNext()
+        Press.PREVIOUS -> if (player.previous != null) player.playPrevious()
+        Press.SLOWER -> player.setSpeed((player.speed.value - 0.25).coerceAtLeast(0.25))
+        Press.FASTER -> player.setSpeed((player.speed.value + 0.25).coerceAtMost(4.0))
+        Press.TENTH -> player.durationMs.value.takeIf { it > 0 }?.let { player.seekTo(it * tenth / 10) }
+        Press.CLOSE -> frame.close()
+      }
+    }
+  }
+
   val context = LocalContext.current
   val doings = Doings(
     filled = fills,
@@ -422,10 +487,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         float()
       }
     },
-    fill = {
-      fills = zoom <= 1.01f
-      zoomTo(if (fills) filling else 1f)
-    },
+    fill = ::fill,
   )
 
   Box(Modifier.fillMaxSize().background(Over.ground).onSizeChanged { screen = it }) {
@@ -447,7 +509,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     LaunchedEffect(line != null) { player.showSubtitles(line == null) }
 
     // Everything on the video lies in what listens to the fingers. So a pinch is a pinch even where one of them lands on a button
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { videoTouches { on } }) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { videoTouches { on } }.pointerInput(Unit) { mouse { on } }) {
       AnimatedVisibility(showing || target != null, enter = appear, exit = vanish) { Box(Modifier.fillMaxSize().background(Over.dim)) }
 
       if (waiting || (!loaded && trouble == null)) Waiting(video, Modifier.align(Alignment.Center))

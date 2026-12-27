@@ -96,4 +96,5 @@ dependencies {
   implementation(libs.mpv)
   implementation(libs.smbj)
   testImplementation(libs.junit)
+  testImplementation(libs.zxing)
 }

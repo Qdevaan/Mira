@@ -11,6 +11,10 @@ on:
       parts:
         description: What to try on the phone, as a list. "pc-2" is "pc" once more
         default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs"]'
+      pin:
+        description: Write down the checksum of every library anew, after one was changed
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -81,6 +85,14 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
           bash .github/scripts/make_samples.sh "$RUNNER_TEMP/samples"
+      - name: Write down the checksums
+        if: inputs.pin
+        run: bash gradlew --write-verification-metadata sha256 :app:assembleRelease :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: inputs.pin
+        with:
+          name: checksums
+          path: gradle/verification-metadata.xml
       - name: Test
         env:
           SAMPLES: ${{ runner.temp }}/samples

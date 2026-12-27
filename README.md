@@ -1,23 +1,65 @@
 # Mira
 
-A simple video player for Android that plays nearly everything.
+A video player for Android that plays nearly everything, keeps out of the way, and keeps to itself: no ads, no account, no tracking.
 
-- Built on [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org), through
-  [mpv-android-lib](https://github.com/abdallahmehiz/mpv-android) (MIT).
-- The preview pictures follow the approach of [mpvKt](https://github.com/abdallahmehiz/mpvKt) (Apache-2.0).
-- Posters and what they are about come from [TVmaze](https://www.tvmaze.com) (CC BY-SA) and
-  [Wikipedia](https://en.wikipedia.org) (texts CC BY-SA). They are off until turned on.
-- The font is [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License), the icons are
-  [Material Symbols](https://fonts.google.com/icons) (Apache-2.0).
-- Licensed under the GNU General Public License, version 3: see [LICENSE](LICENSE).
+<!-- pictures -->
 
-How it looks is decided in one file, `ui/Tokens.kt`. `docs/ui-audit.md` says what was wrong before.
+**[Download the latest version](../../releases/latest)** (`Mira.apk`, Android 8 or newer, 64-bit). After that the app updates itself.
 
-New versions reach the phone by themselves: the app looks at the releases of this project (`Settings > Updates`). A release has the tag
-`v1.0.BUILD`, with the number of the run on GitHub that built it, and the file `Mira.apk` from that run. While the project is private, the app needs a key
-that may read its contents, once.
+## What it does
 
-The app speaks English, Arabic, French, German, Hindi, Spanish and Urdu. English stands in the code (`tr("…")`), the others in
-`app/src/main/assets/words`. A test fails if one of them misses a text.
+- **Plays it.** Built on mpv and FFmpeg, in hardware or software: H.264, HEVC, AV1, VP9, ProRes, DTS, TrueHD, and also old ones such as RealVideo,
+  Indeo or Cinepak. HDR on screens that have it.
+- **Keeps family and films apart.** Videos from the camera and from messengers are on a page of their own, which can be locked. You decide for each folder
+  whether it shows up on the main pages, under "Personal", or not at all.
+- **Fingers do the work.** Brightness, volume, seeking with a preview, zoom, double tap, hold to speed up. Each can be turned off where it is made.
+- **Subtitles as you like them.** Size, place, colour, font, wrapping, timing; two at once for learning a language; search in what was said; from OpenSubtitles.com.
+- **Picture and sound.** Colours, shape, sharpening, equalizer, clearer voices, even volume, sound delay for Bluetooth.
+- **From elsewhere.** Links, downloads with several connections and a choice of quality and languages, and shared folders on a PC.
+- **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
+- **Large screens.** Tablets, DeX and laptops, with keyboard, mouse and wheel.
+- **Private videos.** Behind your fingerprint, and encrypted if you like (AES-256).
+- **Seven languages.** English, Arabic, French, German, Hindi, Spanish and Urdu.
 
-Private videos can be encrypted (AES-256, see `data/Closing.kt`). Without the phone's key or the recovery code nobody can open them.
+Mira doesn't play pages such as YouTube's, and doesn't download what is locked or encrypted.
+
+## Privacy
+
+[PRIVACY.md](PRIVACY.md) lists every address the app ever talks to, and why it asks for each permission.
+
+## Building it
+
+You need JDK 21 and the Android SDK.
+
+```
+./gradlew :app:assembleRelease
+```
+
+Without a `keystore.properties` the APK is unsigned. The workflow in `.github/workflows/build.yml` builds it, runs the tests, and then uses the app on an
+emulated phone the way a person would, with pictures of every step. After changing a library, run it with `pin` to renew
+`gradle/verification-metadata.xml`.
+
+- `ui/Tokens.kt` holds every colour, size and corner. `TokensTest` fails if a screen goes around it.
+- English stands in the code (`tr("…")`), the other languages in `app/src/main/assets/words`. `TrTest` fails if one of them misses a text.
+  Corrections by people who speak them are very welcome.
+- A release has the tag `v1.0.BUILD`, with the number of the run that built it, and the file `Mira.apk` from that run.
+
+## Credits
+
+Developed by [Qdevaan](https://github.com/Qdevaan).
+
+| Made with | Licence |
+|---|---|
+| [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org), through [mpv-android-lib](https://github.com/abdallahmehiz/mpv-android) | GPL, LGPL, MIT |
+| [mpvKt](https://github.com/abdallahmehiz/mpvKt), whose way of making preview pictures Mira follows | Apache 2.0 |
+| [Anime4K](https://github.com/bloc97/Anime4K) | MIT |
+| [smbj](https://github.com/hierynomus/smbj) | Apache 2.0 |
+| [Jetpack Compose](https://developer.android.com/compose) | Apache 2.0 |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License |
+| [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |
+
+Posters and descriptions come from [TVmaze](https://www.tvmaze.com) and [Wikipedia](https://en.wikipedia.org) (CC BY-SA), if you turn them on.
+
+## Licence
+
+[GNU General Public License, version 3](LICENSE).

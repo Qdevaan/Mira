@@ -1,5 +1,8 @@
 package com.mira.player.ui
 
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import com.mira.player.player.Press
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -269,6 +272,17 @@ internal fun PlayerHabits() {
   Note(tr("After this time the buttons disappear."))
   OnOff(tr("Show remaining time"), tr("At the end of the timeline. You can also tap the time to switch"), settings.remaining) { on -> change { it.copy(remaining = on) } }
   OnOff(tr("Clock and battery"), tr("At the top, with the buttons"), settings.clock) { on -> change { it.copy(clock = on) } }
+
+  // Only where there is one
+  if (LocalConfiguration.current.keyboard == Configuration.KEYBOARD_QWERTY) {
+    Heading(tr("With a keyboard"))
+    Press.entries.forEach { press ->
+      Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Text(press.title(settings.skipSeconds), Modifier.weight(1f))
+        Text(press.sign, Modifier.clip(Radius.mark).background(colours.high).padding(horizontal = Space.s, vertical = Space.xs), style = Type.label.strong)
+      }
+    }
+  }
 }
 
 @Composable

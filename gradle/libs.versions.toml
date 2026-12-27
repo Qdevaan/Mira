@@ -12,6 +12,8 @@ serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 mpv = "io.github.abdallahmehiz:mpv-android-lib:0.2.2"
 smbj = "com.hierynomus:smbj:0.15.0"
 junit = "junit:junit:4.13.2"
+# Only for the tests: reads the codes that the app draws
+zxing = "com.google.zxing:core:3.5.3"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

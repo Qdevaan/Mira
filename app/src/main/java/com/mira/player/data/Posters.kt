@@ -61,7 +61,10 @@ class Posters(private val context: Context, library: Library, settings: Kept<Set
 
   init {
     scope.launch(Dispatchers.IO) {
-      combine(settings.flow.map { it.posters }.distinctUntilChanged(), library.videos.filterNotNull()) { on, videos -> if (on) videos else emptyList() }
+      // What is personal is nobody else's business
+      combine(settings.flow.map { it.posters to it.places }.distinctUntilChanged(), library.videos.filterNotNull()) { (on, places), videos ->
+        if (on) Places.sort(videos, places)[Spot.MAIN].orEmpty() else emptyList()
+      }
         .collectLatest { videos ->
           while (!look(videos)) delay(OFFLINE_MS)
         }

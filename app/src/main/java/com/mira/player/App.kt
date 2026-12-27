@@ -14,6 +14,7 @@ import com.mira.player.data.Offering
 import com.mira.player.data.Link
 import com.mira.player.data.Links
 import com.mira.player.data.Mark
+import com.mira.player.data.Near
 import com.mira.player.data.Pcs
 import com.mira.player.data.Posters
 import com.mira.player.data.Seen
@@ -110,6 +111,8 @@ class App : Application() {
   val posters by lazy { Posters(this, library, settings, background) }
 
   val pcs by lazy { Pcs(this, background) }
+
+  val near by lazy { Near(this) }
 
   val vault by lazy { Vault(this, library, background) }
 

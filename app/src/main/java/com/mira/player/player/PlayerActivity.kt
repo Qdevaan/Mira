@@ -22,7 +22,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.util.Rational
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
 import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -58,6 +62,7 @@ import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.rememberPalette
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
@@ -115,7 +120,7 @@ class PlayerActivity : ComponentActivity(), Frame {
   private var turnedByHand = false
 
   /** The buttons of the floating window. */
-  private val pressed = object : BroadcastReceiver() {
+  private val floatingPressed = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
       when (intent.getStringExtra(DOES)) {
         "back" -> player.skip(-App.app.settings.now.skipSeconds)
@@ -145,7 +150,7 @@ class PlayerActivity : ComponentActivity(), Frame {
       }
     }
     brightnessNow = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f).coerceIn(0.01f, 1f)
-    ContextCompat.registerReceiver(this, pressed, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    ContextCompat.registerReceiver(this, floatingPressed, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
     listening = true
 
     setContent {
@@ -322,9 +327,28 @@ class PlayerActivity : ComponentActivity(), Frame {
   }
 
   override fun onDestroy() {
-    if (listening) unregisterReceiver(pressed)
+    if (listening) unregisterReceiver(floatingPressed)
     if (isFinishing) leave()
     super.onDestroy()
+  }
+
+  override val pressed = MutableSharedFlow<Pair<Press, Int>>(extraBufferCapacity = 8)
+  override var typing = false
+
+  /** Before the buttons on the screen get it: with a keyboard, the arrows are for the video. One goes through the buttons with Tab. */
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val letters = event.device?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+    val press = if (letters && !typing && !small && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) Press.of(event.keyCode) else null
+    if (press == null) return super.dispatchKeyEvent(event)
+    if (event.action == KeyEvent.ACTION_DOWN) pressed.tryEmit(press)
+    return true
+  }
+
+  /** Android shows them all with Meta and /. */
+  override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+    super.onProvideKeyboardShortcuts(data, menu, deviceId)
+    val skip = App.app.settings.now.skipSeconds
+    data += KeyboardShortcutGroup("Mira", Press.entries.filter { it.keys.isNotEmpty() }.map { KeyboardShortcutInfo(it.title(skip), it.keys.first(), 0) })
   }
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

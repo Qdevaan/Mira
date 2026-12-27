@@ -16,24 +16,52 @@ import kotlin.concurrent.thread
 /**
  * Hands files from far away to the engine, which can read from an address but not from the app itself.
  *
- * It can only be reached on the phone, and only by who knows the secret in the address, so not by other apps.
+ * It can only be reached on the phone, and only by who knows the secret in the address, so not by other apps. When one sends a video to
+ * somebody, there is another one for just that video, which the other phone can reach too.
  *
  * Android could also make them look like files (openProxyFileDescriptor). But an app that is ended while it reads such a file
  * can stay stuck for good, and then it doesn't open again until the phone is restarted.
  */
-class Doorway(private val patienceMs: Long = 40_000, private val open: (path: String) -> Bits) {
-  private val secret = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+class Doorway(
+  private val patienceMs: Long = 40_000,
+  /** Only then can other devices in the same network come in, and also only with the secret. */
+  private val everyone: Boolean = false,
+  secretBytes: Int = 16,
+  /** What comes before the file, such as its kind. */
+  private val heads: (path: String) -> List<String> = { listOf("Content-Type: application/octet-stream") },
+  /** Something to read instead of a file. */
+  private val answers: (path: String) -> Answer? = { null },
+  private val open: (path: String) -> Bits,
+) {
+  class Answer(val kind: String, val text: String)
+
+  private val secret = ByteArray(secretBytes).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
   private val workers = Executors.newCachedThreadPool { work -> Thread(work, "a file from far away").apply { isDaemon = true } }
   private val later = Executors.newSingleThreadScheduledExecutor { work -> Thread(work, "closes files from far away").apply { isDaemon = true } }
   private var door: ServerSocket? = null
+  private val callers = HashSet<Socket>()
+
+  @Volatile private var closed = false
 
   /** The [path] begins with a slash and is already fit for an address. */
-  fun address(path: String): String = "http://127.0.0.1:${door().localPort}/$secret$path"
+  fun address(path: String, host: String = "127.0.0.1"): String = "http://$host:${door().localPort}/$secret$path"
+
+  /** Nobody gets in any more, and who is still inside has to go. It is not opened again after that. */
+  @Synchronized
+  fun shut() {
+    closed = true
+    door?.close()
+    door = null
+    synchronized(callers) { callers.toList() }.forEach { runCatching { it.close() } }
+    workers.shutdownNow()
+    later.shutdownNow()
+    clear(0, 0)
+  }
 
   @Synchronized
   private fun door(): ServerSocket {
     door?.takeIf { !it.isClosed }?.let { return it }
-    val new = ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+    val new = if (everyone) ServerSocket(0, 50) else ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     door = new
     thread(isDaemon = true, name = "the doorway") {
       // If it breaks, the next one who asks gets a new one
@@ -42,18 +70,39 @@ class Doorway(private val patienceMs: Long = 40_000, private val open: (path: St
     return new
   }
 
-  private fun answer(caller: Socket) = workers.execute {
-    runCatching { caller.use(::serve) }
+  private fun answer(caller: Socket) {
+    synchronized(callers) { callers += caller }
+    val taken = !closed && near(caller) && runCatching {
+      workers.execute {
+        runCatching { caller.use(::serve) }
+        synchronized(callers) { callers -= caller }
+      }
+    }.isSuccess
+    if (taken) return
+    synchronized(callers) { callers -= caller }
+    runCatching { caller.close() }
   }
+
+  /** Somebody from the internet has no business here, even with the secret. */
+  private fun near(caller: Socket): Boolean = caller.inetAddress.run { isLoopbackAddress || isSiteLocalAddress || isLinkLocalAddress }
 
   private fun serve(caller: Socket) {
     caller.soTimeout = 10_000
     val from = BufferedInputStream(caller.getInputStream())
     val question = lines(from)
-    val path = question.firstOrNull()?.split(' ')?.takeIf { it.size == 3 && it[0] == "GET" }?.get(1)
+    val asked = question.firstOrNull()?.split(' ')?.takeIf { it.size == 3 && it[0] in setOf("GET", "HEAD") }
+    val path = asked?.get(1)
+    // Some devices first ask how large it is, and what
+    val onlyAbout = asked?.get(0) == "HEAD"
     if (path == null || !path.startsWith("/$secret/")) return caller.say("404 Not Found")
     val range = question.firstNotNullOfOrNull { RANGE.matchEntire(it) }
     val name = path.removePrefix("/$secret")
+    answers(name)?.let {
+      val text = it.text.toByteArray()
+      caller.say("200 OK", "Content-Type: ${it.kind}", "Cache-Control: no-store", length = text.size.toLong())
+      if (!onlyAbout) caller.getOutputStream().write(text)
+      return
+    }
     val file = try {
       take(name)
     } catch (_: Exception) {
@@ -67,8 +116,8 @@ class Doorway(private val patienceMs: Long = 40_000, private val open: (path: St
         caller.say("416 Range Not Satisfiable", "Content-Range: bytes */${file.size}")
       } else {
         val part = if (range == null) emptyArray() else arrayOf("Content-Range: bytes $start-${end - 1}/${file.size}")
-        caller.say(if (range == null) "200 OK" else "206 Partial Content", "Accept-Ranges: bytes", "Content-Type: application/octet-stream", *part, length = end - start)
-        if (!send(file, start, end, caller, from)) return
+        caller.say(if (range == null) "200 OK" else "206 Partial Content", "Accept-Ranges: bytes", *heads(name).toTypedArray(), *part, length = end - start)
+        if (!onlyAbout && !send(file, start, end, caller, from)) return
       }
       fine = true
     } catch (_: IOException) {
@@ -152,6 +201,7 @@ class Doorway(private val patienceMs: Long = 40_000, private val open: (path: St
 
   private fun giveBack(name: String, file: Bits) {
     synchronized(resting) { resting += Resting(name, file, System.nanoTime()) }
+    if (closed) return clear(0, 0)
     clear(MANY, Long.MAX_VALUE)
     later.schedule({ clear(MANY, REST_MS * 1_000_000) }, REST_MS + 100, TimeUnit.MILLISECONDS)
   }
