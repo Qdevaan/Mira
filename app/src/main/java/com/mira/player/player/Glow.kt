@@ -81,8 +81,8 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
           (0xFF shl 24) or (now[i * 3].toInt() shl 16) or (now[i * 3 + 1].toInt() shl 8) or now[i * 3 + 2].toInt()
         }
         light = Bitmap.createBitmap(mixed, WIDE, HIGH, Bitmap.Config.ARGB_8888).asImageBitmap()
-        // A still picture needs no more looking at
-        if (!playing && change < 0.5f) break
+        // A still picture needs a look only now and then. Never none, because the first one may have come too early
+        if (!playing && change < 0.5f) delay(900)
       }
       delay(100)
     }

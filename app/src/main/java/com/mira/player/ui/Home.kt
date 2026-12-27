@@ -72,9 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +95,7 @@ import com.mira.player.data.SortBy
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.player.PlayerActivity
+import kotlinx.coroutines.delay
 
 private val LINK = Regex("""(https?|rtsp|rtmp|ftp)://\S+""", RegexOption.IGNORE_CASE)
 
@@ -262,6 +267,14 @@ private fun Start(
 
 @Composable
 private fun SearchField(asked: String, onAsk: (String) -> Unit, onSettings: () -> Unit) {
+  // With a keyboard connected, Android picks the first thing on the page when the app opens. That must not bring up the other keyboard
+  val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
+  val here = LocalWindowInfo.current.isWindowFocused
+  var settled by remember { mutableStateOf(false) }
+  LaunchedEffect(here) {
+    delay(500)
+    settled = here
+  }
   Row(verticalAlignment = Alignment.CenterVertically) {
     Row(
       Modifier.weight(1f).height(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 6.dp),
@@ -271,7 +284,7 @@ private fun SearchField(asked: String, onAsk: (String) -> Unit, onSettings: () -
       Box(Modifier.weight(1f)) {
         if (asked.isEmpty()) Text("Search your videos", color = MaterialTheme.colorScheme.onSurfaceVariant)
         BasicTextField(
-          asked, onAsk, Modifier.fillMaxWidth().semantics { contentDescription = "Search your videos" }, singleLine = true,
+          asked, onAsk, Modifier.fillMaxWidth().focusProperties { canFocus = touch || settled }.semantics { contentDescription = "Search your videos" }, singleLine = true,
           textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
           cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         )

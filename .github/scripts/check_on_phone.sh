@@ -762,6 +762,12 @@ check_more() {
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
+  if on_phone 'dumpsys input_method' | grep -q 'mInputShown=true'; then
+    shot keyboard-by-itself
+    fault 'The keyboard comes although nobody asked for it'
+    adb shell input keyevent BACK
+    sleep 1
+  fi
   tap 'Movies'
   sleep 2
   hold 'Inception .2010.'
