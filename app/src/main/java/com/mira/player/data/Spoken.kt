@@ -1,6 +1,7 @@
 package com.mira.player.data
 
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.serialization.Serializable
 
 /** What was written down of a video so far, and which parts of it were listened to. */
@@ -73,6 +74,35 @@ data class Spoken(val how: How = How(), val lines: List<Said> = emptyList(), val
       val words = said.filter { line -> line.text.any(Char::isLetterOrDigit) && !NOISE.matches(line.text) }
       return words.filterIndexed { n, line -> n < 2 || words[n - 1].text != line.text || words[n - 2].text != line.text }
     }
+
+    /**
+     * The lines moved to where there really is something to hear. It likes to begin them in the silence before, half a minute too early.
+     * [samples] is the sound of the piece that begins at [fromMs], 16000 times a second.
+     */
+    fun tight(said: List<Said>, fromMs: Long, samples: ShortArray): List<Said> {
+      val peaks = IntArray((samples.size + FRAME - 1) / FRAME) { n -> (n * FRAME until minOf((n + 1) * FRAME, samples.size)).maxOf { abs(samples[it].toInt()) } }
+      if (peaks.isEmpty()) return said
+      // Behind a voice there is always a little noise
+      val quiet = maxOf(SILENT, peaks.sortedArray()[peaks.size * 95 / 100] / 20)
+      return said.mapNotNull { line ->
+        val begin = ((line.fromMs - fromMs) / FRAME_MS).toInt().coerceIn(peaks.indices)
+        val frames = begin..((line.toMs - fromMs - 1) / FRAME_MS).toInt().coerceIn(begin, peaks.lastIndex)
+        // Words where there is nothing at all to hear are made up
+        if (frames.all { peaks[it] <= SILENT }) return@mapNotNull null
+        val first = frames.firstOrNull { peaks[it] > quiet } ?: return@mapNotNull line
+        val last = frames.last { peaks[it] > quiet }
+        val from = maxOf(line.fromMs, fromMs + first * FRAME_MS - FRAME_MS)
+        line.copy(fromMs = from, toMs = minOf(line.toMs, fromMs + (last + 1) * FRAME_MS + 2 * FRAME_MS).coerceAtLeast(from + 1))
+      }
+    }
+
+    /** Whether there is anything to hear. */
+    fun isSilent(samples: ShortArray) = samples.none { abs(it.toInt()) > SILENT }
+
+    /** Of 32767. */
+    private const val SILENT = 160
+    private const val FRAME_MS = 100L
+    private const val FRAME = 1_600
 
     private val NOISE = Regex("""[\[(♪*].*[])♪*]""")
 

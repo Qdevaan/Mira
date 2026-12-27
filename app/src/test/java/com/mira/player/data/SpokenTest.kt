@@ -51,6 +51,22 @@ class SpokenTest {
   }
 
   @Test
+  fun `a line begins when somebody speaks, not in the silence before`() {
+    // 40 s of which somebody speaks from 22 s to 30 s, over a faint noise
+    val samples = ShortArray(40 * 16_000) { n -> (if (n / 16_000 in 22..29) (if (n % 2 == 0) 9_000 else -9_000) else if (n / 16_000 in 0..9) 0 else 200).toShort() }
+    val from = 100_000L
+    fun tight(fromMs: Long, toMs: Long) = Spoken.tight(listOf(Said(from + fromMs, from + toMs, "And so")), from, samples).map { it.fromMs - from to it.toMs - from }
+    assertEquals(listOf(21_900L to 29_700L), tight(500, 29_700))
+    assertEquals(listOf(21_900L to 30_200L), tight(15_000, 40_000))
+    // What is right already stays as it is, and so does what is only faint
+    assertEquals(listOf(23_000L to 25_000L), tight(23_000, 25_000))
+    assertEquals(listOf(12_000L to 15_000L), tight(12_000, 15_000))
+    // Made up
+    assertEquals(emptyList<Pair<Long, Long>>(), tight(1_000, 8_000))
+    assertTrue(Spoken.isSilent(ShortArray(100) { 100 }))
+  }
+
+  @Test
   fun `a line that may go on is listened to again`() {
     val lines = listOf(Said(1_000, 30_000, "a"), Said(50_000, 59_900, "b"))
     assertEquals(lines.take(1) to 50_000L, Spoken.whole(lines, 0, 60_000, last = false))

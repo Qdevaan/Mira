@@ -19,7 +19,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
-import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +95,9 @@ class Hearing(private val app: App, private val player: Player, private val scop
         }
         if (job?.isActive == true || stopped == folder.path) return@onEach
         val spoken = withContext(Dispatchers.IO) { read(folder) }
-        if (player.video.value !== video) return@onEach
+        // First the video has to get going
+        delay(5_000)
+        if (player.video.value !== video || job?.isActive == true || stopped == folder.path || player.tracks.value.none { it.selected && it.file == file }) return@onEach
         if (spoken != null && !spoken.isWhole(video.length()) && has(model(spoken.how))) start(spoken.how, byHand = false)
       }.launchIn(scope)
   }
@@ -199,10 +200,10 @@ class Hearing(private val app: App, private val player: Player, private val scop
         _state.value = if (spoken.parts.isEmpty()) State.Begins else State.Writes(spoken.until(at) ?: at, rests = false)
         val samples = sound.take(next.fromMs, next.toMs)
         currentCoroutineContext().ensureActive()
-        val heard = if (isSilent(samples)) Ears.Heard(null, emptyList()) else hear(ears, samples, spoken)
+        val heard = if (Spoken.isSilent(samples)) Ears.Heard(null, emptyList()) else hear(ears, samples, spoken)
         currentCoroutineContext().ensureActive()
         if (heard == null) throw Trouble(tr("Something went wrong."))
-        val said = Spoken.tidy(heard.lines.map { Spoken.Said(next.fromMs + it.fromMs, next.fromMs + it.toMs, it.text) })
+        val said = Spoken.tidy(Spoken.tight(heard.lines.map { Spoken.Said(next.fromMs + it.fromMs, next.fromMs + it.toMs, it.text) }, next.fromMs, samples))
         val (lines, until) = Spoken.whole(said, next.fromMs, next.toMs, last = next.toMs >= length || spoken.parts.any { it.fromMs == next.toMs })
         // A few words may be a song in another language
         spoken = spoken.with(next.fromMs, until, lines, heard.language.takeIf { lines.size >= 3 })
@@ -231,8 +232,6 @@ class Hearing(private val app: App, private val player: Player, private val scop
       Process.setThreadPriority(own)
     }
   }
-
-  private fun isSilent(samples: ShortArray) = samples.none { abs(it.toInt()) > SILENT }
 
   // What does the listening
 
@@ -279,8 +278,6 @@ class Hearing(private val app: App, private val player: Player, private val scop
     /** So many fit into two lines. */
     private const val LETTERS = 80
 
-    /** Of 32767. */
-    private const val SILENT = 160
     private const val PATIENT = 4
     private const val SPARE = 100L * 1024 * 1024
 
