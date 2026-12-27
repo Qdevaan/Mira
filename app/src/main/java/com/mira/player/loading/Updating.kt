@@ -15,7 +15,6 @@ import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Kept
 import com.mira.player.data.Release
-import com.mira.player.data.Secret
 import com.mira.player.data.UpdateNotes
 import com.mira.player.data.Updates
 import com.mira.player.tr
@@ -35,12 +34,10 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
     data class Getting(val release: Release, val part: Float) : State
     data class Ready(val release: Release) : State
 
-    /** [refused] is that there is a key, but not the right one. */
-    data class NoKey(val refused: Boolean) : State
     data class Failed(val why: String) : State
   }
 
-  // Where Android doesn't take it along to another phone, which couldn't open the key anyway
+  // Where Android doesn't take it along to another phone
   val notes = Kept(app.noBackupFilesDir.resolve("updates.json"), UpdateNotes.serializer(), UpdateNotes(), scope)
   private val folder = app.noBackupFilesDir.resolve("updates")
   private fun file(release: Release) = folder.resolve("Mira-${release.build}.apk")
@@ -59,11 +56,6 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
     }
   }
 
-  fun useKey(key: String) {
-    notes.change { it.copy(key = if (key.isBlank()) "" else Secret.close(key.trim())) }
-    look()
-  }
-
   /** Now and then, when the app is opened. Large files only where they cost nothing. */
   fun lookBySelf() {
     val notes = notes.now
@@ -78,14 +70,10 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
     job = scope.launch {
       _state.value = State.Looking
       _state.value = try {
-        val key = notes.now.key.takeIf { it.isNotEmpty() }
-        val opened = key?.let { Secret.open(it) ?: throw Updates.NoKey(refused = true) }
-        val updates = Updates(notes.now.from, opened)
+        val updates = Updates(notes.now.from)
         val newest = updates.newest(FILE)
         notes.change { it.copy(at = System.currentTimeMillis()) }
         if (newest == null || newest.build <= BuildConfig.VERSION_CODE) State.Newest else get(updates, newest)
-      } catch (needed: Updates.NoKey) {
-        State.NoKey(needed.refused)
       } catch (failed: Exception) {
         Log.w("Mira", "can't look for a new version", failed)
         // What was ready still is

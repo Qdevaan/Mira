@@ -24,6 +24,7 @@ data class Backup(
   val marks: Map<String, List<Mark>> = emptyMap(),
   val later: List<String> = emptyList(),
   val collections: Map<String, List<String>> = emptyMap(),
+  val hearts: List<String> = emptyList(),
   /** Tells such a file from any other. */
   val mira: Int = 0,
 ) {

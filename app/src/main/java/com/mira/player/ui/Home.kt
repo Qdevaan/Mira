@@ -10,11 +10,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,29 +27,30 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,61 +59,46 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import android.os.Build
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import com.mira.player.App
+import com.mira.player.Tongue
+import com.mira.player.data.Seen
+import com.mira.player.data.Video
+import com.mira.player.player.PlayerActivity
 import com.mira.player.tr
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
-import com.mira.player.App
-import com.mira.player.data.Library
-import com.mira.player.data.Links
-import com.mira.player.data.Pc
-import com.mira.player.data.Posters
-import com.mira.player.data.Seen
-import com.mira.player.data.Shows
-import com.mira.player.data.Video
-import com.mira.player.loading.Updating
-import com.mira.player.player.PlayerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val HOME = "home"
@@ -119,30 +106,34 @@ private const val SETTINGS = "settings"
 
 /** With the name of the group. */
 private const val PART = "settings:"
+private const val PLACES = "places"
 private const val PRIVATE = "private"
 private const val CLEAN_UP = "clean up"
 private const val LINK = "link"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
 private const val COLLECTION = "collection:"
+private const val HEARTS = "hearts"
 private const val PCS = "pcs"
 
 /** With the PC, a line, and the folder on it. */
 private const val PC = "pc:"
 
-private fun before(page: String): String = when {
-  page == PRIVATE || page == CLEAN_UP || page == PCS || page.startsWith(PART) -> SETTINGS
-  page.startsWith(PC) && !page.endsWith("|") -> page.substringBefore('|') + "|" + page.substringAfter('|').substringBeforeLast('/', "")
-  else -> HOME
-}
+/** Between the pages of a trail. */
+private const val THEN = '\n'
 
 /** Whether Android lets the app see videos, and what one can do about it. */
 enum class Allowed { YES, NOT_ASKED, REFUSED }
 
-/** Whether something of the app stands below the page. That keeps clear of the phone's own bar then. */
-private val LocalBarBelow = compositionLocalOf { false }
+/** What of the app stands above and below the page. It keeps clear of the phone's own bars there. */
+private class Around(val above: Boolean = false, val below: Boolean = false)
 
-/** The folders and shows of one page are asked for by name, so the page survives when Android makes the screen anew. */
+private val LocalAround = compositionLocalOf { Around() }
+
+/**
+ * All pages of the app. Where one is stands in a trail, from the first page to this one, so that the way back is the way one came, and
+ * survives when Android makes the screen anew.
+ */
 @Composable
 fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val context = LocalContext.current
@@ -152,13 +143,28 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val trouble by library.trouble.collectAsState()
   val seen by App.app.seen.flow.collectAsState()
   val shelves = rememberShelves(all, seen)
-  var page by rememberSaveable { mutableStateOf(HOME) }
-  var asked by rememberSaveable { mutableStateOf("") }
+  var trail by rememberSaveable { mutableStateOf(HOME) }
+  val page = trail.substringAfterLast(THEN)
+  val pages = rememberSaveableStateHolder()
+  // Null while nobody searches
+  var asked by rememberSaveable { mutableStateOf<String?>(null) }
   var held by remember { mutableStateOf<Video?>(null) }
   val live = playing()
   val wanted by App.app.wanted.collectAsState()
+
+  fun go(to: String) {
+    if (page != to) trail += THEN + to
+  }
+
+  fun back() {
+    val gone = trail
+    trail = trail.substringBeforeLast(THEN, HOME)
+    // The next time it begins at its beginning
+    if (gone != trail) pages.removeState(gone)
+  }
+
   LaunchedEffect(wanted) {
-    if (wanted != null) page = LINK
+    if (wanted != null && page != LINK) trail = HOME + THEN + LINK
     // Android only lets downloads begin while the app can be seen
     App.app.downloads.start()
   }
@@ -180,67 +186,102 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
 
   fun link(address: String) = App.app.link(address).let { play(it, listOf(it)) }
 
-  BackHandler(page != HOME || asked.isNotEmpty()) { if (page != HOME) page = before(page) else asked = "" }
+  BackHandler(page != HOME || asked != null) { if (page != HOME) back() else asked = null }
+
+  // The tabs. A page for shows only where there are some
+  val withShows = shelves != null && (shelves.shows.isNotEmpty() || shelves.films.isNotEmpty())
+  val tabs = remember(withShows) { Tab.entries.filter { it != Tab.SHOWS || withShows } }
+  var tab by rememberSaveable { mutableStateOf(Tab.WATCH) }
+  val state = rememberPagerState(tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
+  LaunchedEffect(tabs) { tabs.indexOf(tab).let { if (it >= 0 && it != state.currentPage) state.scrollToPage(it) } }
+  LaunchedEffect(state, tabs) { snapshotFlow { state.settledPage }.collect { n -> tabs.getOrNull(n)?.let { tab = it } } }
+  val here = tabs.getOrElse(state.currentPage) { Tab.WATCH }
+  val scope = rememberCoroutineScope()
 
   val top = rememberLazyGridState()
   val hero = shelves?.goOn?.firstOrNull()
   // The large picture says it all already
   val heroThere by remember { derivedStateOf { top.firstVisibleItemIndex == 0 } }
-  val resumes = live ?: hero.takeIf { page != HOME || !heroThere || asked.isNotBlank() }
+  val resumes = live ?: hero.takeIf { page != HOME || here != Tab.WATCH || !heroThere || asked != null }
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val bar = resumes?.takeIf { allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE }
+  val tabbed = page == HOME && allowed == Allowed.YES && asked.isNullOrBlank() && !typing
 
-  Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = page == HOME || bar != null)) {
-    CompositionLocalProvider(LocalBarBelow provides (page == HOME || bar != null)) {
-      AnimatedContent(
-        page, Modifier.weight(1f), transitionSpec = { fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.QUICK)) }, label = "page",
-      ) { where ->
-        val videos = all.orEmpty()
-        when {
-          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PCS }, { page = PRIVATE }, { page = CLEAN_UP }) { page = PART + it.name }
-          where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART))) { page = SETTINGS }
-          where == LINK -> LinkPage(seen, { page = HOME }) { play(it, listOf(it)) }
-          where == PRIVATE -> PrivatePage(seen, { page = SETTINGS }, { held = it }, ::play)
-          where == PCS -> PcsPage({ page = SETTINGS }) { page = "$PC${it.id}|" }
-          where.startsWith(PC) -> {
-            val pcs by App.app.pcs.all.flow.collectAsState()
-            val pc = pcs.firstOrNull { it.id == where.removePrefix(PC).substringBefore('|') }
-            if (pc != null) PcPage(pc, where.substringAfter('|'), seen, { page = before(where) }, { page = "$PC${pc.id}|$it" }, { page = HOME }, { held = it }, ::play)
-          }
-          allowed != Allowed.YES -> Ask(allowed, onAllow)
-          trouble && all == null -> Instead(
-            Glyphs.Error, tr("Android didn't send the list of videos."), Modifier.padding(spacing()), tr("This usually goes away by itself."), tr("Try again"),
-          ) { library.refresh() }
-          where == HOME -> {
-            if (all == null || shelves == null) {
-              HomeBones()
-            } else if (asked.isNotBlank()) {
-              Found(videos, shelves, seen, asked, { asked = "" }, ::link, { held = it }, ::play)
-            } else {
-              Start(
-                shelves, seen, top, { page = LINK }, { page = FOLDER + it }, { page = SHOW + it }, { page = COLLECTION + it }, { page = "$PC${it.id}|" }, onAllow, { held = it }, ::play,
-              )
+  Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null)) {
+    AnimatedContent(
+      trail, Modifier.weight(1f), transitionSpec = { turn(targetState.length > initialState.length, Tongue.fromRight) }, label = "page",
+    ) { way ->
+      val where = way.substringAfterLast(THEN)
+      val videos = all.orEmpty()
+      CompositionLocalProvider(LocalAround provides Around(above = where == HOME, below = tabbed || bar != null)) {
+        pages.SaveableStateProvider(way) {
+          when {
+            where == SETTINGS -> SettingsPage(::back) { go(PART + it.name) }
+            where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, ::back)
+            where == PLACES -> PlacesPage(shelves?.folders.orEmpty(), ::back)
+            where == LINK -> LinkPage(seen, ::back) { play(it, listOf(it)) }
+            where == PRIVATE -> PrivatePage(seen, ::back, { held = it }, ::play)
+            where == PCS -> PcsPage(::back) { go("$PC${it.id}|") }
+            where.startsWith(PC) -> {
+              val pcs by App.app.pcs.all.flow.collectAsState()
+              val pc = pcs.firstOrNull { it.id == where.removePrefix(PC).substringBefore('|') }
+              if (pc != null) PcPage(pc, where.substringAfter('|'), seen, ::back, { go("$PC${pc.id}|$it") }, { trail = HOME }, { held = it }, ::play)
             }
-          }
-          all == null -> Column(Modifier.padding(spacing())) { RowBones(6) }
-          where == CLEAN_UP -> CleanUpPage(videos, seen) { page = SETTINGS }
-          where.startsWith(FOLDER) -> {
-            val id = where.removePrefix(FOLDER).toLongOrNull()
-            FolderPage(videos.filter { it.folderId == id }, seen, { page = HOME }, { held = it }, ::play)
-          }
-          where.startsWith(COLLECTION) -> {
-            val name = where.removePrefix(COLLECTION)
-            val collections by App.app.collections.flow.collectAsState()
-            CollectionPage(name, inOrder(collections[name].orEmpty(), videos), seen, { page = HOME }, { held = it }, ::play)
-          }
-          else -> {
-            val show = shelves?.shows?.firstOrNull { it.key == where.removePrefix(SHOW) }
-            if (show != null) {
-              ShowPage(show, seen, { page = HOME }, { held = it }, ::play)
-            } else {
-              Column(Modifier.padding(spacing())) {
-                PageTitle(tr("Show"), { page = HOME })
-                if (shelves == null) RowBones(6) else Instead(Glyphs.Videos, tr("This show is no longer on your phone."), action = tr("Go back")) { page = HOME }
+            where == HOME -> Column {
+              TopRow(here.title, asked, { asked = it }, { go(LINK) }, { go(SETTINGS) })
+              val settings by App.app.settings.flow.collectAsState()
+              val unlocked by App.app.unlocked.collectAsState()
+              val shut = settings.lockPersonal && !unlocked
+              when {
+                allowed != Allowed.YES -> Ask(allowed, onAllow)
+                trouble && all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                  Instead(Glyphs.Error, tr("Android didn't send the list of videos."), detail = tr("This usually goes away by itself."), action = tr("Try again")) { library.refresh() }
+                }
+                else -> Handoff(shelves, bones = { HomeBones() }) { now ->
+                  val search = asked
+                  if (!search.isNullOrBlank()) {
+                    // What is personal is only found on its own page
+                    val own = here == Tab.PERSONAL && !shut
+                    val elsewhere = if (own || shut) emptyList() else now.personal.all
+                    Found(if (own) now.personal.all else now.main.all, elsewhere, now, seen, search, { asked = "" }, ::link, { held = it }, ::play) { scope.launch { state.animateScrollToPage(tabs.indexOf(Tab.PERSONAL)) } }
+                  } else {
+                    HorizontalPager(state, Modifier.fillMaxSize(), key = { tabs.getOrNull(it) ?: it }) { n ->
+                      when (tabs.getOrNull(n)) {
+                        Tab.SHOWS -> ShowsTab(now, seen, { go(SHOW + it) }, { held = it }, ::play)
+                        Tab.FOLDERS -> FoldersTab(now, { go(FOLDER + it) }, { go(COLLECTION + it) }, { go(HEARTS) }, { go("$PC${it.id}|") }, { go(PCS) }, { go(CLEAN_UP) }, { go(PLACES) }, onAllow)
+                        Tab.PERSONAL -> PersonalTab(
+                          now.personal, seen, shut, state.settledPage == n, { go(FOLDER + it) }, { go(COLLECTION + it) }, { go(PRIVATE) }, { go(PLACES) }, { held = it }, ::play,
+                        )
+                        else -> WatchTab(
+                          now, seen, top, { go(LINK) }, { go(HEARTS) }, { scope.launch { state.animateScrollToPage(tabs.indexOf(Tab.PERSONAL)) } }, onAllow, { held = it }, ::play,
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            all == null -> Column(Modifier.padding(spacing())) { RowBones(6) }
+            where == CLEAN_UP -> CleanUpPage(remember(shelves) { shelves?.let { it.main.all + it.personal.all }.orEmpty() }, seen, ::back)
+            where.startsWith(FOLDER) -> {
+              val id = where.removePrefix(FOLDER).toLongOrNull()
+              FolderPage(videos.filter { it.folderId == id }, seen, ::back, { held = it }, ::play)
+            }
+            where == HEARTS -> HeartsPage(shelves?.main?.hearts.orEmpty(), seen, ::back, { held = it }, ::play)
+            where.startsWith(COLLECTION) -> {
+              val name = where.removePrefix(COLLECTION)
+              val collections by App.app.collections.flow.collectAsState()
+              CollectionPage(name, inOrder(collections[name].orEmpty(), videos), seen, ::back, { held = it }, ::play)
+            }
+            else -> {
+              val show = shelves?.shows?.firstOrNull { it.key == where.removePrefix(SHOW) }
+              if (show != null) {
+                ShowPage(show, seen, ::back, { held = it }, ::play)
+              } else {
+                Column(Modifier.padding(spacing())) {
+                  PageTitle(tr("Show"), ::back)
+                  if (shelves == null) RowBones(6) else Instead(Glyphs.Videos, tr("This show is no longer on your phone."), action = tr("Go back"), onAction = ::back)
+                }
               }
             }
           }
@@ -248,18 +289,20 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       }
     }
     AnimatedVisibility(
-      bar != null, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK)),
+      bar != null, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK)),
     ) {
       // Kept while it goes
       var last by remember { mutableStateOf(bar) }
       if (bar != null) last = bar
       last?.let { video ->
-        NowBar(video, seen[video.key], video.address == live?.address, page != HOME) { from ->
+        NowBar(video, seen[video.key], video.address == live?.address, !tabbed) { from ->
           play(video, shelves?.queueOf(video) ?: listOf(video), from = from)
         }
       }
     }
-    if (page == HOME) BottomBar(asked, allowed == Allowed.YES, { asked = it }, { page = LINK }, { page = SETTINGS })
+    AnimatedVisibility(tabbed, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
+      TabBar(tabs, state) { n -> scope.launch { state.animateScrollToPage(n) } }
+    }
   }
   val refused by App.app.vault.trouble.collectAsState()
   refused?.let { text -> Question(text, App.app.vault::forgetTrouble, "OK", App.app.vault::forgetTrouble) {} }
@@ -272,8 +315,9 @@ private fun rememberShelves(videos: List<Video>?, seen: Map<String, Seen>): Shel
   val links by App.app.links.flow.collectAsState()
   val later by App.app.later.flow.collectAsState()
   val collections by App.app.collections.flow.collectAsState()
-  val shelves by produceState<Shelves?>(null, videos, seen, links, later, collections, settings.posters) {
-    if (videos != null) value = withContext(Dispatchers.Default) { Shelves.of(videos, seen, links, later, collections, settings.posters) }
+  val hearts by App.app.hearts.flow.collectAsState()
+  val shelves by produceState<Shelves?>(null, videos, seen, links, later, collections, hearts, settings.posters, settings.places) {
+    if (videos != null) value = withContext(Dispatchers.Default) { Shelves.of(videos, seen, links, later, collections, settings.posters, hearts = hearts, places = settings.places) }
   }
   return shelves
 }
@@ -284,8 +328,8 @@ fun spacing(): PaddingValues {
   val bars = WindowInsets.safeDrawing.asPaddingValues()
   val direction = LocalLayoutDirection.current
   return PaddingValues(
-    start = bars.calculateStartPadding(direction), end = bars.calculateEndPadding(direction), top = bars.calculateTopPadding(),
-    bottom = Space.xl + if (LocalBarBelow.current) Dp.Hairline else bars.calculateBottomPadding(),
+    start = bars.calculateStartPadding(direction), end = bars.calculateEndPadding(direction), top = if (LocalAround.current.above) Dp.Hairline else bars.calculateTopPadding(),
+    bottom = Space.xl + if (LocalAround.current.below) Dp.Hairline else bars.calculateBottomPadding(),
   )
 }
 
@@ -305,7 +349,7 @@ private fun Modifier.edges(ground: Color, covered: Boolean): Modifier {
 /** For what stands at the bottom of a page and doesn't scroll. */
 @Composable
 internal fun Modifier.aboveTheEdge(): Modifier =
-  windowInsetsPadding(WindowInsets.safeDrawing.only(if (LocalBarBelow.current) WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+  windowInsetsPadding(WindowInsets.safeDrawing.only(if (LocalAround.current.below) WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
 
 /** A page of rows, side by side where there is room. */
 @Composable
@@ -347,7 +391,7 @@ private fun BoxScope.Runner(state: LazyGridState, says: (Int) -> String?) {
         Modifier.offset { IntOffset(0, (place * way).roundToInt()) }.height(Size.play), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
       ) {
         val text = if (held) says(state.firstVisibleItemIndex) else null
-        if (text != null) Text(text, Modifier.background(colours.text, Radius.control).padding(horizontal = Space.m, vertical = Space.s), color = colours.background, style = Type.label.strong)
+        if (text != null) Text(text, Modifier.background(colours.text, Radius.play).padding(horizontal = Space.m, vertical = Space.s), color = colours.background, style = Type.label.strong)
         Box(
           Modifier.size(Size.icon, Size.play).systemGestureExclusion().pointerInput(way) {
             fun go(to: Float) {
@@ -381,143 +425,15 @@ private const val FAR = 40
 internal fun LazyGridScope.whole(key: String, content: @Composable () -> Unit) =
   item(key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
-/** What goes on sideways under a name. */
-private fun LazyGridScope.shelf(name: String, count: Int? = null, content: LazyListScope.() -> Unit) = whole(name) {
-  Column {
-    Section(name, count)
-    LazyRow(contentPadding = PaddingValues(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m), content = content)
-  }
-}
-
-@Composable
-private fun Start(
-  shelves: Shelves, seen: Map<String, Seen>, state: LazyGridState, onLink: () -> Unit,
-  onFolder: (Long) -> Unit, onShow: (String) -> Unit, onCollection: (String) -> Unit, onPc: (Pc) -> Unit, onAllow: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
-) {
-  val pcs by App.app.pcs.all.flow.collectAsState()
-  val settings by App.app.settings.flow.collectAsState()
-  val known by App.app.posters.all.collectAsState()
-  val updating by App.app.updating.state.collectAsState()
-  val context = LocalContext.current
-  val hero = shelves.goOn.firstOrNull()
-  val others = shelves.goOn.drop(1)
-
-  Rows(state) {
-    if (hero != null) {
-      whole("hero") {
-        BoxWithConstraints { Hero(hero, seen[hero.key], maxWidth >= Size.wide, { onHold(hero) }) { onPlay(hero, shelves.queueOf(hero)) } }
-      }
-    }
-    if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
-    if (Library.mayReadSome(context)) whole("some") { Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), onClick = onAllow) }
-    if (Build.VERSION.SDK_INT >= 30 && settings.tipFiles && !Library.mayReadAllFiles() && !Library.mayReadSome(context)) {
-      whole("files") {
-        Row(Modifier.padding(end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.weight(1f)) {
-            Goes(tr("Is a video missing?"), tr("Android hides some types, such as VOB and RMVB, until you allow it")) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
-          }
-          Tap(Glyphs.Close, tr("Don't show this again"), tint = colours.muted) { App.app.settings.change { it.copy(tipFiles = false) } }
-        }
-      }
-    }
-    if (shelves.empty) whole("empty") { Middle { Instead(Glyphs.Videos, tr("There are no videos on this phone yet."), action = tr("Play a link"), onAction = onLink) } }
-    if (others.isNotEmpty()) {
-      shelf(tr("Continue watching")) {
-        items(others, { it.address }) { video -> VideoCard(video, seen[video.key], onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
-      }
-    }
-    if (shelves.wanted.isNotEmpty()) {
-      shelf(tr("Watch later")) {
-        items(shelves.wanted, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
-      }
-    }
-    if (shelves.fresh.isNotEmpty()) {
-      shelf(tr("Recently added")) {
-        items(shelves.fresh, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
-      }
-    }
-    if (shelves.shows.isNotEmpty()) {
-      shelf(tr("Shows"), shelves.shows.size) {
-        items(shelves.shows, { it.key }) { show ->
-          val next = Shows.upNext(show, seen)
-          if (settings.posters) {
-            PosterCard(known[Posters.keyOf(show)], next, show.title, episodes(show.episodes.size)) { onShow(show.key) }
-          } else {
-            ShowCard(show, next) { onShow(show.key) }
-          }
-        }
-      }
-    }
-    if (shelves.films.isNotEmpty()) {
-      shelf(tr("Films"), shelves.films.size) {
-        items(shelves.films, { it.address }) { film ->
-          val about = listOfNotNull(film.tidy.year, clock(film.durationMs)).joinToString(", ")
-          PosterCard(known[Posters.keyOf(film)], film, film.tidy.title, about, { onHold(film) }) { onPlay(film, listOf(film)) }
-        }
-      }
-    }
-    if (shelves.gathered.isNotEmpty()) whole("collections") { Section(tr("Collections"), shelves.gathered.size) }
-    items(shelves.gathered, { COLLECTION + it.name }) { one -> PlaceRow(one.name, one.videos.size, one.videos.first()) { onCollection(one.name) } }
-    if (shelves.folders.isNotEmpty()) whole("folders") { Section(tr("Folders"), shelves.folders.size) }
-    items(shelves.folders, { it.id }) { folder -> PlaceRow(folder.name, folder.videos.size, folder.videos.first()) { onFolder(folder.id) } }
-    if (pcs.isNotEmpty()) whole("pcs") { Section(tr("On your PC")) }
-    items(pcs, { it.id }) { pc -> PlaceRow(pc.name, icon = Glyphs.Computer) { onPc(pc) } }
-  }
-}
-
-@Composable
-private fun Found(
-  videos: List<Video>, shelves: Shelves, seen: Map<String, Seen>, asked: String, onClear: () -> Unit, onLink: (String) -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
-) {
-  val address = Links.find(asked)
-  val found = remember(videos, asked) { if (address != null) emptyList() else Library.search(videos, asked) }
-  Rows {
-    // An address instead of a name
-    if (address != null) {
-      whole("link") { Solid(tr("Play this link"), Modifier.fillMaxWidth().padding(Space.l), Glyphs.Play, plays = true) { onLink(address) } }
-    } else if (found.isEmpty()) {
-      whole("nothing") { Middle { Instead(Glyphs.Search, tr("Nothing found for “{0}”.", asked.trim()), action = tr("Clear the search"), onAction = onClear) } }
-    }
-    items(found, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, shelves.queueOf(it)) } }
-  }
-}
-
 /** The first page before anything is known. */
 @Composable
 private fun HomeBones() {
-  Column(Modifier.padding(spacing())) {
+  Column(Modifier.fillMaxSize().padding(horizontal = Space.l)) {
     Bone(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
     Spacer(Modifier.height(Space.xxl))
-    RowBones(5)
-  }
-}
-
-/** The search, a link and the settings, where a thumb reaches them. */
-@Composable
-private fun BottomBar(asked: String, searches: Boolean, onAsk: (String) -> Unit, onLink: () -> Unit, onSettings: () -> Unit) {
-  // With a keyboard connected, Android picks the first thing on the page when the app opens. That must not bring up the other keyboard
-  val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
-  val here = LocalWindowInfo.current.isWindowFocused
-  var settled by remember { mutableStateOf(false) }
-  LaunchedEffect(here) {
-    delay(500)
-    settled = here
-  }
-  Row(
-    Modifier.fillMaxWidth().background(colours.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-      .padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (searches) {
-      Field(
-        asked, tr("Search your videos"), Modifier.weight(1f), Glyphs.Search, keyboard = KeyboardOptions(imeAction = ImeAction.Search),
-        inner = Modifier.focusProperties { canFocus = touch || settled }, onChange = onAsk,
-      )
-    } else {
-      Spacer(Modifier.weight(1f))
+    repeat(2) {
+      Row(Modifier.padding(bottom = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) { repeat(2) { Bone(Modifier.weight(1f).aspectRatio(16f / 9f)) } }
     }
-    Tap(Glyphs.Link, tr("Play a link"), Modifier.padding(start = Space.xs), onClick = onLink)
-    Tap(Glyphs.Settings, tr("Settings"), onClick = onSettings)
   }
 }
 
@@ -535,15 +451,15 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
   var place by remember { mutableStateOf(Rect.Zero) }
   val part = if (live && duration > 0) position.toFloat() / duration else seen?.part ?: 0f
 
-  Column(Modifier.fillMaxWidth().background(colours.raised).onGloballyPositioned { place = it.boundsInWindow() }) {
-    Progress(part)
+  Column(
+    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(if (lowest) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
+      .padding(horizontal = Space.s).padding(bottom = if (lowest) Space.s else Dp.Hairline).fillMaxWidth().clip(Radius.control).background(colours.raised).onGloballyPositioned { place = it.boundsInWindow() },
+  ) {
     Row(
-      Modifier.fillMaxWidth().clickable(onClickLabel = tr("Open the player")) { onOpen(place) }
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(if (lowest) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
-        .heightIn(min = Size.play).padding(start = Space.l, end = Space.s),
+      Modifier.fillMaxWidth().clickable(onClickLabel = tr("Open the player")) { onOpen(place) }.heightIn(min = Size.play).padding(start = Space.s, end = Space.xs),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-      Thumb(video, Modifier.width(Size.play).aspectRatio(16f / 9f).clip(Radius.art))
+      Thumb(video, Modifier.width(Size.play).aspectRatio(16f / 9f).clip(Radius.mark))
       Column(Modifier.weight(1f)) {
         Text(video.title, style = Type.label.strong, color = if (live) colours.accent else colours.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
@@ -558,6 +474,7 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
         Tap(Glyphs.Play, tr("Continue")) { onOpen(place) }
       }
     }
+    Progress(part)
   }
 }
 

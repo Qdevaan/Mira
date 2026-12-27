@@ -91,6 +91,7 @@ class LinksTest {
     // Three weeks later nothing of it is new
     assertTrue(Shelves.of(videos, seen, emptyList(), emptyList(), emptyMap(), posters = false, now = (now + 21 * day) * 1000).fresh.isEmpty())
     // With a few videos the folders show the same
-    assertTrue(Shelves.of(videos.take(4), emptyMap(), emptyList(), emptyList(), emptyMap(), posters = false, now = now * 1000).fresh.isEmpty())
+    // With only a few, all of them are there, however old
+    assertEquals(4, Shelves.of(videos.take(4), emptyMap(), emptyList(), emptyList(), emptyMap(), posters = false, now = (now + 90 * day) * 1000).fresh.size)
   }
 }

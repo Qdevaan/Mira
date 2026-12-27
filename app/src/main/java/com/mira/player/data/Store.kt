@@ -63,7 +63,7 @@ enum class SortBy { NEWEST, NAME, LONGEST, LARGEST }
 enum class Look { DARK, BLACK, LIGHT, PHONE }
 
 /** The one colour of the app. [PLAIN] is white, or black on light. */
-enum class Tint { PLAIN, YELLOW, RED, GREEN, BLUE, PHONE }
+enum class Tint { PLAIN, PINK, RED, ORANGE, YELLOW, LIME, GREEN, TEAL, BLUE, PURPLE, PHONE }
 
 enum class Ink { WHITE, YELLOW, CYAN, GREEN, GREY }
 
@@ -118,7 +118,7 @@ enum class Turning { VIDEO, SIDEWAYS, PHONE }
 enum class Shown { ON, FOREIGN, OFF }
 
 /** What can stand at the top of the player, to have it at hand. */
-enum class Shortcut { SPEED, FILL, LOCK, ROTATE, FLOAT, SNAPSHOT, SOUND_ONLY, SLEEP, REPEAT, BOOKMARKS, PICTURE, EQUALIZER }
+enum class Shortcut { SPEED, FILL, LOCK, ROTATE, FLOAT, SNAPSHOT, SOUND_ONLY, SLEEP, REPEAT, BOOKMARKS, PICTURE, EQUALIZER, FAVOURITE }
 
 @Serializable
 data class Settings(
@@ -202,6 +202,14 @@ data class Settings(
   /** The time of day and the battery at the top of the player. */
   val clock: Boolean = false,
   val shortcuts: List<Shortcut> = listOf(Shortcut.SPEED, Shortcut.FILL),
+  /** Where the videos of a folder show up, by [Places.keyOf]. Only what was picked by hand. */
+  val places: Map<String, Place> = emptyMap(),
+  /** The tab with the personal videos opens with a fingerprint only. */
+  val lockPersonal: Boolean = false,
+  /** Says once why the camera's videos are on a page of their own. */
+  val tipPersonal: Boolean = true,
+  /** The gestures were shown once. */
+  val guided: Boolean = false,
 )
 
 /** A value kept in a small file. Reading never waits; writing happens in the background, whole or not at all. */

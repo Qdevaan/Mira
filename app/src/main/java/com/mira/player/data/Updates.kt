@@ -13,8 +13,6 @@ import java.security.MessageDigest
 data class UpdateNotes(
   /** Looks and downloads by itself. */
   val auto: Boolean = true,
-  /** The key for the project, closed with the phone's own one. Empty if the project is public. */
-  val key: String = "",
   /** When it was last looked for, in ms since 1970. */
   val at: Long = 0,
   /** What lies ready to be installed. */
@@ -26,15 +24,12 @@ data class UpdateNotes(
 data class Release(val build: Int, val name: String, val news: String = "", val address: String = "", val size: Long = 0, val sha256: String? = null)
 
 /** Asks GitHub for the newest version. */
-internal class Updates(private val from: String, private val key: String?) {
+internal class Updates(private val from: String) {
   @Serializable
   private data class Told(@SerialName("tag_name") val tag: String, val body: String? = null, val assets: List<Asset> = emptyList(), val draft: Boolean = false, val prerelease: Boolean = false)
 
   @Serializable
   private data class Asset(val name: String, val url: String, val size: Long = 0, val digest: String? = null)
-
-  /** Without one that may be seen, GitHub answers as if there were no such project. */
-  class NoKey(val refused: Boolean) : IOException("a key is needed")
 
   /** The newest one, or null if there is none yet. */
   fun newest(file: String): Release? {
@@ -42,8 +37,7 @@ internal class Updates(private val from: String, private val key: String?) {
     try {
       when (val status = connection.responseCode) {
         in 200..299 -> Unit
-        401 -> throw NoKey(refused = true)
-        404 -> throw NoKey(refused = key != null)
+        404 -> throw Trouble(tr("GitHub has no versions of Mira right now."))
         403, 429 -> throw Trouble(tr("GitHub wants a break. Try again in an hour."))
         else -> throw Refused(status)
       }
@@ -53,11 +47,7 @@ internal class Updates(private val from: String, private val key: String?) {
     }
   }
 
-  private fun headers(kind: String) = buildMap {
-    put("Accept", kind)
-    put("X-GitHub-Api-Version", "2022-11-28")
-    if (key != null) put("Authorization", "Bearer $key")
-  }
+  private fun headers(kind: String) = mapOf("Accept" to kind, "X-GitHub-Api-Version" to "2022-11-28")
 
   /** Whole and as it was published, or not at all. */
   fun get(release: Release, into: File, onPart: (Float) -> Unit) {

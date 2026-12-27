@@ -1,0 +1,84 @@
+package com.mira.player.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.mira.player.data.Settings
+import com.mira.player.tr
+
+/** One thing that a finger can do on a part of the video. */
+private class Move(val icon: ImageVector, val name: String, val on: Boolean, val turn: (Settings) -> Settings)
+
+/**
+ * The screen of the player with what each part of it does. A tap turns a gesture on or off, right where it is made.
+ * [onChange] is null where it only explains, as over a video.
+ */
+@Composable
+internal fun GestureSketch(settings: Settings, modifier: Modifier = Modifier, onChange: (((Settings) -> Settings) -> Unit)? = null) {
+  val brighter = Move(Glyphs.Brightness, tr("Up and down: brightness"), settings.swipeLevels) { it.copy(swipeLevels = !it.swipeLevels) }
+  val louder = Move(Glyphs.Volume, tr("Up and down: volume"), settings.swipeLevels) { it.copy(swipeLevels = !it.swipeLevels) }
+  fun skip(on: Boolean) = Move(if (on) Glyphs.Forward else Glyphs.Rewind, tr("Double tap: {0} s", settings.skipSeconds), settings.doubleTap) { it.copy(doubleTap = !it.doubleTap) }
+  Column(modifier.fillMaxWidth().clip(Radius.control).background(Over.ground).border(Size.hair, colours.muted, Radius.control).padding(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Row(Modifier.fillMaxWidth().height(Size.sketch), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Zone(listOf(if (settings.swapSides) louder else brighter, skip(false)), onChange)
+      Zone(
+        listOf(
+          Move(Glyphs.Fill, tr("Two fingers: zoom"), settings.pinch) { it.copy(pinch = !it.pinch) },
+          Move(Glyphs.Speed, tr("Hold: {0}", times(settings.holdSpeed.takeIf { it > 0 } ?: 2.0)), settings.holdSpeed > 0) { it.copy(holdSpeed = if (it.holdSpeed > 0) 0.0 else 2.0) },
+        ),
+        onChange,
+      )
+      Zone(listOf(if (settings.swapSides) brighter else louder, skip(true)), onChange)
+    }
+    Row(Modifier.fillMaxWidth().height(Size.play)) {
+      Zone(listOf(Move(Glyphs.Swipe, tr("Left and right: move through the video"), settings.swipeSeek) { it.copy(swipeSeek = !it.swipeSeek) }), onChange)
+    }
+  }
+}
+
+@Composable
+private fun RowScope.Zone(moves: List<Move>, onChange: (((Settings) -> Settings) -> Unit)?) {
+  Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    moves.forEach { move ->
+      val ground by animateColorAsState(if (move.on) colours.high else Over.ground, tween(Motion.QUICK), label = "zone")
+      Box(
+        Modifier.weight(1f).fillMaxWidth().clip(Radius.art).background(ground)
+          .then(if (onChange != null) Modifier.toggleable(move.on, role = Role.Switch) { onChange(move.turn) } else Modifier).padding(Space.xs),
+        contentAlignment = Alignment.Center,
+      ) {
+        val ink = if (move.on) Over.text else Over.muted.copy(alpha = OFF)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+          Icon(move.icon, null, Modifier.size(Size.icon), tint = ink)
+          Text(move.name, color = ink, style = Type.caption.atMost(1.15f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+      }
+    }
+  }
+}
+
+/** Still readable, but plainly not on. */
+private const val OFF = 0.62f

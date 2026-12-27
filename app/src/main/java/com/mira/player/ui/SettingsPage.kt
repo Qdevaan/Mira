@@ -1,5 +1,13 @@
 package com.mira.player.ui
 
+import kotlin.math.roundToInt
+import com.mira.player.player.Sound
+import com.mira.player.data.Voices
+import com.mira.player.data.Shown
+import com.mira.player.data.Decoding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.animation.core.animateFloatAsState
 import com.mira.player.Tongue
 import android.app.KeyguardManager
 import android.content.Context
@@ -10,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Backup
@@ -53,26 +58,65 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The groups of settings, each on a page of its own. */
-enum class Part(private val named: String, private val about: String, val icon: ImageVector) {
-  LOOK(said("Appearance"), said("Dark, light, colours and language"), Glyphs.Palette),
-  SUBTITLES(said("Subtitles"), said("Size, position, colours and languages"), Glyphs.Subtitles),
-  SOUND(said("Sound"), said("Equalizer, voices and languages"), Glyphs.Equalizer),
-  PICTURE(said("Picture"), said("Colours, sharpness and decoding"), Glyphs.Contrast),
-  GESTURES(said("Gestures and buttons"), said("Swipes, taps and quick buttons"), Glyphs.Swipe),
-  WATCHING(said("Watching"), said("Resuming, speed and rotation"), Glyphs.Play),
-  LIBRARY(said("Library and privacy"), said("Posters, a lock and subtitle files"), Glyphs.Videos),
-  LOADING(said("Downloads"), said("Speed and mobile data"), Glyphs.Download),
-  UPDATES(said("Updates"), said("Mira updates itself"), Glyphs.Update),
-  BACKUP(said("Backup"), said("Move everything to another phone"), Glyphs.Save),
-  FORMATS(said("Supported formats"), said("Video, sound and subtitles"), Glyphs.Info);
+enum class Part(private val named: String, val icon: ImageVector) {
+  LOOK(said("Appearance"), Glyphs.Palette),
+  SUBTITLES(said("Subtitles"), Glyphs.Subtitles),
+  SOUND(said("Sound"), Glyphs.Equalizer),
+  PICTURE(said("Picture"), Glyphs.Contrast),
+  GESTURES(said("Gestures and buttons"), Glyphs.Swipe),
+  WATCHING(said("Watching"), Glyphs.Play),
+  LIBRARY(said("Library and privacy"), Glyphs.Videos),
+  LOADING(said("Downloads"), Glyphs.Download),
+  UPDATES(said("Updates"), Glyphs.Update),
+  BACKUP(said("Backup"), Glyphs.Save),
+  FORMATS(said("Supported formats"), Glyphs.Movie),
+  ABOUT(said("About Mira"), Glyphs.Shield);
 
   val title: String get() = tr(named)
-  val detail: String get() = tr(about)
+}
+
+/** How it is set right now, so that one often needn't open the page at all. */
+private fun stateOf(part: Part, settings: Settings, dark: Boolean): String = when (part) {
+  Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, dark), Tongue.ALL.first { it.first == Tongue.language }.second).joinToString(", ")
+  Part.SUBTITLES -> listOf(nameOf(settings.shown), "${(settings.subtitleLook.scale * 100).roundToInt()}%").joinToString(", ")
+  Part.SOUND -> listOf(
+    tr("Equalizer") + ": " + (Sound.PRESETS.firstOrNull { (_, bands) -> bands == Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } } }?.first?.let { tr(it) } ?: tr("Your own")),
+    tr("Clearer voices").takeIf { settings.voices != Voices.OFF },
+  ).filterNotNull().joinToString(", ")
+  Part.PICTURE -> tr("Decoding") + ": " + nameOf(settings.decoding)
+  Part.GESTURES -> tr("Double tap: {0} s", settings.skipSeconds)
+  Part.WATCHING -> listOfNotNull(tr("Resume where I stopped").takeIf { settings.goOn }, times(settings.startSpeed)).joinToString(", ")
+  Part.LIBRARY -> listOfNotNull(tr("Posters").takeIf { settings.posters }, tr("Lock Mira").takeIf { settings.lock }).joinToString(", ").ifEmpty { tr("Folders, posters and a lock") }
+  Part.LOADING -> if (settings.loadAnywhere) tr("Wi-Fi and mobile data") else tr("Only over Wi-Fi")
+  Part.UPDATES -> BuildConfig.VERSION_NAME
+  Part.BACKUP -> tr("Move everything to another phone")
+  Part.FORMATS -> tr("Video, sound and subtitles")
+  Part.ABOUT -> tr("Developed by {0}", "Qdevaan")
+}
+
+private fun nameOf(look: Look) = when (look) {
+  Look.DARK -> tr("Dark")
+  Look.BLACK -> tr("Black")
+  Look.LIGHT -> tr("Light")
+  Look.PHONE -> tr("Auto")
+}
+
+private fun nameOf(shown: Shown) = when (shown) {
+  Shown.ON -> tr("Always")
+  Shown.FOREIGN -> tr("Foreign only")
+  Shown.OFF -> tr("Never")
+}
+
+private fun nameOf(decoding: Decoding) = when (decoding) {
+  Decoding.AUTO -> tr("Auto")
+  Decoding.HARDWARE -> tr("Hardware")
+  Decoding.SOFTWARE -> tr("Software")
 }
 
 @Composable
-fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit, onPart: (Part) -> Unit) {
+fun SettingsPage(onBack: () -> Unit, onPart: (Part) -> Unit) {
   var asked by rememberSaveable { mutableStateOf("") }
+  val settings = now()
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
     PageTitle(tr("Settings"), onBack)
     Field(asked, tr("Search the settings"), Modifier.padding(horizontal = Space.l, vertical = Space.s), Glyphs.Search) { asked = it }
@@ -82,21 +126,22 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
       found.forEach { one -> Goes(one.title, one.part.title, one.part.icon) { onPart(one.part) } }
       return@Column
     }
-    Heading(tr("Your videos"))
-    Goes(tr("Videos on your PC"), tr("Over Wi-Fi, without copying them"), Glyphs.Computer, onPcs)
-    Goes(tr("Private videos"), tr("Behind your fingerprint"), Glyphs.Lock, onPrivate)
-    Goes(tr("Clean up"), tr("Watched, duplicate and very large videos"), Glyphs.Delete, onCleanUp)
-    Heading(tr("Settings"))
-    Part.entries.forEach { part -> Goes(part.title, part.detail, part.icon) { onPart(part) } }
-    Note(
-      tr("Mira {0}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3. Letters: Archivo. Icons: Material Symbols.", BuildConfig.VERSION_NAME),
-      Modifier.padding(top = Space.xl),
-    )
+    // The one thing one likes to play with is here at once
+    Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
+    val dark = colours.dark
+    listOf(
+      null to listOf(Part.LOOK, Part.LIBRARY),
+      tr("While you watch") to listOf(Part.GESTURES, Part.SUBTITLES, Part.SOUND, Part.PICTURE, Part.WATCHING),
+      tr("The app") to listOf(Part.LOADING, Part.UPDATES, Part.BACKUP, Part.FORMATS, Part.ABOUT),
+    ).forEach { (name, parts) ->
+      if (name != null) Heading(name)
+      parts.forEach { part -> Goes(part.title, stateOf(part, settings, dark), part.icon) { onPart(part) } }
+    }
   }
 }
 
 @Composable
-fun SettingsPart(part: Part, onBack: () -> Unit) {
+fun SettingsPart(part: Part, onPlaces: () -> Unit, onBack: () -> Unit) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
     PageTitle(part.title, onBack)
     when (part) {
@@ -122,11 +167,12 @@ fun SettingsPart(part: Part, onBack: () -> Unit) {
       }
       Part.GESTURES -> PlayerHabits()
       Part.WATCHING -> Beginnings()
-      Part.LIBRARY -> LibrarySettings()
+      Part.LIBRARY -> LibrarySettings(onPlaces)
       Part.LOADING -> LoadingSettings()
       Part.UPDATES -> UpdateSettings()
       Part.BACKUP -> BackupSettings()
       Part.FORMATS -> Formats()
+      Part.ABOUT -> AboutMira()
     }
   }
 }
@@ -155,14 +201,14 @@ private fun LookSettings() {
 }
 
 @Composable
-private fun LibrarySettings() {
+private fun LibrarySettings(onPlaces: () -> Unit) {
   val context = LocalContext.current
   val settings = now()
+  Goes(tr("Choose folders"), tr("Which ones show up, and where"), Glyphs.Folder, onPlaces)
+  LockPersonal(context, settings.lockPersonal)
   OnOff(tr("Posters"), tr("For films and shows. Looks up their names on TVmaze and Wikipedia"), settings.posters) { on -> change { it.copy(posters = on) } }
   OnOff(tr("Lock Mira"), tr("Asks for your fingerprint after a minute away"), settings.lock) { on ->
-    if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-      tell(context, tr("Your phone needs a screen lock first, such as a PIN or a fingerprint"))
-    } else {
+    if (!on || mayLock(context)) {
       App.app.open.value = true
       change { it.copy(lock = on) }
     }
@@ -171,6 +217,21 @@ private fun LibrarySettings() {
     Goes(tr("Show all types of video files"), if (Library.mayReadAllFiles()) tr("Allowed") else tr("Android hides rare types and subtitle files until you allow “access to all files”")) {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
+  }
+}
+
+/** Without a lock of its own, the phone has nothing to ask for. */
+private fun mayLock(context: Context): Boolean {
+  val secure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
+  if (!secure) tell(context, tr("Your phone needs a screen lock first, such as a PIN or a fingerprint"))
+  return secure
+}
+
+@Composable
+internal fun LockPersonal(context: Context, on: Boolean) = OnOff(tr("Lock “Personal”"), tr("Asks for your fingerprint before it shows those videos"), on) { now ->
+  if (!now || mayLock(context)) {
+    App.app.unlocked.value = true
+    change { it.copy(lockPersonal = now) }
   }
 }
 
@@ -228,14 +289,19 @@ private fun BackupSettings() {
 
 private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {
   Tint.PLAIN -> if (dark) tr("White") else tr("Black")
-  Tint.YELLOW -> tr("Yellow")
+  Tint.PINK -> tr("Pink")
   Tint.RED -> tr("Red")
+  Tint.ORANGE -> tr("Orange")
+  Tint.YELLOW -> tr("Yellow")
+  Tint.LIME -> tr("Lime")
   Tint.GREEN -> tr("Green")
+  Tint.TEAL -> tr("Teal")
   Tint.BLUE -> tr("Blue")
+  Tint.PURPLE -> tr("Purple")
   Tint.PHONE -> tr("Your phone's")
 }
 
-private fun near(one: Color, other: Color): Boolean = abs(one.red - other.red) + abs(one.green - other.green) + abs(one.blue - other.blue) < 0.35f
+private fun near(one: Color, other: Color): Boolean = abs(one.red - other.red) + abs(one.green - other.green) + abs(one.blue - other.blue) < 0.12f
 
 /** The colour of the play button, of how far a video has gone, and of what is chosen. */
 @Composable
@@ -245,19 +311,23 @@ private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) {
   // Where the phone's colour is nearly one of the others, two dots that look the same help nobody
   val others = Tint.entries.filter { it != Tint.PHONE }.map { paletteOf(Look.DARK, it, true).accent }
   val same = phone != null && others.any { near(it, phone.first) }
-  Row(Modifier.fillMaxWidth().padding(horizontal = Space.s, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+  FlowRow(Modifier.fillMaxWidth().padding(horizontal = Space.s)) {
     Tint.entries.filter { it != Tint.PHONE || it == chosen || (phone != null && !same) }.forEach { tint ->
       val palette = paletteOf(if (dark) Look.DARK else Look.LIGHT, tint, dark, phone)
       val on = tint == chosen
+      val large by animateFloatAsState(if (on) 1f else 0.72f, Motion.spring(), label = "dot")
       Box(
         Modifier.size(Size.touch).clip(Radius.play).selectable(on, role = Role.RadioButton) { onChoose(tint) }.semantics { contentDescription = nameOf(tint, dark) },
         contentAlignment = Alignment.Center,
       ) {
-        Box(Modifier.size(Size.iconLarge).background(palette.accent, Radius.play), contentAlignment = Alignment.Center) {
-          if (on) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = palette.onAccent)
-        }
+        Box(
+          Modifier.size(Size.iconLarge).graphicsLayer {
+            scaleX = large
+            scaleY = large
+          }.background(palette.accent, Radius.play),
+          contentAlignment = Alignment.Center,
+        ) { if (on) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = palette.onAccent) }
       }
     }
-    Text(nameOf(chosen, dark), Modifier.weight(1f).padding(horizontal = Space.s), style = Type.label, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

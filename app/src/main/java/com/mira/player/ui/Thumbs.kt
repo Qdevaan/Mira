@@ -6,6 +6,8 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
@@ -82,13 +85,12 @@ object Thumbs {
 fun Thumb(video: Video, modifier: Modifier = Modifier, large: Boolean = false) {
   val context = LocalContext.current
   val picture by produceState(Thumbs.now(video, large), video.key, large) { value = Thumbs.of(context, video, large) ?: value }
+  // Comes in softly where it had to be fetched, and is simply there where it was seen before
+  val there by animateFloatAsState(if (picture != null) 1f else 0f, tween(Motion.NORMAL), label = "picture")
   Box(modifier.background(colours.high), contentAlignment = Alignment.Center) {
     val shown = picture
-    if (shown != null) {
-      Image(shown.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-    } else {
-      Icon(if (video.address.startsWith("http")) Glyphs.Link else Glyphs.Movie, null, Modifier.size(ICON), tint = colours.muted)
-    }
+    if (there < 1f) Icon(if (video.address.startsWith("http")) Glyphs.Link else Glyphs.Movie, null, Modifier.size(ICON), tint = colours.muted)
+    if (shown != null) Image(shown.asImageBitmap(), null, Modifier.matchParentSize().graphicsLayer { alpha = there }, contentScale = ContentScale.Crop)
   }
 }
 

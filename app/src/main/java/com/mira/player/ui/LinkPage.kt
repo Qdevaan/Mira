@@ -161,8 +161,8 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         trouble?.let { Text(it, style = Type.label, color = colours.error) }
         val busy = checking != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-          Solid(if (busy && !looking) tr("Checking the link") else tr("Play"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
-          Solid(if (looking) tr("Checking what is available") else tr("Download"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
+          Loads(tr("Play"), if (busy && !looking) -1f else null, tr("Checking the link"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
+          Loads(tr("Download"), if (looking) -1f else null, tr("Checking what is available"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
         Text(
           tr("For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work."),
@@ -194,7 +194,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
     Question(tr("Clear this from the list?"), { removing = null }, if (too) tr("Delete") else tr("Clear"), {
       App.app.downloads.remove(one.id, too)
       removing = null
-    }, tr("Keep it")) {
+    }, tr("Keep it"), final = too) {
       Text(if (too) tr("“{0}” is deleted from your phone.", one.name) else tr("“{0}” stays on your phone.", one.name))
       Choice(tr("Only clear the list"), chosen = !too) { too = false }
       Choice(tr("Delete the file too"), chosen = too) { too = true }
@@ -204,7 +204,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
     Question(tr("Stop this download?"), { removing = null }, tr("Stop it"), {
       App.app.downloads.remove(one.id)
       removing = null
-    }, tr("Keep it")) { Text(tr("What is there of “{0}” already is deleted.", one.name)) }
+    }, tr("Keep it"), final = true) { Text(tr("What is there of “{0}” already is deleted.", one.name)) }
   }
   held?.let { video -> Options(video, seen[video.key], { held = null }) { onPlay(App.app.link(video.address)) } }
 }

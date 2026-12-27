@@ -25,11 +25,23 @@ interface Touches {
   fun moved()
   fun zoom(by: Float, shift: Offset)
   fun lifted()
+
+  /** It was the first of two fingers after all: whatever it has done until now wasn't meant. */
+  fun undo()
+
+  /** Larger than the screen: then one finger moves the picture, as it does with a photo. */
+  val zoomed: Boolean
 }
 
-private enum class Doing { NOTHING_YET, HOLDING, BRIGHTNESS, VOLUME, MOVING, ZOOMING, LEFT_ALONE }
+private enum class Doing { NOTHING_YET, HOLDING, BRIGHTNESS, VOLUME, MOVING, PUSHING, ZOOMING, LEFT_ALONE }
 
 private const val BETWEEN_TAPS_MS = 280L
+
+/** Two fingers never land at the same moment. Only after this time one finger is one finger. */
+private const val SECOND_FINGER_MS = 90L
+
+/** So much more to the side than up or down has it to be to move through the video. */
+private const val PLAINLY = 1.5f
 
 /** Along these edges a swipe belongs to Android. */
 private val EDGE = Size.edge
@@ -41,6 +53,8 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
 
   awaitEachGesture {
     val down = awaitFirstDown()
+    // Another finger is busy with something else, such as the timeline
+    if (currentEvent.changes.any { it.pressed && it.id != down.id && it.isConsumed }) return@awaitEachGesture
     val start = down.position
     val slop = viewConfiguration.touchSlop * 1.3f
     val edge = EDGE.toPx()
@@ -55,36 +69,45 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
       }
     }
 
+    fun decide(position: Offset): Doing {
+      val aside = abs(position.x - start.x)
+      val along = abs(position.y - start.y)
+      return when {
+        !inside -> Doing.LEFT_ALONE
+        on().zoomed -> Doing.PUSHING
+        // To the side takes more, because it goes somewhere else in the video
+        aside > along * PLAINLY -> if (aside > slop * 2) Doing.MOVING else Doing.NOTHING_YET
+        along <= aside -> Doing.NOTHING_YET
+        start.x < size.width * 0.45f -> Doing.BRIGHTNESS
+        start.x > size.width * 0.55f -> Doing.VOLUME
+        else -> Doing.LEFT_ALONE
+      }
+    }
+
     while (true) {
       val event = awaitPointerEvent()
       val fingers = event.changes.filter { it.pressed }
       if (fingers.isEmpty()) break
       if (fingers.size >= 2) {
-        if (doing == Doing.NOTHING_YET || doing == Doing.ZOOMING) {
+        // Two fingers always mean the size, whatever the first one had begun
+        if (doing != Doing.ZOOMING) {
           holding.cancel()
+          if (doing != Doing.NOTHING_YET) on().undo()
+          doing = Doing.ZOOMING
+        } else {
           val before = (fingers[0].previousPosition - fingers[1].previousPosition).getDistance()
           val now = (fingers[0].position - fingers[1].position).getDistance()
           val shift = (fingers[0].position + fingers[1].position - fingers[0].previousPosition - fingers[1].previousPosition) / 2f
-          // The second finger has only just come down
-          if (doing == Doing.ZOOMING && before > 0) {
-            on().zoom(now / before, Offset(shift.x / size.width, shift.y / size.height))
-          }
-          doing = Doing.ZOOMING
-          fingers.forEach { it.consume() }
+          if (before > 0) on().zoom(now / before, Offset(shift.x / size.width, shift.y / size.height))
         }
+        fingers.forEach { it.consume() }
         continue
       }
       val finger = fingers[0]
       val position = finger.position
       if (doing == Doing.NOTHING_YET && (position - start).getDistance() > slop) {
         holding.cancel()
-        doing = when {
-          !inside -> Doing.LEFT_ALONE
-          abs(position.x - start.x) > abs(position.y - start.y) -> Doing.MOVING
-          start.x < size.width * 0.45f -> Doing.BRIGHTNESS
-          start.x > size.width * 0.55f -> Doing.VOLUME
-          else -> Doing.LEFT_ALONE
-        }
+        if (finger.uptimeMillis - down.uptimeMillis >= SECOND_FINGER_MS) doing = decide(position)
         // Without the way it took to be sure
         last = position
       }
@@ -92,6 +115,7 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
         Doing.BRIGHTNESS -> on().brighter((last.y - position.y) / size.height)
         Doing.VOLUME -> on().louder((last.y - position.y) / size.height)
         Doing.MOVING -> on().move((position.x - last.x) / size.width)
+        Doing.PUSHING -> on().zoom(1f, Offset((position.x - last.x) / size.width, (position.y - last.y) / size.height))
         else -> Unit
       }
       last = position
@@ -102,7 +126,13 @@ internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = corouti
     when (doing) {
       Doing.HOLDING -> on().hold(false)
       Doing.MOVING -> on().moved()
-      Doing.NOTHING_YET -> {
+      Doing.NOTHING_YET -> if ((last - start).getDistance() > slop) {
+        // Flicked, and gone before it was clear that no second finger would come
+        if (decide(last) == Doing.MOVING) {
+          on().move((last.x - start.x) / size.width)
+          on().moved()
+        }
+      } else {
         val now = System.currentTimeMillis()
         val side = if (start.x < size.width * 0.36f) -1 else if (start.x > size.width * 0.64f) 1 else 0
         if (now - lastTap < BETWEEN_TAPS_MS && side == lastSide) {

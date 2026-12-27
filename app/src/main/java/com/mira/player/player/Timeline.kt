@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -110,6 +111,7 @@ fun Timeline(
   ) {
     val height = thickness.toPx()
     val top = (size.height - height) / 2
+    val round = CornerRadius(height / 2)
     val gap = Space.xs.toPx()
     val part = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val here = part * size.width
@@ -119,16 +121,14 @@ fun Timeline(
     starts.forEachIndexed { index, from ->
       val to = (starts.getOrNull(index + 1)?.minus(gap)) ?: size.width
       if (to <= from) return@forEachIndexed
-      drawRect(Over.rest, Offset(from, top), Size(to - from, height))
+      drawRoundRect(Over.rest, Offset(from, top), Size(to - from, height), round)
       val ready = minOf(loaded * size.width, to)
-      if (ready > from) drawRect(Over.loaded, Offset(from, top), Size(ready - from, height))
+      if (ready > from) drawRoundRect(Over.loaded, Offset(from, top), Size(ready - from, height), round)
       val done = minOf(here, to)
-      if (done > from) drawRect(color, Offset(from, top), Size(done - from, height))
+      if (done > from) drawRoundRect(color, Offset(from, top), Size(done - from, height), round)
     }
-    // Upright, as where one cuts a film
-    val wide = Sizes.playheadWidth.toPx()
-    val tall = knob.toPx()
-    drawRect(color, Offset((here - wide / 2).coerceIn(0f, size.width - wide), (size.height - tall) / 2), Size(wide, tall))
+    val half = knob.toPx() / 2
+    drawCircle(color, half, Offset(here.coerceIn(half, (size.width - half).coerceAtLeast(half)), size.height / 2))
   }
 }
 

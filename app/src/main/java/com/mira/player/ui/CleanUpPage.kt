@@ -93,9 +93,9 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
     if (going.isNotEmpty()) {
       // Every copy of the same one may be picked by hand. That is worth a word
       val all = kind == Kind.COPIES && copies.orEmpty().any { same -> same.all { it.address in picked } }
-      Solid(
+      Hold(
         tr("Delete {0}, {1}", videos(going.size), size(going.sumOf { it.size })) + if (all) " " + tr("(every copy)") else "",
-        Modifier.fillMaxWidth().aboveTheEdge().padding(Space.l), Glyphs.Delete,
+        Modifier.aboveTheEdge().padding(Space.l).fillMaxWidth(), Glyphs.Delete, onAsk = { delete(going) },
       ) { delete(going) }
     }
   }

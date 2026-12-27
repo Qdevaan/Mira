@@ -239,7 +239,7 @@ class Player(private val app: App) {
   /** One only listens because there is nothing to see. */
   private var onlySound = false
   private var previewing = false
-  private var raised = false
+  private var highest = 100
   /** What the engine was told about styled subtitles. */
   private var lastStyle: String? = null
   private var lastSides: String? = null
@@ -736,6 +736,9 @@ class Player(private val app: App) {
     setPropertyDouble("video-pan-x", x.toDouble())
     setPropertyDouble("video-pan-y", y.toDouble())
   }
+
+  /** Where the picture is when there is room above and below: -1 is at the top, 0 in the middle. */
+  fun lift(to: Float) = ask { setPropertyDouble("video-align-y", to.toDouble()) }
 
   // Its shape
 
@@ -1311,10 +1314,10 @@ class Player(private val app: App) {
     }
   }
 
-  /** Subtitles make room for the buttons. */
-  fun raiseSubtitles(on: Boolean) {
-    if (raised == on) return
-    raised = on
+  /** Subtitles make room for what lies over the video: they end at [highest] percent of its height, or above. */
+  fun raiseSubtitles(highest: Int) {
+    if (this.highest == highest) return
+    this.highest = highest
     setLook(app.settings.now.subtitleLook)
   }
 
@@ -1326,7 +1329,8 @@ class Player(private val app: App) {
   }
 
   private fun setLook(look: SubtitleLook) {
-    val position = if (look.atTop) 100 else if (raised) minOf(look.position, 70) else look.position
+    val raised = highest < 100
+    val position = if (look.atTop) 100 else minOf(look.position, highest)
     val comfort = app.settings.now.comfort
     ask {
       setPropertyDouble("sub-scale", look.scale)

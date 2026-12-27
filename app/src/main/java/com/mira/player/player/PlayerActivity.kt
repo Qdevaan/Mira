@@ -243,7 +243,31 @@ class PlayerActivity : ComponentActivity(), Frame {
       .build()
   }
 
-  private fun floatsBySelf() = !player.soundOnly.value && App.app.settings.now.floatWhenLeaving && player.video.value?.hidden != true && !player.paused.value && player.loaded.value
+  /** Another screen comes on top because one asked for it here: Android's list of files, a page about a word. That is no leaving. */
+  private var visiting = false
+  private var goesOn = false
+
+  /** Every way to open a screen from here comes through this one. */
+  @Deprecated("Deprecated in Java")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    if (!isFinishing && !small) {
+      visiting = true
+      goesOn = !player.paused.value
+      if (canFloat) runCatching { setPictureInPictureParams(floating()) }
+    }
+    @Suppress("DEPRECATION")
+    super.startActivityForResult(intent, requestCode, options)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    if (!visiting) return
+    visiting = false
+    if (canFloat) runCatching { setPictureInPictureParams(floating()) }
+    if (goesOn && player.isFor(this)) player.setPaused(false)
+  }
+
+  private fun floatsBySelf() = !visiting && !player.soundOnly.value && App.app.settings.now.floatWhenLeaving && player.video.value?.hidden != true && !player.paused.value && player.loaded.value
 
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()

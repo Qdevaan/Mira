@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -212,6 +213,7 @@ internal fun nameOf(shortcut: Shortcut): String = when (shortcut) {
   Shortcut.BOOKMARKS -> tr("Bookmarks")
   Shortcut.PICTURE -> tr("Colours")
   Shortcut.EQUALIZER -> tr("Equalizer")
+  Shortcut.FAVOURITE -> tr("Favourite")
 }
 
 internal fun iconOf(shortcut: Shortcut) = when (shortcut) {
@@ -227,6 +229,7 @@ internal fun iconOf(shortcut: Shortcut) = when (shortcut) {
   Shortcut.BOOKMARKS -> Glyphs.Bookmark
   Shortcut.PICTURE -> Glyphs.Contrast
   Shortcut.EQUALIZER -> Glyphs.Equalizer
+  Shortcut.FAVOURITE -> Glyphs.Heart
 }
 
 internal const val MOST_SHORTCUTS = 4
@@ -234,7 +237,9 @@ internal const val MOST_SHORTCUTS = 4
 @Composable
 internal fun PlayerHabits() {
   val settings = now()
-  Heading(tr("Gestures"))
+  // The picture first: a tap on it does the same as the switches below
+  GestureSketch(settings, Modifier.padding(horizontal = Space.l, vertical = Space.s), ::change)
+  Note(tr("Tap a gesture to turn it on or off."))
   OnOff(tr("Swipe up and down"), tr("Brightness on one side, volume on the other"), settings.swipeLevels) { on -> change { it.copy(swipeLevels = on) } }
   if (settings.swipeLevels) OneOf(listOf(false to tr("Brightness left"), true to tr("Volume left")), settings.swapSides) { swap -> change { it.copy(swapSides = swap) } }
   OnOff(tr("Swipe sideways to seek"), on = settings.swipeSeek) { on -> change { it.copy(swipeSeek = on) } }
@@ -255,6 +260,7 @@ internal fun PlayerHabits() {
           change { it.copy(shortcuts = if (on) it.shortcuts - one else (it.shortcuts + one).takeLast(MOST_SHORTCUTS)) }
         }
       }
+      repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     }
   }
 

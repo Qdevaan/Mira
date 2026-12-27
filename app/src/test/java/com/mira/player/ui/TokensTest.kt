@@ -87,6 +87,18 @@ class TokensTest {
     }
   }
 
+  /** The buttons are there for a moment, and the video is to stay visible behind them. */
+  @Test
+  fun buttonsCanBeReadOverADimmedVideo() {
+    for (picture in listOf(Color.White, Color.Black, Color.Yellow, Color.Cyan)) {
+      val ground = Over.dim.compositeOver(picture)
+      assertTrue(contrast(Over.text, ground) >= 4.5f)
+      assertTrue(contrast(Over.muted, ground) >= 4.5f)
+      // Of the accent are only the timeline and icons
+      for (tint in Tint.entries) assertTrue("$tint", contrast(paletteOf(Look.DARK, tint, true).accent, ground) >= 3f)
+    }
+  }
+
   @Test
   fun thePhonesOwnColourIsTakenWhereThereIsOne() {
     val own = Color(0xFFAACCFF) to Color(0xFF114477)

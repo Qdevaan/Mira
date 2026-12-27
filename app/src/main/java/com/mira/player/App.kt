@@ -77,6 +77,11 @@ class App : Application() {
   /** The videos to watch later, the last one first. */
   val later by lazy { Kept(filesDir.resolve("later.json"), ListSerializer(String.serializer()), emptyList(), background) }
 
+  /** The favourites, the last one first. */
+  val hearts by lazy { Kept(filesDir.resolve("hearts.json"), ListSerializer(String.serializer()), emptyList(), background) }
+
+  fun heart(video: Video) = hearts.change { if (video.key in it) it - video.key else listOf(video.key) + it }
+
   /** By their names. */
   val collections by lazy {
     Kept(filesDir.resolve("collections.json"), MapSerializer(String.serializer(), ListSerializer(String.serializer())), emptyMap(), background)
@@ -87,7 +92,7 @@ class App : Application() {
     val secret = vault.keys()
     return Backup(
       settings.now, seen.now - secret, intros.now, marks.now - secret, later.now - secret,
-      collections.now.mapValues { (_, inside) -> inside - secret }.filterValues { it.isNotEmpty() },
+      collections.now.mapValues { (_, inside) -> inside - secret }.filterValues { it.isNotEmpty() }, hearts.now - secret,
     )
   }
 
@@ -98,6 +103,7 @@ class App : Application() {
     intros.change { old.intros + it }
     marks.change { Backup.marks(it, old.marks) }
     later.change { (it + old.later).distinct() }
+    hearts.change { (it + old.hearts).distinct() }
     collections.change { Backup.collections(it, old.collections) }
   }
 

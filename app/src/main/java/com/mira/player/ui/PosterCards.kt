@@ -63,8 +63,8 @@ fun PosterPicture(poster: Poster?, video: Video, modifier: Modifier = Modifier) 
 /** Upright, as on a shelf. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PosterCard(poster: Poster?, video: Video, title: String, detail: String, onHold: (() -> Unit)? = null, onOpen: () -> Unit) {
-  Column(Modifier.width(Size.poster).combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onOpen)) {
+fun PosterCard(poster: Poster?, video: Video, title: String, detail: String, modifier: Modifier = Modifier.width(Size.poster), onHold: (() -> Unit)? = null, onOpen: () -> Unit) {
+  Column(modifier.combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onOpen)) {
     PosterPicture(poster, video, Modifier.fillMaxWidth())
     Text(title, Modifier.padding(top = Space.s), style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(detail, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

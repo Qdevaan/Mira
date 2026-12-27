@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -58,10 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import com.mira.player.App
 import com.mira.player.data.Web
 import com.mira.player.MainActivity
@@ -84,6 +80,18 @@ import com.mira.player.said
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.times
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import com.mira.player.ui.Radius
+import com.mira.player.ui.turn
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -105,44 +113,55 @@ enum class Panel(private val english: String) {
 }
 
 /**
- * Comes in from the side when the screen lies, from below when it stands. [onRoom] learns how much it takes there, so that the video can keep
- * clear of it: whoever changes the colours or the subtitles has to see them.
+ * Comes in from the side when the screen lies, from below when it stands, and lies on top of the video. One can also push it back
+ * to where it came from.
  */
 @Composable
-fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, onRoom: (IntSize) -> Unit, content: @Composable ColumnScope.(Panel) -> Unit) {
+fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content: @Composable ColumnScope.(Panel) -> Unit) {
   // Kept while it slides out
   var shown by remember { mutableStateOf(open) }
   if (open != null) shown = open
+  val scope = rememberCoroutineScope()
+  val pushed = remember { Animatable(0f) }
+  LaunchedEffect(open != null) { if (open != null) pushed.snapTo(0f) }
   BackHandler(open != null) { onBack?.invoke() ?: onClose() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val lying = maxWidth > maxHeight
+    val most = maxHeight * SHEET
     if (open != null) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
     AnimatedVisibility(
       open != null,
       Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter),
-      enter = if (lying) slideInHorizontally(tween(Motion.NORMAL)) { it } else slideInVertically(tween(Motion.NORMAL)) { it },
+      enter = if (lying) slideInHorizontally(Motion.settle()) { it } else slideInVertically(Motion.settle()) { it },
       exit = if (lying) slideOutHorizontally(tween(Motion.NORMAL)) { it } else slideOutVertically(tween(Motion.NORMAL)) { it },
     ) {
-      val form = if (lying) Modifier.fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.7f)
       Column(
-        form.onSizeChanged { onRoom(if (lying) IntSize(it.width, 0) else IntSize(0, it.height)) }.background(colours.raised)
+        Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(Space.s)
+          .graphicsLayer { if (lying) translationX = pushed.value else translationY = pushed.value }
+          .then(if (lying) Modifier.fillMaxHeight().width(Sizes.panel) else Modifier.fillMaxWidth().heightIn(max = most))
+          .clip(Radius.control).background(colours.raised)
           // Not through to the video
-          .pointerInput(Unit) { detectTapGestures { } }
-          .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).then(if (lying) Modifier.width(Sizes.panel) else Modifier),
+          .pointerInput(Unit) { detectTapGestures { } },
       ) {
-        Row(Modifier.fillMaxWidth().padding(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          Modifier.fillMaxWidth().draggable(
+            rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } },
+            if (lying) Orientation.Horizontal else Orientation.Vertical,
+            onDragStopped = { speed -> if (pushed.value > FAR || (speed > FLUNG && pushed.value > 0f)) onClose() else pushed.animateTo(0f, Motion.settle()) },
+          ).padding(Space.xs),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           if (onBack != null) Tap(Glyphs.Back, tr("Back"), onClick = onBack) else Spacer(Modifier.width(Space.m))
           Text(shown?.title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
           Tap(Glyphs.Close, tr("Close"), onClick = onClose)
         }
-        if (shown == Panel.SAID) {
-          // A long list, which scrolls by itself
-          Column(Modifier.imePadding()) { content(Panel.SAID) }
-        } else {
-          // Each begins at its beginning, wherever the one before was
-          key(shown) {
-            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l).navigationBarsPadding()) {
-              CompositionLocalProvider(LocalLayoutDirection provides reading()) { shown?.let { content(it) } }
+        AnimatedContent(shown, transitionSpec = { turn(deeper = targetState?.behind != null && targetState?.behind == initialState, fromRight = false) }, label = "panel") { which ->
+          if (which == Panel.SAID) {
+            // A long list, which scrolls by itself
+            Column(Modifier.imePadding()) { content(Panel.SAID) }
+          } else {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l)) {
+              CompositionLocalProvider(LocalLayoutDirection provides reading()) { which?.let { content(it) } }
             }
           }
         }
@@ -150,6 +169,10 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, onRoom: 
     }
   }
 }
+
+/** Pushed so far, or so fast, it goes. In pixels, and pixels in a second. */
+private const val FAR = 240f
+private const val FLUNG = 1_600f
 
 @Composable
 fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
@@ -239,6 +262,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
   val soundOnly by player.soundOnly.collectAsState()
   val sleep by player.sleep.collectAsState()
   val loop by player.loop.collectAsState()
+  val hearts by App.app.hearts.flow.collectAsState()
 
   Tiles(
     listOfNotNull(
@@ -271,6 +295,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       if (chapters.size > 1) TileOf(Glyphs.Chapters, tr("Chapters")) { onOpen(Panel.CHAPTERS) } else null,
       if (video?.tidy?.isEpisode == true) TileOf(Glyphs.Next, tr("Skip the intro")) { onOpen(Panel.INTRO) } else null,
       if (video?.address?.let(Web::isWeb) == true) TileOf(Glyphs.Download, tr("Download this video")) { context.startActivity(MainActivity.load(context, video!!.address)) } else null,
+      if (video?.hidden != true) TileOf(Glyphs.Heart, tr("Favourite"), video?.key in hearts) { video?.let(App.app::heart) } else null,
       TileOf(Glyphs.Info, tr("About this video")) { onOpen(Panel.DETAILS) },
     ),
   )

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,12 +39,12 @@ fun SubtitleLanguage() {
   var choosing by remember { mutableStateOf(false) }
   Box {
     Goes(tr("Language"), languageName(subtitleLanguage(settings))) { choosing = true }
-    DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.high, tonalElevation = Dp.Hairline) {
+    Menu(choosing, { choosing = false }) {
       LANGUAGES.forEach { one ->
-        DropdownMenuItem({ Text(languageName(one)) }, {
+        MenuRow(languageName(one), chosen = one == subtitleLanguage(settings)) {
           App.app.settings.change { it.copy(subtitleLanguage = one) }
           choosing = false
-        })
+        }
       }
     }
   }

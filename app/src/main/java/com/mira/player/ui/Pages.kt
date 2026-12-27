@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.Row
 import com.mira.player.Tongue
 import android.content.Intent
 import android.net.Uri
@@ -16,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -61,16 +60,12 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
       PageTitle(videos.firstOrNull()?.folder ?: tr("Folder"), onBack) {
         Box {
           Tap(Glyphs.Sort, tr("Sort")) { choosing = true }
-          DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline) {
+          Menu(choosing, { choosing = false }) {
             SORTS.forEach { (by, text) ->
-              val chosen = by == settings.sortBy
-              DropdownMenuItem(
-                { Text(text, style = if (chosen) Type.body.strong else Type.body, color = if (chosen) colours.accent else colours.text) },
-                {
-                  App.app.settings.change { it.copy(sortBy = by) }
-                  choosing = false
-                },
-              )
+              MenuRow(text, chosen = by == settings.sortBy) {
+                App.app.settings.change { it.copy(sortBy = by) }
+                choosing = false
+              }
             }
           }
         }
@@ -157,7 +152,12 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
   if (gathering) return CollectionsOf(video, onClose)
   ModalBottomSheet(onClose, shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline, scrimColor = Over.shade, dragHandle = null) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(top = Space.xl, bottom = Space.xl)) {
-      Text(video.title, Modifier.padding(horizontal = Space.l), style = Type.title)
+      val hearts by App.app.hearts.flow.collectAsState()
+      Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Text(video.title, Modifier.weight(1f), style = Type.title)
+        // Only what is on the phone and may be seen can be found again as a favourite
+        if (!video.far && !video.hidden && video.id == null) Heart(video.key in hearts) { App.app.heart(video) }
+      }
       Text(
         aboutFile(video), Modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.caption, color = colours.muted,
       )

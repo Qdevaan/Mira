@@ -13,7 +13,7 @@ internal object SettingsWords {
   val all = listOf(
     Entry(said("Appearance"), Part.LOOK, "theme dark black light amoled white night mode"),
     Entry(said("App language"), Part.LOOK, "translate english urdu arabic hindi spanish french german اردو العربية हिन्दी español français deutsch"),
-    Entry(said("Accent colour"), Part.LOOK, "accent tint yellow red green blue theme"),
+    Entry(said("Accent colour"), Part.LOOK, "accent tint pink red orange yellow lime green teal blue purple theme color"),
     Entry(said("Size"), Part.SUBTITLES, "subtitles font larger smaller big text"),
     Entry(said("Size and position"), Part.SUBTITLES, "subtitles position top middle bottom height move"),
     Entry(said("Wrap long lines"), Part.SUBTITLES, "subtitles break newline cut off"),
@@ -66,16 +66,18 @@ internal object SettingsWords {
     Entry(said("What did they say?"), Part.WATCHING, "subtitles skip back"),
     Entry(said("Skip intros automatically"), Part.WATCHING, "opening credits"),
     Entry(said("Posters"), Part.LIBRARY, "covers films shows"),
+    Entry(said("Choose folders"), Part.LIBRARY, "hide exclude include whatsapp camera dcim personal family sections tabs"),
+    Entry(said("Lock “Personal”"), Part.LIBRARY, "fingerprint family whatsapp camera"),
     Entry(said("Lock Mira"), Part.LIBRARY, "fingerprint password privacy"),
     Entry(said("Show all types of video files"), Part.LIBRARY, "permission all files access srt subtitles vob rmvb missing"),
     Entry(said("Connections per download"), Part.LOADING, "speed faster"),
     Entry(said("Simultaneous downloads"), Part.LOADING, "parallel several two"),
     Entry(said("Allow mobile data"), Part.LOADING, "wifi metered cellular"),
     Entry(said("Update automatically"), Part.UPDATES, "update github upgrade"),
-    Entry(said("Key for GitHub"), Part.UPDATES, "update token private"),
     Entry(said("Save a backup"), Part.BACKUP, "export"),
     Entry(said("Restore a backup"), Part.BACKUP, "restore import"),
     Entry(said("Supported formats"), Part.FORMATS, "codecs formats h265 hevc av1 dts dolby"),
+    Entry(said("About Mira"), Part.ABOUT, "credits developer author licence license open source privacy permissions github version"),
   )
 
   /** Every word has to be in it somewhere. What is called so comes first. */
