@@ -136,7 +136,7 @@ h.onclick=function(){h.hidden=true;m.hidden=true;v.hidden=false;ask();setInterva
   // The one that follows
 
   /** Whether an address belongs to somebody who leads. */
-  fun isLed(address: String) = Web.isWeb(address) && address.endsWith(WITH)
+  fun isLed(address: String) = address.endsWith(WITH) && Follow.isNear(address)
 
   fun follow(address: String) {
     end()

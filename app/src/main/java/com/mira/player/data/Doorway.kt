@@ -71,8 +71,8 @@ class Doorway(
   }
 
   private fun answer(caller: Socket) {
-    synchronized(callers) { callers += caller }
-    val taken = !closed && near(caller) && runCatching {
+    val room = synchronized(callers) { callers += caller; callers.size <= CALLERS }
+    val taken = !closed && room && near(caller) && runCatching {
       workers.execute {
         runCatching { caller.use(::serve) }
         synchronized(callers) { callers -= caller }
@@ -219,6 +219,9 @@ class Doorway(
     const val PART = 128 * 1024
     const val MOST = 16 * 1024
     const val MANY = 3
+
+    /** More than that at once is nobody who wants to watch. */
+    const val CALLERS = 64
     const val REST_MS = 20_000L
   }
 }

@@ -1,5 +1,6 @@
 package com.mira.player.data
 
+import java.net.InetAddress
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
 
@@ -19,7 +20,17 @@ data class Follow(val seekToMs: Long? = null, val speed: Double = 1.0, val pause
     /** How much faster or slower it goes for that. */
     private const val NUDGE = 0.05
 
-    fun of(lead: Lead, ownMs: Long, durationMs: Long): Follow {
+    private val IN_NUMBERS = Regex("""http://(\d{1,3}(?:\.\d{1,3}){3}):\d+/.*""")
+
+    /** Whether an address is in the same network. Somebody on the internet has no say in what this phone plays. */
+    fun isNear(address: String): Boolean {
+      val host = IN_NUMBERS.matchEntire(address)?.groupValues?.get(1) ?: return false
+      // Numbers aren't looked up anywhere
+      return runCatching { InetAddress.getByName(host).run { isSiteLocalAddress || isLinkLocalAddress } }.getOrDefault(false)
+    }
+
+    fun of(told: Lead, ownMs: Long, durationMs: Long): Follow {
+      val lead = told.copy(speed = if (told.speed.isNaN()) 1.0 else told.speed.coerceIn(0.1, 8.0))
       val behind = lead.atMs - ownMs
       if (lead.paused) return Follow(lead.atMs.takeIf { abs(behind) > CLOSE_MS * 2 }, lead.speed, paused = true)
       // At the very end there is nothing left to be in time for
