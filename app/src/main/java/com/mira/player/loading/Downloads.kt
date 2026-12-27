@@ -1,0 +1,472 @@
+package com.mira.player.loading
+
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.StatFs
+import android.os.SystemClock
+import android.util.Log
+import com.mira.player.BuildConfig
+import com.mira.player.data.Codec
+import com.mira.player.data.Kept
+import com.mira.player.data.Line
+import com.mira.player.data.Lines
+import com.mira.player.data.Names
+import com.mira.player.data.Offering
+import com.mira.player.data.Offerings
+import com.mira.player.data.Online
+import com.mira.player.data.Piece
+import com.mira.player.data.Rendition
+import com.mira.player.data.Seen
+import com.mira.player.data.Settings
+import com.mira.player.data.Trouble
+import com.mira.player.data.bits
+import com.mira.player.ui.size
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicLongArray
+
+enum class Stage { WAITING, LOADING, JOINING, PAUSED, DONE, FAILED }
+
+@Serializable
+data class Download(
+  val id: String,
+  val address: String,
+  /** Without what kind of file it is. */
+  val name: String,
+  val at: Long,
+  /** The ids of what one chose. No picture means only the sound. */
+  val picture: String? = null,
+  val sounds: List<String> = emptyList(),
+  val subtitles: List<String> = emptyList(),
+  /** The language to look for subtitles in, at OpenSubtitles.com. */
+  val online: String? = null,
+  /** Such as "1080p". */
+  val label: String = "",
+  val stage: Stage = Stage.WAITING,
+  /** In bytes. Of a stream only about, and 0 if nobody knows. */
+  val size: Long = 0,
+  val held: Long = 0,
+  val part: Float = 0f,
+  val trouble: String? = null,
+  /** The finished file. */
+  val saved: String? = null,
+  /** Only for a single file: where it is written to, and how much of each part is there. */
+  val single: Boolean = false,
+  val sound: Boolean = false,
+  val place: String? = null,
+  /** What the server calls this state of the file. */
+  val tag: String? = null,
+  val parts: List<Long> = emptyList(),
+)
+
+/** Gets videos from the internet, one after the other, each over several connections. */
+class Downloads(private val context: Context, private val settings: Kept<Settings>, private val seen: Kept<Map<String, Seen>>, private val scope: CoroutineScope) {
+  private val kept = Kept(context.filesDir.resolve("downloads.json"), ListSerializer(Download.serializer()), emptyList(), scope)
+
+  /** The last one first. */
+  val all = kept.flow
+
+  /** What is going on, in bytes per second. */
+  data class Now(val id: String, val held: Long, val size: Long, val part: Float, val speed: Long, val connections: Int)
+
+  private val _now = MutableStateFlow<Now?>(null)
+  val now = _now.asStateFlow()
+
+  /** Whether anything is going on. */
+  private val _busy = MutableStateFlow(false)
+  val busy = _busy.asStateFlow()
+
+  private val wake = Channel<Unit>(Channel.CONFLATED)
+  @Volatile private var current: Pair<String, Job>? = null
+
+  init {
+    // Whatever was going on when the app was closed goes on
+    kept.change { all -> all.map { if (it.stage == Stage.LOADING || it.stage == Stage.JOINING) it.copy(stage = Stage.WAITING) else it } }
+    scope.launch {
+      for (go in wake) {
+        while (true) {
+          val next = kept.now.filter { it.stage == Stage.WAITING }.minByOrNull { it.at } ?: break
+          _busy.value = true
+          Loading.start(context)
+          val job = scope.launch { work(next) }
+          current = next.id to job
+          // Paused in the moment before it began
+          if (kept.now.none { it.id == next.id && it.stage != Stage.PAUSED }) job.cancel()
+          job.join()
+          current = null
+          _now.value = null
+        }
+        _busy.value = false
+      }
+    }
+  }
+
+  /** Goes on with what is waiting. Only while the app can be seen, because Android doesn't allow it otherwise. */
+  fun start() {
+    if (kept.now.any { it.stage == Stage.WAITING }) wake.trySend(Unit)
+  }
+
+  fun add(offering: Offering, name: String, picture: Rendition?, sounds: List<Rendition>, subtitles: List<Rendition>, online: String?) {
+    val at = System.currentTimeMillis()
+    val one = Download(
+      id = at.toString(36), address = offering.address, name = Offerings.clean(name), at = at, picture = picture?.id, sounds = sounds.map { it.id }, subtitles = subtitles.map { it.id },
+      online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: "Sound", size = offering.size(picture, sounds).coerceAtLeast(0),
+      single = offering.file != null, sound = offering.file?.sound ?: (picture == null),
+    )
+    kept.change { listOf(one) + it }
+    start()
+  }
+
+  private fun change(id: String, how: (Download) -> Download) = kept.change { all -> all.map { if (it.id == id) how(it) else it } }
+
+  fun pause(id: String, why: String? = null) {
+    change(id) { if (it.stage in GOING) it.copy(stage = Stage.PAUSED, trouble = why) else it }
+    current?.takeIf { it.first == id }?.second?.cancel()
+  }
+
+  fun pauseAll(why: String?) = kept.now.filter { it.stage in GOING }.forEach { pause(it.id, why) }
+
+  fun goOn(id: String) {
+    change(id) { if (it.stage == Stage.PAUSED || it.stage == Stage.FAILED) it.copy(stage = Stage.WAITING, trouble = null) else it }
+    start()
+  }
+
+  /** What is finished stays on the phone. */
+  fun remove(id: String) {
+    val one = kept.now.firstOrNull { it.id == id } ?: return
+    val job = current?.takeIf { it.first == id }?.second
+    kept.change { all -> all.filter { it.id != id } }
+    scope.launch {
+      job?.cancelAndJoin()
+      folder(id).deleteRecursively()
+      if (one.stage != Stage.DONE) one.place?.let { Saving.discard(context, Uri.parse(it)) }
+    }
+  }
+
+  private fun folder(id: String): File = (context.getExternalFilesDir(null) ?: context.filesDir).resolve("downloads/$id")
+
+  private suspend fun work(one: Download) {
+    change(one.id) { if (it.stage == Stage.WAITING) it.copy(stage = Stage.LOADING, trouble = null) else it }
+    if (kept.now.none { it.id == one.id && it.stage == Stage.LOADING }) return
+    try {
+      val (saved, name) = if (one.single) single(one) else stream(one)
+      val none = online(one, saved, name)
+      change(one.id) { it.copy(stage = Stage.DONE, saved = saved.toString(), part = 1f, trouble = none, place = null, parts = emptyList()) }
+      Loading.tell(context, kept.now.firstOrNull { it.id == one.id } ?: return)
+    } catch (stopped: CancellationException) {
+      throw stopped
+    } catch (failed: Exception) {
+      currentCoroutineContext().ensureActive()
+      Log.w("Mira", "a download failed", failed)
+      change(one.id) { it.copy(stage = Stage.FAILED, trouble = Fetch.why(failed)) }
+    }
+  }
+
+  private fun room(wanted: Long) {
+    val free = StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes
+    if (wanted + SPARE > free) throw Trouble("There isn't enough room on your phone. This needs ${size(wanted + SPARE)}, and ${size(free)} are free.")
+  }
+
+  /** Tells twice a second how far it is, until it is stopped. Remembers it every few seconds, too. */
+  private suspend fun watch(one: Download, fetch: Fetch?, size: Long, held: () -> Long, part: () -> Float, keep: (Download) -> Download) {
+    var before = held()
+    var at = SystemClock.elapsedRealtime()
+    var speed = 0.0
+    var round = 0
+    while (currentCoroutineContext().isActive) {
+      delay(500)
+      val now = held()
+      val time = SystemClock.elapsedRealtime()
+      val fast = (now - before) * 1000.0 / (time - at).coerceAtLeast(1)
+      speed = if (round == 0) fast else speed * 0.8 + fast * 0.2
+      before = now
+      at = time
+      _now.value = Now(one.id, now, size, part(), speed.toLong(), fetch?.now ?: 0)
+      if (++round % 6 == 0) change(one.id) { keep(it.copy(held = now, part = part())) }
+    }
+  }
+
+  // A file as it is
+
+  private suspend fun single(one: Download): Pair<Uri, String> {
+    val file = Offerings.sizeOf(one.address)
+    val extension = one.label.lowercase()
+    val each = maxOf(MIN_PART, file.size / MOST_PARTS + 1)
+    val count = if (file.parts) ((file.size + each - 1) / each).toInt() else 1
+    var place = one.place?.let(Uri::parse)
+    var held = one.parts
+    var open = place?.let { runCatching { Saving.open(context, it) }.getOrNull() }
+    // Without parts nothing can be gone on with, and what Android threw away in the meantime is gone
+    if (open == null || held.size != count || !file.parts || one.size != file.size || one.tag != file.tag) {
+      open?.close()
+      place?.let { Saving.discard(context, it) }
+      if (file.size > 0) room(file.size)
+      place = Saving.make(context, one.name, extension, one.sound)
+      held = List(count) { 0L }
+      open = Saving.open(context, place)
+      change(one.id) { it.copy(place = place.toString(), parts = held, size = file.size.coerceAtLeast(0), tag = file.tag, held = 0, part = 0f) }
+    }
+    val target = place!!
+    val parts = AtomicLongArray(held.toLongArray())
+    fun sum() = (0 until count).sumOf { parts.get(it) }
+    fun part() = if (file.size > 0) sum().toFloat() / file.size else 0f
+    fun keep(now: Download) = now.copy(held = sum(), part = part(), parts = List(count) { parts.get(it) })
+    val channel = FileOutputStream(open.fileDescriptor).channel
+    try {
+      loading(one, List(count) { n -> if (file.parts) Part(n, one.address, n * each, minOf((n + 1) * each, file.size) - 1, file.tag) else Part(0, one.address) }, file.size, ::sum, ::part, ::keep) { part ->
+        if (!file.parts) {
+          // It can't be asked to go on somewhere
+          parts.set(0, 0)
+          channel.truncate(0)
+        }
+        InPlace(channel, part.from, { parts.get(part.index) }) { parts.addAndGet(part.index, it) }
+      }
+      channel.force(false)
+    } finally {
+      change(one.id, ::keep)
+      channel.close()
+      open.close()
+    }
+    if (file.size > 0 && sum() != file.size) throw IOException("the file is ${sum()} instead of ${file.size}")
+    return target to Saving.finish(context, target)
+  }
+
+  private class InPlace(private val channel: FileChannel, private val from: Long, private val now: () -> Long, private val add: (Long) -> Unit) : Place {
+    override val held get() = now()
+
+    override fun write(bytes: ByteArray, count: Int) {
+      val buffer = ByteBuffer.wrap(bytes, 0, count)
+      val at = from + held
+      while (buffer.hasRemaining()) channel.write(buffer, at + buffer.position())
+      add(count.toLong())
+    }
+
+    override fun done() = Unit
+    override fun close() = Unit
+  }
+
+  private suspend fun loading(one: Download, parts: List<Part>, size: Long, held: () -> Long, part: () -> Float, keep: (Download) -> Download, place: (Part) -> Place) = coroutineScope {
+    val fetch = Fetch(settings.now.connections)
+    val watching = launch { watch(one, fetch, size, held, part, keep) }
+    try {
+      fetch.run(parts, place)
+    } finally {
+      watching.cancel()
+    }
+    Log.i("Mira", "loaded over up to ${settings.now.connections} connections, ${fetch.most} at once")
+  }
+
+  // A stream
+
+  /** Everything of one rendition. */
+  private class Track(val pieces: List<Piece>, val files: List<File>, val kind: Char)
+
+  private suspend fun stream(one: Download): Pair<Uri, String> {
+    val offering = Offerings.of(one.address, Build.VERSION.SDK_INT >= 34)
+    val picture = one.picture?.let { id -> offering.pictures.firstOrNull { it.id == id } ?: offering.pictures.firstOrNull { it.label == one.label } ?: throw Trouble("This quality isn't there any more.") }
+    val sounds = offering.sounds.filter { it.id in one.sounds }
+    if (picture == null && sounds.isEmpty()) throw Trouble("This sound isn't there any more.")
+    val subtitles = offering.subtitles.filter { it.id in one.subtitles }
+    val folder = folder(one.id).apply { mkdirs() }
+
+    val names = ArrayList<String>()
+    fun track(kind: Char, of: Rendition): Track {
+      val pieces = of.pieces!!.invoke().flatMap { piece ->
+        // A long file as a whole goes faster in parts
+        if (kind == SUBTITLES || piece.length >= 0 || piece.seconds < 60) return@flatMap listOf(piece)
+        val file = Offerings.sizeOf(piece.address)
+        if (file.parts && file.size > Offerings.PIECE) Offerings.split(piece, file.size) else listOf(piece)
+      }
+      if (pieces.isEmpty()) throw Trouble("This stream is empty.")
+      val name = "$kind${names.count { it.startsWith(kind) }}"
+      names += name
+      // Other pieces than the last time would not fit to those that are here
+      val mark = folder.resolve("$name.count")
+      if (mark.exists() && mark.readText() != "${of.id} ${pieces.size}") folder.listFiles { file -> file.name.startsWith("$name-") }?.forEach { it.delete() }
+      mark.writeText("${of.id} ${pieces.size}")
+      return Track(pieces, List(pieces.size) { folder.resolve("$name-$it") }, kind)
+    }
+    val picked = listOfNotNull(picture?.let { track(PICTURE, it) }) + sounds.filter { it.pieces != null }.map { track(SOUND, it) } + subtitles.map { track(SUBTITLES, it) }
+
+    val all = picked.flatMap { track -> track.pieces.zip(track.files) { piece, file -> Triple(piece, file, track.kind) } }
+    val held = AtomicLong(all.sumOf { it.second.length() })
+    val size = offering.size(picture, sounds)
+    // Both the pieces and the finished file have to fit
+    room(size * 2 - held.get())
+    val whole = all.sumOf { if (it.third == SUBTITLES) 0.0 else it.first.seconds }.coerceAtLeast(1.0)
+    val seconds = AtomicLong(all.sumOf { if (it.second.exists() && it.third != SUBTITLES) (it.first.seconds * 1000).toLong() else 0 })
+    fun part() = (seconds.get() / 1000 / whole).toFloat().coerceIn(0f, 1f) * LOADED
+    val parts = all.withIndex().filter { !it.value.second.exists() }.map { (n, it) -> Part(n, it.first.address, it.first.from, if (it.first.length >= 0) it.first.from + it.first.length - 1 else -1) }
+    loading(one, parts, size, held::get, ::part, { it.copy(size = size) }) { part ->
+      val (piece, file, kind) = all[part.index]
+      InFile(file, { held.addAndGet(it) }) { if (kind != SUBTITLES) seconds.addAndGet((piece.seconds * 1000).toLong()) }
+    }
+
+    change(one.id) { if (it.stage == Stage.LOADING) it.copy(stage = Stage.JOINING, held = held.get(), part = LOADED) else it }
+    val job = currentCoroutineContext().job
+    val container = Codec.container(listOfNotNull(picture?.codecs).plus(sounds.map { it.codecs }).filter { it.isNotEmpty() }.joinToString(",")) ?: Codec.Container.MP4
+    // Some are in the picture's own pieces, and are only taken along if one wants them
+    val inside = picture != null && (offering.soundsOf(picture).isEmpty() || sounds.any { it.pieces == null })
+    val reels = picked.filter { it.kind != SUBTITLES }.mapIndexed { n, track ->
+      val language = if (track.kind == SOUND) sounds.filter { it.pieces != null }.getOrNull(n - if (picture != null) 1 else 0)?.language else sounds.firstOrNull { it.pieces == null }?.language
+      Reel(stretches(track), track.kind == PICTURE, track.kind == SOUND || inside, language)
+    }
+    val extension = if (container == Codec.Container.WEBM) "webm" else if (picture == null) "m4a" else "mp4"
+    var joined = 0f
+    val (place, clocks) = try {
+      val place = Saving.make(context, one.name, extension, picture == null)
+      try {
+        coroutineScope {
+          val watching = launch { watch(one, null, size, held::get, { LOADED + joined * (1 - LOADED) }) { it } }
+          try {
+            place to Saving.open(context, place).use { Join.run(reels, it.fileDescriptor, container, { job.isActive }) { part -> joined = part } }
+          } finally {
+            watching.cancel()
+          }
+        }
+      } catch (failed: Exception) {
+        Saving.discard(context, place)
+        job.ensureActive()
+        throw failed
+      }
+    } catch (stopped: CancellationException) {
+      throw stopped
+    } catch (failed: Exception) {
+      Log.w("Mira", "the pieces can't be put together", failed)
+      if (failed is Trouble) throw failed
+      // One after the other they are a video too, only not in every player
+      if (reels.size > 1 || picture == null) throw Trouble("Your phone can't put this picture and this sound together. Try another quality.")
+      asItIs(one, reels.single()) to emptyList<Double>()
+    }
+    val name = Saving.finish(context, place)
+
+    subtitles.zip(picked.filter { it.kind == SUBTITLES }) { rendition, track ->
+      val pieces = track.pieces.zip(track.files).filter { it.first.seconds > 0 || track.pieces.size == 1 }
+      val starts = reels.firstOrNull()?.stretches.orEmpty().runningFold(0.0) { sum, stretch -> sum + stretch.seconds }
+      val sections = pieces.maxOfOrNull { it.first.section } ?: 0
+      val lines = Lines.together(
+        pieces.map { (piece, file) ->
+          // Each section goes by a clock of its own
+          val section = piece.section.takeIf { sections > 0 && it < clocks.size } ?: 0
+          Lines.piece(file.readBytes(), clocks.getOrElse(section) { 0.0 } - if (section > 0) starts[section] else 0.0)
+        },
+      )
+      save(one, place, name, rendition.language ?: rendition.label.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "und" }, lines)
+    }
+    folder.deleteRecursively()
+    return place to name
+  }
+
+  /** Without a clock of their own they are one. */
+  private fun stretches(track: Track): List<Stretch> = track.pieces.zip(track.files).groupBy { it.first.section }.toSortedMap().values.map { some ->
+    Stretch(some.map { it.second }, some.sumOf { it.first.seconds })
+  }
+
+  private fun asItIs(one: Download, reel: Reel): Uri {
+    val files = reel.stretches.flatMap { it.files }
+    val transport = files.first().inputStream().use { it.read() } == 0x47
+    val place = Saving.make(context, one.name, if (transport) "ts" else "mp4", false)
+    try {
+      Saving.open(context, place).use { open -> FileOutputStream(open.fileDescriptor).use { into -> files.forEach { file -> file.inputStream().use { it.copyTo(into) } } } }
+    } catch (failed: Exception) {
+      Saving.discard(context, place)
+      throw failed
+    }
+    return place
+  }
+
+  private class InFile(private val file: File, private val add: (Long) -> Unit, private val ready: () -> Unit) : Place {
+    private val new = File(file.path + ".part")
+    private val stream = FileOutputStream(new)
+    override var held = 0L
+    private var whole = false
+
+    override fun write(bytes: ByteArray, count: Int) {
+      stream.write(bytes, 0, count)
+      held += count
+      add(count.toLong())
+    }
+
+    override fun done() {
+      whole = true
+    }
+
+    override fun close() {
+      stream.close()
+      if (whole && new.renameTo(file)) {
+        ready()
+      } else {
+        // They are small enough to begin anew
+        add(-held)
+        new.delete()
+      }
+    }
+  }
+
+  // Subtitles
+
+  private fun save(one: Download, video: Uri, name: String, language: String, lines: List<Line>) {
+    if (lines.isEmpty()) return
+    val file = Saving.subtitles(context, name, language, Lines.srt(lines))
+    // Where the engine doesn't look, the video has to know of it
+    if (file.path.startsWith(context.filesDir.path)) {
+      val size = runCatching { Saving.open(context, video).use { it.statSize } }.getOrNull() ?: return
+      seen.change { all -> all + ("$name|$size" to (all["$name|$size"] ?: Seen()).copy(subtitleFile = Uri.fromFile(file).toString())) }
+    }
+    Log.i("Mira", "${lines.size} lines in $language for ${one.id}")
+  }
+
+  /** Returns why there are none, if one wanted some. The video is there anyway. */
+  private fun online(one: Download, video: Uri, name: String): String? {
+    val language = one.online ?: return null
+    val key = settings.now.subtitleKey.ifEmpty { BuildConfig.SUBTITLE_KEY }
+    if (key.isEmpty()) return null
+    return try {
+      val hash = if (one.single) runCatching { ParcelFileDescriptor.AutoCloseInputStream(Saving.open(context, video)).channel.bits().use { Online.hash(it) } }.getOrNull() else null
+      val online = Online(key)
+      val found = online.search(Names.of(name), hash, language).firstOrNull() ?: return "The video is there. OpenSubtitles.com has no subtitles for it."
+      save(one, video, name, language, Lines.read(online.get(found)))
+      null
+    } catch (failed: Exception) {
+      Log.w("Mira", "no subtitles from the internet", failed)
+      "The video is there, but not the subtitles. You can look for them while you watch it."
+    }
+  }
+
+  companion object {
+    private val GOING = setOf(Stage.WAITING, Stage.LOADING, Stage.JOINING)
+    private const val PICTURE = 'p'
+    private const val SOUND = 's'
+    private const val SUBTITLES = 't'
+
+    /** So much of it is loading, the rest is putting it together. */
+    private const val LOADED = 0.95f
+    private const val MIN_PART = 4L * 1024 * 1024
+    private const val MOST_PARTS = 1000
+
+    /** The phone needs some room for itself. */
+    private const val SPARE = 200L * 1024 * 1024
+  }
+}

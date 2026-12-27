@@ -1,10 +1,8 @@
 package com.mira.player.player
 
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,10 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Lines
+import com.mira.player.data.Names
 import com.mira.player.data.Offer
 import com.mira.player.data.Online
 import com.mira.player.ui.Field
@@ -40,7 +36,6 @@ import com.mira.player.ui.Goes
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
 import com.mira.player.ui.Quiet
-import com.mira.player.ui.Radius
 import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size
 import com.mira.player.ui.Solid
@@ -48,9 +43,12 @@ import com.mira.player.ui.Space
 import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.SubtitleKey
+import com.mira.player.ui.SubtitleLanguage
+import com.mira.player.ui.languageName
 import com.mira.player.ui.strong
+import com.mira.player.ui.subtitleLanguage
 import java.io.IOException
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,13 +100,6 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
   }
 }
 
-private val LANGUAGES = listOf(
-  "en", "ar", "bn", "zh-cn", "nl", "fr", "de", "el", "he", "hi", "hu", "id", "it", "ja", "ko", "fa", "pl", "pt-br", "pt-pt", "ro", "ru", "es", "sv", "ta", "th", "tr",
-  "uk", "ur", "vi",
-)
-
-private fun nameOf(language: String): String = Locale.forLanguageTag(language).getDisplayName(Locale.ENGLISH).ifEmpty { language }
-
 @Composable
 fun FindOnline(player: Player, onDone: () -> Unit) {
   val context = LocalContext.current
@@ -116,20 +107,14 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   val video by player.video.collectAsState()
   val scope = rememberCoroutineScope()
   val key = settings.subtitleKey.ifEmpty { BuildConfig.SUBTITLE_KEY }
-  val language = settings.subtitleLanguage ?: Locale.getDefault().language.takeIf { own -> LANGUAGES.any { it == own } } ?: "en"
-  var choosing by remember { mutableStateOf(false) }
+  val language = subtitleLanguage(settings)
   var busy by remember { mutableStateOf(false) }
   var trouble by remember { mutableStateOf<String?>(null) }
   var offers by remember(language, video?.address) { mutableStateOf<List<Offer>?>(null) }
 
-  if (key.isEmpty()) {
-    var typed by remember { mutableStateOf("") }
-    Note("The subtitles come from OpenSubtitles.com. They ask for a key, which is free: make an account there, then a “consumer”, and paste its key here. Only once.")
-    Quiet("Get a key") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.opensubtitles.com/en/consumers"))) } }
-    Field(typed, "The key", Modifier.padding(horizontal = Space.l)) { typed = it }
-    Solid("Use it", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = typed.isNotBlank()) { player.settings { it.copy(subtitleKey = typed.trim()) } }
-    return
-  }
+  if (key.isEmpty()) return SubtitleKey()
+  // The name of the file isn't always what others call the film
+  var title by remember(video?.address) { mutableStateOf(video?.title.orEmpty()) }
 
   fun ask(what: suspend () -> Unit) {
     if (busy) return
@@ -150,22 +135,18 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
     }
   }
 
-  Box {
-    Goes("Language", nameOf(language)) { choosing = true }
-    DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.high, tonalElevation = Dp.Hairline) {
-      LANGUAGES.forEach { one ->
-        DropdownMenuItem({ Text(nameOf(one)) }, {
-          player.settings { it.copy(subtitleLanguage = one) }
-          choosing = false
-        })
-      }
-    }
+  SubtitleLanguage()
+  Field(title, "Title of the film or show", Modifier.padding(horizontal = Space.l), Glyphs.Search) {
+    title = it
+    offers = null
   }
   if (offers == null) {
-    Solid("Look for “${video?.title.orEmpty()}”", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = !busy) {
+    Solid("Look for subtitles", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = !busy && title.isNotBlank()) {
       ask {
         val now = video ?: return@ask
-        offers = withContext(Dispatchers.IO) { Online(key).search(now.tidy, now.bits(context)?.use { Online.hash(it) }, language) }
+        // Whoever writes another title doesn't want what fits to the file
+        val own = title.trim() == now.title
+        offers = withContext(Dispatchers.IO) { Online(key).search(if (own) now.tidy else Names.of(title), if (own) now.bits(context)?.use { Online.hash(it) } else null, language) }
       }
     }
     Note("Only the title and a number made from the file are sent.")
@@ -175,7 +156,7 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
     Note(it)
     if (settings.subtitleKey.isNotEmpty()) Quiet("Use another key") { player.settings { all -> all.copy(subtitleKey = "") } }
   }
-  if (offers?.isEmpty() == true) Note("There are none in ${nameOf(language)} for this video.")
+  if (offers?.isEmpty() == true) Note("There are none in ${languageName(language)} for this video.")
   offers?.forEach { offer ->
     val about = listOfNotNull("Made for this file".takeIf { offer.exact }, "${offer.downloads} downloads", "with sounds described".takeIf { offer.forDeaf }).joinToString(", ")
     Goes(offer.release, about) {
@@ -183,7 +164,7 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
         val file = withContext(Dispatchers.IO) {
           val bytes = Online(key).get(offer)
           if (Lines.read(bytes).isEmpty()) throw IOException("OpenSubtitles.com sent an empty file.")
-          val name = (nameOf(offer.language) + " " + offer.file).filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
+          val name = (languageName(offer.language) + " " + offer.file).filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
           App.app.filesDir.resolve("subtitles").apply { mkdirs() }.resolve("$name.srt").apply { writeBytes(bytes) }
         }
         player.addSubtitles(Uri.fromFile(file))

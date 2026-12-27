@@ -5,7 +5,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
-import java.net.URL
 import java.net.UnknownHostException
 
 /** An address that was played. */
@@ -54,21 +53,18 @@ object Links {
 
   /** Asks the server for as little as possible. Null if nothing speaks against playing it. */
   fun check(address: String): String? {
-    // Android only lets the engine use the others
-    if (!address.startsWith("https://", ignoreCase = true)) return null
+    // The engine knows more ways than Android
+    if (!Web.isWeb(address)) return null
     var connection: HttpURLConnection? = null
     return try {
-      connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 8_000
-        readTimeout = 8_000
-        setRequestProperty("Range", "bytes=0-1")
-        setRequestProperty("User-Agent", "Mira (Android video player)")
-      }
+      connection = Web.open(address, 0, 1)
       trouble(address, connection.responseCode, connection.contentType)
     } catch (_: UnknownHostException) {
       "This address can't be found. Check it, and your connection."
     } catch (_: SocketTimeoutException) {
       "The server doesn't answer."
+    } catch (told: Trouble) {
+      told.message
     } catch (_: IOException) {
       // It may still talk to the engine
       null

@@ -1,8 +1,11 @@
 package com.mira.player
 
+import android.content.Intent
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.mira.player.data.Library
+import com.mira.player.data.Links
 import com.mira.player.ui.Allowed
 import com.mira.player.ui.Home
 import com.mira.player.ui.Locked
@@ -41,6 +45,7 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     check()
+    if (savedInstanceState == null) wanted(intent)
     setContent {
       val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         check()
@@ -75,6 +80,19 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    wanted(intent)
+  }
+
+  /** A link to download, from another app or from the player. */
+  private fun wanted(intent: Intent) {
+    if (intent.getBooleanExtra(LINKS, false)) App.app.wanted.value = ""
+    if (intent.action != Intent.ACTION_SEND) return
+    val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)
+    if (link != null) App.app.wanted.value = link else Toast.makeText(this, "There is no link in what you shared", Toast.LENGTH_LONG).show()
+  }
+
   override fun onStart() {
     super.onStart()
     check()
@@ -83,5 +101,14 @@ class MainActivity : ComponentActivity() {
   private fun check() {
     if (Library.mayRead(this)) allowed = Allowed.YES else if (allowed == Allowed.YES) allowed = Allowed.NOT_ASKED
     App.app.library.refresh()
+  }
+
+  companion object {
+    /** Opens the page with the links and downloads. */
+    const val LINKS = "links"
+
+    /** Shows what of the video at this address can be downloaded. */
+    fun load(context: Context, address: String): Intent =
+      Intent(context, MainActivity::class.java).setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, address).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
   }
 }

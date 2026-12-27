@@ -130,6 +130,12 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   var asked by rememberSaveable { mutableStateOf("") }
   var held by remember { mutableStateOf<Video?>(null) }
   val live = playing()
+  val wanted by App.app.wanted.collectAsState()
+  LaunchedEffect(wanted) {
+    if (wanted != null) page = LINK
+    // Android only lets downloads begin while the app can be seen
+    App.app.downloads.start()
+  }
 
   fun show(from: Rect? = null) {
     val grow = from?.let { ActivityOptions.makeScaleUpAnimation(view, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()).toBundle() }

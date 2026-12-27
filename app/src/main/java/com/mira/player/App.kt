@@ -18,6 +18,7 @@ import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
+import com.mira.player.loading.Downloads
 import com.mira.player.player.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +106,11 @@ class App : Application() {
 
   /** The addresses that were played, the last one first. */
   val links by lazy { Kept(filesDir.resolve("links.json"), ListSerializer(Link.serializer()), emptyList(), background) }
+
+  val downloads by lazy { Downloads(this, settings, seen, background) }
+
+  /** A link to download, which another screen or app gave. */
+  val wanted = MutableStateFlow<String?>(null)
 
   /** A video at an address. It is remembered, so that one finds it again. */
   fun link(address: String): Video {

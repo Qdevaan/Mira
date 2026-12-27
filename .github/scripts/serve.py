@@ -1,0 +1,66 @@
+"""A small server to download from. It gives parts of files, and little at a time below /slow/."""
+import os
+import sys
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+root, port = sys.argv[1], int(sys.argv[2])
+lock, now = threading.Lock(), [0]
+TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".mpd": "application/dash+xml", ".mkv": "video/x-matroska", ".mp4": "video/mp4", ".ts": "video/mp2t", ".m4s": "video/iso.segment",
+         ".vtt": "text/vtt", ".html": "text/html"}
+
+
+class Handler(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        slow = path.startswith("/slow/")
+        file = os.path.join(root, path.removeprefix("/slow").lstrip("/"))
+        if not os.path.isfile(file):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        size = os.path.getsize(file)
+        first, last, part = 0, size - 1, self.headers.get("Range")
+        if part:
+            a, b = part.removeprefix("bytes=").split("-")
+            first, last = int(a), min(int(b), size - 1) if b else size - 1
+        with lock:
+            now[0] += 1
+            print("at once:", now[0], path, part, flush=True)
+        try:
+            self.send_response(206 if part else 200)
+            if part:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self.send_header("Content-Length", str(last - first + 1))
+            self.send_header("Content-Type", TYPES.get(os.path.splitext(file)[1], "application/octet-stream"))
+            self.send_header("ETag", f'"{size}"')
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            with open(file, "rb") as source:
+                source.seek(first)
+                left = last - first + 1
+                while left:
+                    some = source.read(min(65536, left))
+                    self.wfile.write(some)
+                    left -= len(some)
+                    if slow:
+                        time.sleep(len(some) / 400_000)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+        finally:
+            with lock:
+                now[0] -= 1
+
+    def log_message(self, *_):
+        pass
+
+
+ThreadingHTTPServer(("", port), Handler).serve_forever()

@@ -90,6 +90,8 @@ data class Settings(
   val subtitleLanguage: String? = null,
   /** For OpenSubtitles.com, if the app was built without one. */
   val subtitleKey: String = "",
+  /** How many a download uses at once. */
+  val connections: Int = 8,
   val sharper: Sharper = Sharper.OFF,
   val comfort: Comfort = Comfort.OFF,
   /** Cuts off the black bars that are part of the video itself. */

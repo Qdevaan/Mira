@@ -1,0 +1,298 @@
+package com.mira.player.data
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URLDecoder
+import java.net.UnknownHostException
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** One quality, the sound in one language, or one set of subtitles. */
+class Rendition(
+  /** Stays the same when one asks again. */
+  val id: String,
+  val label: String,
+  val language: String? = null,
+  val bitrate: Long = 0,
+  val codecs: String = "",
+  /** Of a picture: how high it is, the shorter side of videos that stand. */
+  val height: Int = 0,
+  /** The names of the groups that belong to a picture, or the group this one is in. Null fits to everything. */
+  val sounds: String? = null,
+  val subtitles: String? = null,
+  val standard: Boolean = false,
+  /** Null if it is part of the picture already. */
+  val pieces: (() -> List<Piece>)? = null,
+)
+
+/** What there is at an address. */
+class Offering(
+  val address: String,
+  val name: String,
+  /** Null for a stream. */
+  val file: WebFile? = null,
+  val pictures: List<Rendition> = emptyList(),
+  val sounds: List<Rendition> = emptyList(),
+  val subtitles: List<Rendition> = emptyList(),
+  val seconds: Double = 0.0,
+) {
+  fun soundsOf(picture: Rendition?) =
+    if (picture == null) sounds.distinctBy { it.label } else sounds.filter { it.id != Offerings.ONLY_SOUND && (picture.sounds == null || it.sounds == picture.sounds) }
+
+  fun subtitlesOf(picture: Rendition?) = if (picture == null) emptyList() else subtitles.filter { picture.subtitles == null || it.subtitles == picture.subtitles }
+
+  /** In bytes, and only about. */
+  fun size(picture: Rendition?, sounds: List<Rendition>): Long =
+    file?.size ?: (((picture?.bitrate ?: 0) + sounds.filter { it.pieces != null }.sumOf { it.bitrate.takeIf { rate -> rate > 0 } ?: 128_000L }) * seconds / 8).toLong()
+}
+
+/** A single file. [size] is -1 if the server doesn't say. With [parts] it can be fetched in several places at once. */
+class WebFile(val size: Long, val parts: Boolean, val tag: String?, val extension: String, val sound: Boolean)
+
+object Offerings {
+  private val EXTENSIONS = mapOf(
+    "video/mp4" to "mp4", "video/x-matroska" to "mkv", "video/webm" to "webm", "video/quicktime" to "mov", "video/x-msvideo" to "avi", "video/mp2t" to "ts", "video/x-flv" to "flv",
+    "video/mpeg" to "mpg", "video/3gpp" to "3gp", "video/x-ms-wmv" to "wmv", "video/ogg" to "ogv", "audio/mpeg" to "mp3", "audio/mp4" to "m4a", "audio/x-m4a" to "m4a",
+    "audio/aac" to "aac", "audio/flac" to "flac", "audio/ogg" to "ogg", "audio/webm" to "webm", "audio/wav" to "wav", "audio/x-wav" to "wav",
+  )
+  private val SOUND = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav")
+  private val VIDEO = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "flv", "wmv", "mpg", "mpeg", "ogv", "3gp")
+
+  /** Asks what there is. [newPhone] says whether Android can store AV1. */
+  fun of(address: String, newPhone: Boolean = true): Offering {
+    var connection: HttpURLConnection? = null
+    try {
+      connection = Web.open(address, 0, 1)
+      val status = connection.responseCode
+      val type = connection.contentType.orEmpty().substringBefore(';').trim().lowercase()
+      val path = connection.url.path.orEmpty().lowercase()
+      Links.trouble(address, status, type)?.let { throw Trouble(it) }
+      if (status !in 200..299) throw Refused(status)
+      return when {
+        "mpegurl" in type || path.endsWith(".m3u8") || path.endsWith(".m3u") -> hls(address, newPhone)
+        type == "application/dash+xml" || path.endsWith(".mpd") -> dash(address, newPhone)
+        else -> file(address, connection, status, type)
+      }
+    } catch (_: UnknownHostException) {
+      throw Trouble("This address can't be found. Check it, and your connection.")
+    } catch (_: SocketTimeoutException) {
+      throw Trouble("The server doesn't answer.")
+    } finally {
+      connection?.disconnect()
+    }
+  }
+
+  // One file
+
+  private fun file(address: String, connection: HttpURLConnection, status: Int, type: String): Offering {
+    val about = webFile(connection, status)
+    val given = given(connection.getHeaderField("Content-Disposition")) ?: Links.nameOf(connection.url.toString())
+    val ending = given.substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
+      ?: Links.nameOf(address).substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
+    val extension = ending ?: EXTENSIONS[type] ?: if (type.startsWith("text/") || type.startsWith("image/") || type.endsWith("json")) throw Trouble("This is no video.") else "mp4"
+    val name = if (ending != null) given.substringBeforeLast('.') else given
+    return Offering(address, clean(decoded(name)), WebFile(about.size, about.parts, about.tag, extension, extension in SOUND || type.startsWith("audio/")))
+  }
+
+  /** What the answer to a question for the first two bytes tells. */
+  internal fun webFile(connection: HttpURLConnection, status: Int): WebFile {
+    val size = if (status == 206) connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1 else connection.contentLengthLong
+    // A weak tag doesn't promise the same bytes
+    val tag = connection.getHeaderField("ETag")?.takeIf { !it.startsWith("W/") } ?: connection.getHeaderField("Last-Modified")
+    return WebFile(size, status == 206 && size > 0, tag, "", false)
+  }
+
+  private fun given(header: String?): String? {
+    if (header == null) return null
+    Regex("""(?i)filename\*\s*=\s*UTF-8''([^;]+)""").find(header)?.let { return decoded(it.groupValues[1]) }
+    return Regex("""(?i)filename\s*=\s*(?:"([^"]+)"|([^;]+))""").find(header)?.let { found -> found.groupValues.drop(1).first { it.isNotEmpty() }.trim() }
+  }
+
+  private fun decoded(name: String) = runCatching { URLDecoder.decode(name.replace("+", "%2B"), "UTF-8") }.getOrDefault(name)
+
+  /** Fit for a file. */
+  fun clean(name: String): String = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').take(120).trim().ifEmpty { "Video" }
+
+  // Streams
+
+  private val EMPTY_WORDS = Regex("""(?i)(?:hls|dash|vod|live|stream|streams|video|videos|media|master|index|playlist|manifest|main|public|assets|content|files?|v?\d+)""")
+
+  /** Most lists are called the same. What is around them may say more. */
+  internal fun nameOf(address: String): String {
+    val parts = runCatching { java.net.URI(address.replace(" ", "%20")).path }.getOrNull().orEmpty().split('/').filter { it.isNotEmpty() }
+    val good = parts.lastOrNull { part -> part.substringBeforeLast('.').let { it.length > 2 && !EMPTY_WORDS.matches(it) && it.any(Char::isLetter) } }
+    val name = good?.let { if (it.substringAfterLast('.', "").lowercase() in setOf("m3u8", "m3u", "mpd", "ism", "smil") || it.substringAfterLast('.', "") in VIDEO) it.substringBeforeLast('.') else it }
+    return clean(name ?: Links.nameOf(address))
+  }
+
+  private const val LIVE = "This is live. It can be played, but there is no end to download to."
+  private const val LOCKED = "This stream is locked by its makers. It can't be downloaded."
+
+  private fun hls(address: String, newPhone: Boolean): Offering {
+    val (text, base) = Web.text(address).let { (at, text) -> text to at }
+    if (!Hls.isOne(text)) throw Trouble("This is a list of something else, not a stream.")
+    fun look(at: String): Hls.Playlist = Web.text(at).let { (place, list) -> Hls.playlist(list, place) }.also {
+      if (it.locked) throw Trouble(LOCKED)
+      if (!it.ended) throw Trouble(LIVE)
+    }
+    if (!Hls.isMaster(text)) {
+      val only = Hls.playlist(text, base)
+      if (only.locked) throw Trouble(LOCKED)
+      if (!only.ended) throw Trouble(LIVE)
+      return Offering(address, nameOf(address), pictures = listOf(Rendition("only", "As it is") { only.pieces }), seconds = only.seconds)
+    }
+    val master = Hls.master(text, base)
+    if (master.locked) throw Trouble(LOCKED)
+    val offering = offer(address, master, newPhone) { look(it).pieces }
+    val first = master.variants.firstOrNull() ?: throw Trouble("There is no video in this stream.")
+    return Offering(address, offering.name, null, offering.pictures, offering.sounds, offering.subtitles, look(first.address).seconds)
+  }
+
+  internal fun offer(address: String, master: Hls.Master, newPhone: Boolean = true, pieces: (String) -> List<Piece>): Offering {
+    val sounds = master.media.filter { it.type == "AUDIO" }
+    val seen = master.variants.filter { it.height > 0 || Codec.picture(it.codecs) != null || Codec.sound(it.codecs) == null }
+    val shown = Codec.fitting(seen, newPhone) { it.codecs }
+      .sortedWith(compareByDescending<Hls.Variant> { min(it.width, it.height) }.thenByDescending { it.bitrate })
+      .distinctBy { listOf(it.width, it.height, it.rate.roundToInt(), it.bitrate / 50_000) }
+    val heard = master.variants.filter { it !in seen }.maxByOrNull { it.bitrate }
+    val groups = shown.mapNotNull { it.sounds }.toSet()
+    return Offering(
+      address, nameOf(address),
+      pictures = shown.map { one ->
+        val height = if (one.width > 0) min(one.width, one.height) else one.height
+        Rendition(
+          "${one.width}x${one.height}-${one.bitrate}", quality(height, one.rate, one.bitrate), bitrate = one.bitrate, codecs = one.codecs, height = height,
+          sounds = one.sounds?.takeIf { group -> sounds.any { it.group == group } }, subtitles = one.subtitles?.takeIf { group -> master.media.any { it.type == "SUBTITLES" && it.group == group } },
+        ) { pieces(one.address) }
+      },
+      sounds = sounds.filter { it.group in groups }.distinctBy { listOf(it.group, it.name, it.language) }.map { one ->
+        Rendition("${one.group}|${one.name}|${one.language}", named(one.language, one.name), one.language, sounds = one.group, standard = one.standard, pieces = one.address?.let { at -> { pieces(at) } })
+      }.ifEmpty {
+        // A quality that is only sound
+        listOfNotNull(heard?.let { Rendition(ONLY_SOUND, "Sound", bitrate = it.bitrate, codecs = it.codecs, sounds = ONLY_SOUND) { pieces(it.address) } })
+      },
+      subtitles = master.media.filter { it.type == "SUBTITLES" && it.address != null }.distinctBy { listOf(it.group, it.name, it.language) }.map { one ->
+        Rendition("${one.group}|${one.name}|${one.language}", named(one.language, one.name), one.language, subtitles = one.group, standard = one.standard) { pieces(one.address!!) }
+      },
+    )
+  }
+
+  /** The sound that can be had alone. It is in the picture already, so nobody has to choose it. */
+  const val ONLY_SOUND = "only sound"
+
+  private fun dash(address: String, newPhone: Boolean): Offering {
+    val (at, text) = Web.text(address)
+    val list = try {
+      Dash.read(text, at)
+    } catch (failed: org.xml.sax.SAXException) {
+      throw Trouble("This is a list of something else, not a stream.")
+    }
+    if (list.locked) throw Trouble(LOCKED)
+    if (list.live) throw Trouble(LIVE)
+    return offer(address, list, newPhone).also { if (it.pictures.isEmpty() && it.sounds.isEmpty()) throw Trouble("There is no video in this stream.") }
+  }
+
+  internal fun offer(address: String, list: Dash.Manifest, newPhone: Boolean = true): Offering {
+    val pictures = Codec.fitting(list.tracks.filter { it.type == "video" }, newPhone) { it.codecs }
+    val film = pictures.any { Codec.container(it.codecs) == Codec.Container.WEBM }
+    val wanted = if (film) Codec.Container.WEBM else Codec.Container.MP4
+    val sounds = list.tracks.filter { it.type == "audio" }.let { all -> all.filter { Codec.container(it.codecs) == wanted }.ifEmpty { all } }
+    return Offering(
+      address, nameOf(address),
+      pictures = pictures.sortedWith(compareByDescending<Dash.Track> { min(it.width, it.height) }.thenByDescending { it.bitrate }).distinctBy { listOf(it.width, it.height, it.bitrate) }.map { one ->
+        val height = if (one.width > 0) min(one.width, one.height) else one.height
+        Rendition("${one.width}x${one.height}-${one.bitrate}", quality(height, one.rate, one.bitrate), bitrate = one.bitrate, codecs = one.codecs, height = height) { one.pieces }
+      },
+      // The best of each language
+      sounds = sounds.sortedByDescending { it.bitrate }.distinctBy { it.language to it.name }.map { one ->
+        Rendition("${one.language}|${one.name}", named(one.language, one.name), one.language, one.bitrate, one.codecs, standard = one.standard) { one.pieces }
+      },
+      subtitles = list.tracks.filter { it.type == "text" && ("vtt" in it.mime || "subrip" in it.mime) }.distinctBy { it.language to it.name }.map { one ->
+        Rendition("${one.language}|${one.name}", named(one.language, one.name), one.language) { one.pieces }
+      },
+      seconds = list.seconds,
+    )
+  }
+
+  private fun quality(height: Int, rate: Double, bitrate: Long): String = when {
+    height > 0 -> "${height}p" + if (rate > 31) " ${rate.roundToInt()}" else ""
+    bitrate > 0 -> "${bitrate / 1000} kbit/s"
+    else -> "As it is"
+  }
+
+  fun named(language: String?, name: String?): String {
+    val said = language?.let { Locale.forLanguageTag(it).getDisplayName(Locale.ENGLISH) }?.takeIf { it.isNotEmpty() }
+    return when {
+      said == null -> name?.takeIf { it.isNotBlank() } ?: "Sound"
+      name.isNullOrBlank() || name.equals(said, ignoreCase = true) || name.equals(language, ignoreCase = true) -> said
+      // Most call a language in the language itself. That is no news
+      name.equals(Locale.forLanguageTag(language).let { it.getDisplayName(it) }, ignoreCase = true) -> said
+      else -> "$said, $name"
+    }
+  }
+
+  /** The number of pieces of one file, so that several can be fetched at once. */
+  internal fun split(piece: Piece, size: Long, each: Long = PIECE): List<Piece> =
+    (0 until size step each).map { from -> piece.copy(from = from, length = min(each, size - from), seconds = piece.seconds * min(each, size - from) / size) }
+
+  /** Not smaller, because each has to be asked for. */
+  internal const val PIECE = 8L * 1024 * 1024
+
+  /** The size of a file that a stream has everything in. */
+  internal fun sizeOf(address: String): WebFile {
+    val connection = Web.open(address, 0, 1)
+    return try {
+      val status = connection.responseCode
+      if (status !in 200..299) throw Refused(status)
+      webFile(connection, status)
+    } catch (failed: IOException) {
+      throw failed
+    } finally {
+      connection.disconnect()
+    }
+  }
+}
+
+/** What Android can put into which kind of file. */
+internal object Codec {
+  enum class Container { MP4, WEBM }
+
+  private val PICTURE = Regex("""(?i)\b(avc[13]|hvc1|hev1|av01|mp4v|dvh[1e]|dva[v1]|vp0?[89]|vp8)\b""")
+  private val SOUND = Regex("""(?i)\b(mp4a|ac-3|ec-3|ac-4|opus|vorbis|flac|dts[a-z])\b""")
+
+  fun picture(codecs: String): String? = PICTURE.find(codecs)?.value?.lowercase()
+  fun sound(codecs: String): String? = SOUND.find(codecs)?.value?.lowercase()
+
+  /** Null for what Android can't store at all. What isn't known is given a chance. */
+  fun container(codecs: String, newPhone: Boolean = true): Container? {
+    val picture = when (picture(codecs)) {
+      null, "avc1", "avc3", "hvc1", "hev1", "mp4v" -> Container.MP4
+      "av01" -> if (newPhone) Container.MP4 else null
+      "vp8", "vp9", "vp08", "vp09" -> Container.WEBM
+      else -> null
+    }
+    val sound = when (sound(codecs)) {
+      null -> picture
+      "mp4a" -> Container.MP4
+      "opus", "vorbis" -> Container.WEBM
+      else -> null
+    }
+    return if (picture(codecs) == null) sound else picture.takeIf { it == sound }
+  }
+
+  /** Those that fit into an MP4 if there are any, else a WebM, else whatever there is. */
+  fun <T> fitting(all: List<T>, newPhone: Boolean, codecs: (T) -> String): List<T> =
+    all.filter { container(codecs(it), newPhone) == Container.MP4 }.ifEmpty { all.filter { container(codecs(it), newPhone) == Container.WEBM } }.ifEmpty { all }
+
+  /** In words. */
+  fun name(codecs: String): String? = when (picture(codecs)) {
+    "avc1", "avc3" -> "H.264"
+    "hvc1", "hev1" -> "H.265"
+    "av01" -> "AV1"
+    "vp9", "vp09" -> "VP9"
+    "vp8", "vp08" -> "VP8"
+    else -> null
+  }
+}

@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +111,22 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
         Decoding.SOFTWARE -> "Never the video chip. For videos that look wrong otherwise. Uses more battery."
       },
     )
+
+    Heading("Subtitles from OpenSubtitles.com")
+    SubtitleLanguage()
+    var writing by remember { mutableStateOf(false) }
+    val built = BuildConfig.SUBTITLE_KEY.isNotEmpty()
+    if (settings.subtitleKey.isEmpty() && !built) {
+      Goes("Set it up", "Needs a free key from them, once") { writing = true }
+    } else {
+      Note("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download.")
+      if (settings.subtitleKey.isNotEmpty()) Goes("Use another key") { writing = true }
+    }
+    if (writing) Question("OpenSubtitles.com", { writing = false }, "Done", { writing = false }) { SubtitleKey { writing = false } }
+
+    Heading("Connections for a download")
+    OneOf(listOf(1, 4, 8, 16).map { it to "$it" }, settings.connections) { count -> change { it.copy(connections = count) } }
+    Note("More are faster where a server is slow with each. Mira uses fewer if a server doesn't want that many.")
 
     if (Build.VERSION.SDK_INT >= 30) {
       Heading("Subtitle files")

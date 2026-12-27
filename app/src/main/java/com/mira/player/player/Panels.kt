@@ -49,6 +49,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.mira.player.App
+import com.mira.player.data.Web
+import com.mira.player.MainActivity
+import androidx.compose.ui.platform.LocalContext
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Voices
 import com.mira.player.ui.Choice
@@ -152,8 +155,9 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     val chosen = subtitles.firstOrNull { it.selected && help == null }
     Choice("Off", chosen = chosen == null) { player.chooseSubtitles(null) }
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
-    Goes("Add a subtitle file", if (subtitles.isEmpty()) "This video has none of its own" else "") { pick.launch(arrayOf("*/*")) }
-    Goes("Find subtitles online") { onOpen(Panel.ONLINE) }
+    if (subtitles.isEmpty()) Note("This video has no subtitles of its own.")
+    Goes("Find subtitles online", "At OpenSubtitles.com") { onOpen(Panel.ONLINE) }
+    Goes("Add a subtitle file", "From your phone") { pick.launch(arrayOf("*/*")) }
     if (subtitles.any { it.isText }) {
       Goes("Learn a language", listOfNotNull("On".takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", ")) { onOpen(Panel.SECOND) }
     }
@@ -242,6 +246,10 @@ fun More(
   Goes("Bookmarks", "To find a place again") { onOpen(Panel.MARKS) }
   if (chapters.size > 1) Goes("Chapters", "${chapters.size} of them") { onOpen(Panel.CHAPTERS) }
   if (video?.tidy?.isEpisode == true) Goes("Skip the intro", "In every episode of this show") { onOpen(Panel.INTRO) }
+  if (video?.address?.let(Web::isWeb) == true) {
+    val context = LocalContext.current
+    Goes("Download this video", "To watch it without the internet") { context.startActivity(MainActivity.load(context, video!!.address)) }
+  }
   Goes("About this video") { onOpen(Panel.DETAILS) }
 }
 

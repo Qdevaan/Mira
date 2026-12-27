@@ -10,7 +10,7 @@ on:
     inputs:
       parts:
         description: What to try on the phone, as a list. "pc-2" is "pc" once more
-        default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many"]'
+        default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load"]'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many"]') }}
+        part: ${{ fromJSON(inputs.parts || '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

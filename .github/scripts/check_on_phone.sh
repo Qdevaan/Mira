@@ -9,6 +9,7 @@
 # "hdr" shows a video in HDR, "posters" finds some for films and shows, which needs the internet,
 # "look" goes through the states of the screens, plays links, and tries large letters, small screens and other colours,
 # "many" fills the phone with 5000 videos,
+# "load" downloads files and streams from a server on this computer, and looks whether everything arrived,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -1565,6 +1566,154 @@ check_many() {
   expect 'A rather long name for a home video 4321' 'One of 5000 is not found'
 }
 
+# <name> <file or address> <what its tracks should be, such as "video:und audio:eng"> <seconds>
+arrived() {
+  local tracks length sound picture
+  tracks=$(ffprobe -v error -show_entries stream=codec_type:stream_tags=language -of json "$2" | python3 -c 'import json, sys; print(" ".join(sorted(s["codec_type"] + ":" + s.get("tags", {}).get("language", "und") for s in json.load(sys.stdin)["streams"])))')
+  length=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$2")
+  picture=$(ffprobe -v error -select_streams v:0 -show_entries stream=start_time -of csv=p=0 "$2")
+  sound=$(ffprobe -v error -select_streams a:0 -show_entries stream=start_time -of csv=p=0 "$2")
+  echo "$1: $tracks, $length s, the picture begins at $picture and the sound at $sound" | tee -a "$OUT/positions.txt"
+  if [ "$tracks" != "$3" ]; then fault "$1 has $tracks instead of $3"; fi
+  if ! python3 -c "import sys; sys.exit(abs($length - $4) > 0.6)"; then fault "$1 is $length s long instead of $4"; fi
+  if [ -n "$picture" ] && ! python3 -c "import sys; sys.exit(abs($picture - $sound) > 0.1)"; then fault "$1: picture and sound are apart"; fi
+  if [ -n "$(ffmpeg -v error -i "$2" -f null - 2>&1 < /dev/null | tee "$work/damage.txt" | head -3)" ]; then fault "$1 is damaged: $(head -c 300 "$work/damage.txt")"; fi
+}
+
+# <seconds> <regex>
+wait_for() {
+  local n
+  for n in $(seq "$1"); do
+    if reads "$2"; then return 0; fi
+    sleep 1
+  done
+  fault "It never says: $2"
+}
+
+# <address, below the server's>
+look_at() {
+  adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/$1'" -n "$PKG/.MainActivity" > /dev/null
+  wait_for 20 'Name'
+}
+
+check_load() {
+  local web="$work/web" folder=/sdcard/Movies/Mira n
+  bash "$(dirname "$0")/make_streams.sh" "$web"
+  python3 "$(dirname "$0")/serve.py" "$web" 8000 > "$OUT/server.txt" 2>&1 &
+  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+  adb shell am force-stop "$PKG"
+
+  # A single file, from a server that gives little to each connection
+  look_at slow/Open.Sea.2021.1080p.mkv
+  sleep 1
+  shot 1-one-file
+  fingers 'One file'
+  tap 'Download, .*'
+  sleep 5
+  shot 2-loading
+  fingers 'Links'
+  adb shell cmd statusbar expand-notifications
+  sleep 2
+  shot 3-notification
+  adb shell cmd statusbar collapse
+  sleep 1
+  tap 'Pause'
+  sleep 2
+  shot 4-paused
+  tap 'Go on'
+  sleep 4
+  # The app is thrown out in the middle, and opened again
+  adb shell am force-stop "$PKG"
+  adb shell am start -n "$PKG/.MainActivity" --ez links true > /dev/null
+  sleep 3
+  shot 5-goes-on
+  wait_for 120 'Saved, .*'
+  shot 6-saved
+  adb pull "$folder/Open.Sea.2021.1080p.mkv" "$work/one.mkv" > /dev/null || fault 'The file is not in Movies/Mira'
+  if ! cmp "$work/one.mkv" "$web/Open.Sea.2021.1080p.mkv"; then fault 'The file is not the same as on the server'; fi
+  n=$(grep -oE 'at once: [0-9]+' "$OUT/server.txt" | grep -oE '[0-9]+' | sort -n | tail -1)
+  echo "Up to $n connections at once" | tee -a "$OUT/positions.txt"
+  if [ "${n:-0}" -lt 6 ]; then fault "Only ${n:-0} connections at once"; fi
+
+  # A stream with qualities, languages and subtitles
+  look_at films/tide/master.m3u8
+  sleep 1
+  shot 10-stream
+  fingers 'A stream'
+  expect '720p' 'The qualities are not listed'
+  tap '360p'
+  adb shell input swipe 540 1700 540 700 300
+  sleep 1
+  shot 11-stream-below
+  expect 'German' 'The languages are not listed'
+  tap 'German'
+  tap 'Download, about .*'
+  wait_for 60 'Saved, 360p.*'
+  shot 12-stream-saved
+  adb pull "$folder/tide.mp4" "$work/tide.mp4" > /dev/null || fault 'The stream is not in Movies/Mira'
+  arrived 'The stream' "$work/tide.mp4" 'audio:deu audio:eng video:und' 20
+  if ! ffprobe -v error -select_streams v -show_entries stream=height -of csv=p=0 "$work/tide.mp4" | grep -q 360; then fault 'It is another quality'; fi
+  on_phone "ls -l $folder" | tee -a "$OUT/positions.txt"
+  on_phone "cat '$folder/tide.en.srt'" > "$OUT/tide.en.srt"
+  if ! tr -d '\r' < "$OUT/tide.en.srt" | grep -q '^00:00:02,000 --> 00:00:04,000$'; then fault 'The subtitles are not in time'; fi
+  before=$(started)
+  WHICH=head tap 'Play'
+  first_picture $((before + 1))
+  sleep 2
+  plays 'The stream from the phone' 13-stream-plays
+  buttons
+  tap 'Subtitles and sound'
+  sleep 2
+  shot 14-its-subtitles
+  adb shell am force-stop "$PKG"
+
+  # The other kind of stream, and one whose clock begins anew in the middle
+  look_at films/waves/manifest.mpd
+  shot 20-dash
+  tap 'Download, about .*'
+  wait_for 60 'Saved, 720p.*'
+  adb pull "$folder/waves.mp4" "$work/waves.mp4" > /dev/null || fault 'The DASH stream is not in Movies/Mira'
+  arrived 'DASH' "$work/waves.mp4" 'audio:eng video:und' 20
+  look_at films/break/index.m3u8
+  tap 'Download.*'
+  WHICH=tail wait_for 60 'Saved, As it is.*'
+  adb pull "$folder/break.mp4" "$work/break.mp4" > /dev/null || fault 'The stream with a break is not in Movies/Mira'
+  arrived 'With a break' "$work/break.mp4" 'audio:und video:und' 16
+  look_at films/tide/master.m3u8
+  tap 'Only the sound'
+  sleep 1
+  tap 'Download, about .*'
+  wait_for 60 'Saved, Sound.*'
+  adb pull /sdcard/Music/Mira/tide.m4a "$work/tide.m4a" > /dev/null || fault 'The sound is not in Music/Mira'
+  arrived 'Only the sound' "$work/tide.m4a" 'audio:eng' 20
+  shot 21-all-saved
+
+  # What can't be had
+  for n in films/live.m3u8 films/locked.m3u8 page.html nothing.mp4; do
+    adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/$n'" -n "$PKG/.MainActivity" > /dev/null
+    sleep 3
+    shot "30-$(echo "$n" | tr './' '--')"
+  done
+  expect 'There is nothing at this address any more.' 'Nobody says that there is nothing'
+  if [ -n "$(on_phone "ls /sdcard/Android/data/$PKG/files/downloads 2>/dev/null")" ]; then fault 'Pieces are left over'; fi
+
+  # From the player, and with the settings for subtitles
+  adb shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:8000/Open.Sea.2021.1080p.mkv" -t video/x-matroska -n "$PLAYER" > /dev/null
+  sleep 5
+  buttons
+  tap 'More'
+  sleep 1
+  adb shell input swipe 1900 900 1900 200 300
+  sleep 1
+  shot 40-more
+  tap 'Download this video'
+  wait_for 20 'Name'
+  shot 41-from-the-player
+  tap 'From OpenSubtitles.com'
+  sleep 1
+  shot 42-key
+}
+
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
 if [ "$PART" = formats ]; then make_formats & else make_story & fi
 making=$!
@@ -1580,7 +1729,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; esac
+case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

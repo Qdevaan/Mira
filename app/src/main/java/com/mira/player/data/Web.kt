@@ -1,0 +1,69 @@
+package com.mira.player.data
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Something that one can be told as it is. */
+class Trouble(message: String) : IOException(message)
+
+/** The server said no. */
+class Refused(val status: Int) : IOException("The server refuses ($status).")
+
+internal object Web {
+  const val AGENT = "Mira (Android video player)"
+  private const val WAIT = 15_000
+  private const val MOST_TEXT = 32 * 1024 * 1024
+
+  fun isWeb(address: String) = address.startsWith("https://", ignoreCase = true) || address.startsWith("http://", ignoreCase = true)
+
+  /** An address that another one gives, which may be a part only. */
+  fun resolve(base: String, address: String): String = runCatching { URL(URL(base), address.trim()).toString() }.getOrDefault(address)
+
+  /**
+   * Also follows from http to https and back, which Java doesn't.
+   * [from] and [to], which belongs to it, are asked for. Not every server cares. With [same] only if the file is still the same.
+   */
+  fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null): HttpURLConnection {
+    var at = address
+    repeat(8) {
+      if (!isWeb(at)) throw Trouble("Only links that begin with http:// or https:// can be downloaded.")
+      val connection = URL(at).openConnection() as HttpURLConnection
+      connection.connectTimeout = WAIT
+      connection.readTimeout = WAIT
+      connection.instanceFollowRedirects = false
+      connection.setRequestProperty("User-Agent", AGENT)
+      connection.setRequestProperty("Accept-Encoding", "identity")
+      if (from > 0 || to >= 0) {
+        connection.setRequestProperty("Range", "bytes=$from-${if (to >= 0) to else ""}")
+        if (same != null) connection.setRequestProperty("If-Range", same)
+      }
+      val next = if (connection.responseCode in setOf(301, 302, 303, 307, 308)) connection.getHeaderField("Location") else null
+      if (next == null) return connection
+      connection.disconnect()
+      at = resolve(at, next)
+    }
+    throw Trouble("This address leads round in circles.")
+  }
+
+  /** A small file, and where it really is. */
+  fun text(address: String): Pair<String, String> {
+    val connection = open(address)
+    try {
+      if (connection.responseCode !in 200..299) throw Refused(connection.responseCode)
+      val into = java.io.ByteArrayOutputStream()
+      connection.inputStream.use { stream ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+          val read = stream.read(buffer)
+          if (read < 0) break
+          into.write(buffer, 0, read)
+          if (into.size() > MOST_TEXT) throw Trouble("This isn't a stream.")
+        }
+      }
+      return connection.url.toString() to into.toByteArray().decodeToString()
+    } finally {
+      connection.disconnect()
+    }
+  }
+}

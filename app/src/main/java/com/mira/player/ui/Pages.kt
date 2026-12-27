@@ -172,6 +172,10 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
           context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, video.address), null))
           onClose()
         }
+        Option("Download") {
+          App.app.wanted.value = video.address
+          onClose()
+        }
         Option("Remove from recent links") {
           App.app.links.change { all -> all.filter { it.address != video.address } }
           onClose()

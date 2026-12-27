@@ -70,6 +70,31 @@ object Lines {
   fun plainStyled(text: String): String =
     if (DRAWING.containsMatchIn(text)) "" else plain(text.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " "))
 
+  private val MAP = Regex("""X-TIMESTAMP-MAP=.*""")
+
+  /**
+   * One piece of the subtitles of a stream, as WebVTT. They may go by the clock of the video, [begins] is what that says at its start.
+   */
+  fun piece(bytes: ByteArray, begins: Double): List<Line> {
+    val lines = read(bytes)
+    val map = MAP.find(bytes.decodeToString(0, minOf(bytes.size, 1024)))?.value ?: return lines
+    val clock = Regex("""MPEGTS:(\d+)""").find(map)?.groupValues?.get(1)?.toLongOrNull() ?: return lines
+    val local = Regex("""LOCAL:(?:(\d+):)?(\d+):(\d+)\.(\d+)""").find(map)?.groupValues?.let { ms(it[1], it[2], it[3], it[4]) } ?: 0
+    val later = clock / 90 - local - (begins * 1000).toLong()
+    // A clock that has nothing to do with the video's
+    if (lines.isEmpty() || lines.first().startMs + later < -1000) return lines
+    return lines.map { it.copy(startMs = (it.startMs + later).coerceAtLeast(0), endMs = (it.endMs + later).coerceAtLeast(0)) }
+  }
+
+  /** What is said while two pieces change is in both. */
+  fun together(pieces: List<List<Line>>): List<Line> = pieces.flatten().distinctBy { it.startMs to it.text }.sortedBy { it.startMs }
+
+  /** As a file that every player knows. */
+  fun srt(lines: List<Line>): String = buildString {
+    fun time(ms: Long) = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+    lines.forEachIndexed { n, line -> append(n + 1).append('\n').append(time(line.startMs)).append(" --> ").append(time(line.endMs)).append('\n').append(line.text).append("\n\n") }
+  }
+
   private fun decode(bytes: ByteArray): String {
     fun starts(vararg with: Int) = bytes.size >= with.size && with.indices.all { bytes[it].toInt() and 0xFF == with[it] }
     if (starts(0xEF, 0xBB, 0xBF)) return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
