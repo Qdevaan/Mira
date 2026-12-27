@@ -3274,12 +3274,15 @@ import sys
 open(sys.argv[2], "wb").write(open(sys.argv[1], "rb").read()[500000:])
 PY
   for name in "$bad"/*; do adb push "$name" "$MOVIES/Broken/" > /dev/null; done
+  # Otherwise Android keeps them from the app, and none of them would be opened
+  adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
   for name in "$bad"/*; do
     name=$(basename "$name")
     open_video "$MOVIES/Broken/$name"
     sleep 8
     shot "1-broken-$(echo "${name%.*}" | tr ' ' '-')"
     if [ -z "$(on_phone "pidof $PKG")" ]; then fault "The app is gone after \"$name\""; fi
+    if reads 'Android hides this file from Mira.'; then fault "\"$name\" was not even opened"; fi
     adb shell input keyevent BACK
     sleep 1
     adb shell input keyevent BACK
