@@ -161,7 +161,7 @@ fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, C
 /** On top of a video, which may be of any brightness. Readable on white and on black. */
 object Over {
   val ground = Color(0xFF000000)
-  val bar = ground.copy(alpha = 0.72f)
+  val bar = ground.copy(alpha = 0.8f)
 
   /** Behind a panel. */
   val shade = ground.copy(alpha = 0.4f)
