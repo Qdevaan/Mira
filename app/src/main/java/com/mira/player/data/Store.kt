@@ -26,6 +26,11 @@ data class Seen(
   val subtitleFile: String? = null,
   val speed: Double = 1.0,
   val subtitleDelay: Double = 0.0,
+  /** For subtitles made for another version of the film. */
+  val subtitleSpeed: Double = 1.0,
+  /** The encoding that was picked for them. */
+  val letters: String? = null,
+  val soundFile: String? = null,
   /** Shown above, in another language. */
   val secondSubtitles: String? = null,
   /** So that the next time it is shown as such from the first picture on. */
@@ -60,6 +65,13 @@ enum class Look { DARK, BLACK, LIGHT, PHONE }
 /** The one colour of the app. [PLAIN] is white, or black on light. */
 enum class Tint { PLAIN, YELLOW, RED, GREEN, BLUE, PHONE }
 
+enum class Ink { WHITE, YELLOW, CYAN, GREEN, GREY }
+
+/** What sets the letters apart from the picture. */
+enum class Edge { OUTLINE, SHADOW, BOX, NONE }
+
+enum class Letters { PLAIN, SERIF, TYPEWRITER, HANDWRITING }
+
 @Serializable
 data class SubtitleLook(
   val scale: Double = 1.0,
@@ -68,7 +80,45 @@ data class SubtitleLook(
   val yellow: Boolean = false,
   val box: Boolean = false,
   val bold: Boolean = false,
-)
+  /** Null takes what older versions remembered in [yellow] and [box]. */
+  val ink: Ink? = null,
+  val edge: Edge? = null,
+  val letters: Letters = Letters.PLAIN,
+  /** Long lines go on below instead of beyond the screen. */
+  val wrap: Boolean = true,
+  /** How much of the screen a line may take, in percent. */
+  val width: Int = 100,
+  /** In the black bar below the picture, if there is one. */
+  val inBars: Boolean = true,
+  /** Also for subtitles that bring a look of their own. */
+  val everywhere: Boolean = false,
+  /** Without "[door creaks]" and who speaks. */
+  val onlySpeech: Boolean = false,
+) {
+  val colour: Ink get() = ink ?: if (yellow) Ink.YELLOW else Ink.WHITE
+  val border: Edge get() = edge ?: if (box) Edge.BOX else Edge.OUTLINE
+
+  /** So far up that they stand at the top, and grow downwards. */
+  val atTop: Boolean get() = position < TOP
+
+  companion object {
+    const val TOP = 15
+    const val MIDDLE = 55
+  }
+}
+
+/** Each from -100 to 100. Zero is as the video has it. */
+@Serializable
+data class PictureLook(val brightness: Int = 0, val contrast: Int = 0, val colour: Int = 0, val gamma: Int = 0, val hue: Int = 0)
+
+/** How the player turns with the phone. */
+enum class Turning { VIDEO, SIDEWAYS, PHONE }
+
+/** When subtitles are there from the start. [FOREIGN] is only if the sound isn't in a language one asked for. */
+enum class Shown { ON, FOREIGN, OFF }
+
+/** What can stand at the top of the player, to have it at hand. */
+enum class Shortcut { SPEED, FILL, LOCK, ROTATE, FLOAT, SNAPSHOT, SOUND_ONLY, SLEEP, REPEAT, BOOKMARKS, PICTURE, EQUALIZER }
 
 @Serializable
 data class Settings(
@@ -109,6 +159,41 @@ data class Settings(
   val posters: Boolean = false,
   /** The whole app opens with a fingerprint only. */
   val lock: Boolean = false,
+  val picture: PictureLook = PictureLook(),
+  /** Two half pictures into a whole one, for old recordings of television. */
+  val deinterlace: Boolean = false,
+  /** Between the pictures of the video, for screens that show more than it has. */
+  val smooth: Boolean = false,
+  /** In dB, from the lowest tones to the highest. See Sound.BANDS. */
+  val equalizer: List<Int> = emptyList(),
+  val mono: Boolean = false,
+  /** -100 is only the left side, 100 only the right one. */
+  val balance: Int = 0,
+  /** A little of each side in the other ear, as in a room. */
+  val headphones: Boolean = false,
+  /** Languages to begin with, such as "en". Null is what the video says, or the phone's for subtitles. */
+  val soundLanguage: String? = null,
+  val textLanguage: String? = null,
+  val shown: Shown = Shown.ON,
+  /** For videos that weren't watched before. */
+  val startSpeed: Double = 1.0,
+  val goOn: Boolean = true,
+  val turning: Turning = Turning.VIDEO,
+  val swipeLevels: Boolean = true,
+  /** Volume at the left and brightness at the right. */
+  val swapSides: Boolean = false,
+  val swipeSeek: Boolean = true,
+  val pinch: Boolean = true,
+  val doubleTap: Boolean = true,
+  /** While a finger rests on the video. 0 is not at all. */
+  val holdSpeed: Double = 2.0,
+  /** In seconds. */
+  val hideAfter: Int = 4,
+  /** At the right of the timeline what is left, and not how long it is. */
+  val remaining: Boolean = false,
+  /** The time of day and the battery at the top of the player. */
+  val clock: Boolean = false,
+  val shortcuts: List<Shortcut> = listOf(Shortcut.SPEED, Shortcut.FILL),
 )
 
 /** A value kept in a small file. Reading never waits; writing happens in the background, whole or not at all. */

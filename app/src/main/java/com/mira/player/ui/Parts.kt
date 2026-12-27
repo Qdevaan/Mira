@@ -2,8 +2,11 @@ package com.mira.player.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,29 +28,46 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as GeometrySize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 // To press
 
@@ -168,6 +188,72 @@ fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> U
   }
 }
 
+/** A value one finds by moving a finger. It rests at [rest] when it comes near. */
+@Composable
+fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 0, onChange: (Int) -> Unit) {
+  val haptic = LocalHapticFeedback.current
+  val change by rememberUpdatedState(onChange)
+  val now by rememberUpdatedState(value)
+  val ink = if (value == rest) colours.muted else colours.accent
+  val ground = colours.high
+  Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.s)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(title, Modifier.weight(1f))
+      Text(text, color = ink, style = Type.label.strong)
+    }
+    Canvas(
+      Modifier.fillMaxWidth().height(Size.touch).semantics {
+        contentDescription = title
+        stateDescription = text
+        progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat())
+        setProgress {
+          onChange(it.roundToInt().coerceIn(range))
+          true
+        }
+      }.pointerInput(range, rest) {
+        fun to(x: Float) {
+          val whole = range.last - range.first
+          val at = (range.first + (x / size.width).coerceIn(0f, 1f) * whole).roundToInt()
+          val new = if (abs(at - rest) * 40 < whole) rest else at
+          if (new == now) return
+          if (new == rest) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+          change(new)
+        }
+        coroutineScope {
+          launch { detectTapGestures { to(it.x) } }
+          launch { detectHorizontalDragGestures { finger, _ -> to(finger.position.x) } }
+        }
+      },
+    ) {
+      fun x(at: Int) = size.width * (at - range.first) / (range.last - range.first)
+      val line = Size.progress.toPx()
+      val top = (size.height - line) / 2
+      drawRect(ground, Offset(0f, top), GeometrySize(size.width, line))
+      drawRect(ink, Offset(minOf(x(rest), x(value)), top), GeometrySize(abs(x(value) - x(rest)), line))
+      val tall = Size.playhead.toPx()
+      val wide = Size.playheadWidth.toPx()
+      drawRect(ink, Offset((x(value) - wide / 2).coerceIn(0f, size.width - wide), (size.height - tall) / 2), GeometrySize(wide, tall))
+    }
+  }
+}
+
+/** One of many answers, in a list that opens. */
+@Composable
+fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
+  var choosing by remember { mutableStateOf(false) }
+  Box {
+    Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty()) { choosing = true }
+    DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.high, tonalElevation = Dp.Hairline) {
+      answers.forEach { (answer, text) ->
+        DropdownMenuItem({ Text(text, color = if (answer == chosen) colours.accent else colours.text) }, {
+          onChoose(answer)
+          choosing = false
+        })
+      }
+    }
+  }
+}
+
 /** A few short answers side by side. The chosen one is underlined. */
 @Composable
 fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
@@ -204,9 +290,10 @@ private fun <T> Answers(answers: List<Pair<T, String>>, each: Int, chosen: T, on
 
 /** An icon with its name below. */
 @Composable
-fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
+fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, toggles: Boolean = false, onClick: () -> Unit) {
   Column(
-    modifier.heightIn(min = Size.play).clip(Radius.control).clickable(role = Role.Button, onClick = onClick).padding(vertical = Space.s, horizontal = Space.xs),
+    modifier.heightIn(min = Size.play).clip(Radius.control)
+      .then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(vertical = Space.s, horizontal = Space.xs),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
     val ink = if (on) colours.accent else colours.text

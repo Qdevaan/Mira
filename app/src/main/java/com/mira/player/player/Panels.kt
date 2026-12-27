@@ -1,5 +1,13 @@
 package com.mira.player.player
 
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.mira.player.data.Comfort
+import com.mira.player.data.PictureLook
+import com.mira.player.data.Sharper
+import com.mira.player.ui.Slide
+import com.mira.player.ui.SoundTaste
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,8 +60,6 @@ import com.mira.player.App
 import com.mira.player.data.Web
 import com.mira.player.MainActivity
 import androidx.compose.ui.platform.LocalContext
-import com.mira.player.data.SubtitleLook
-import com.mira.player.data.Voices
 import com.mira.player.ui.Choice
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
@@ -61,7 +67,6 @@ import com.mira.player.ui.Heading
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Note
-import com.mira.player.ui.OnOff
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Over
 import com.mira.player.ui.RowBones
@@ -79,14 +84,15 @@ import kotlin.math.roundToInt
 enum class Panel(val title: String) {
   SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video"),
   SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro"),
-  LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Learn a language"), MARKS("Bookmarks");
+  LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Learn a language"), MARKS("Bookmarks"),
+  LETTERS("Look of the subtitles"), TIMING("Timing of the subtitles"), EQUALIZER("Equalizer"), COLOURS("Colours"), SHAPE("Shape"), SPEED("Speed"), HABITS("Player settings");
 
   /** Where the arrow leads back to. */
   val behind: Panel?
     get() = when (this) {
       SUBTITLES, MORE -> null
-      SAID, ONLINE, SECOND -> SUBTITLES
-      CHAPTERS, DETAILS, INTRO, LOOKS, SLEEP, REPEAT, MARKS -> MORE
+      SAID, ONLINE, SECOND, LETTERS, TIMING -> SUBTITLES
+      else -> MORE
     }
 }
 
@@ -134,7 +140,7 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
 }
 
 @Composable
-fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Panel) -> Unit) {
+fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
   val tracks by player.tracks.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
   val help by player.helpUntilMs.collectAsState()
@@ -146,6 +152,13 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
       // So that it is still there the next time
       runCatching { App.app.contentResolver.takePersistableUriPermission(file, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
       player.addSubtitles(file)
+    }
+  }
+
+  val pickSound = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+    if (file != null) {
+      runCatching { App.app.contentResolver.takePersistableUriPermission(file, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+      player.addSound(file)
     }
   }
 
@@ -164,25 +177,9 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     if (subtitles.any { it.isText }) Goes("Search what was said") { onOpen(Panel.SAID) }
 
     if (subtitles.isNotEmpty()) {
-      Heading("Look")
-      val look = settings.subtitleLook
-      fun change(how: (SubtitleLook) -> SubtitleLook) = player.settings { it.copy(subtitleLook = how(it.subtitleLook)) }
-      Goes("Move and resize with your fingers", onClick = onMoveSubtitles)
-      MoreOrLess(
-        "Size",
-        "${(look.scale * 100).roundToInt()}%",
-        { change { it.copy(scale = (it.scale - 0.1).coerceAtLeast(0.4)) } },
-        { change { it.copy(scale = (it.scale + 0.1).coerceAtMost(3.0)) } },
-      )
-      OnOff("Yellow", on = look.yellow) { on -> change { it.copy(yellow = on) } }
-      OnOff("Dark box behind them", on = look.box) { on -> change { it.copy(box = on) } }
-      Heading("Timing")
-      MoreOrLess(
-        if (delay == 0.0) "In time" else if (delay > 0) "Shown later" else "Shown earlier",
-        String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
-        { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
-        { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
-      )
+      Heading("Your way")
+      Goes("Look of the subtitles", "Size, place, width, colours and letters", Glyphs.Letters) { onOpen(Panel.LETTERS) }
+      Goes("Timing of the subtitles", if (delay == 0.0) "Too early or too late, strange letters" else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep) { onOpen(Panel.TIMING) }
     }
   } else {
     val audio = tracks.filter { it.kind == TrackKind.AUDIO }
@@ -190,13 +187,9 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
       Heading("Language")
       audio.forEach { track -> Choice(track.label, track.detail, track.selected) { player.chooseAudio(track.id) } }
     }
-    Heading("Clearer voices")
-    OneOf(listOf(Voices.OFF to "Off", Voices.CLEARER to "Clearer", Voices.MUCH_CLEARER to "Much"), settings.voices) { voices ->
-      player.settings { it.copy(voices = voices) }
-    }
-    Note("Speech gets louder than music and noise.")
-    OnOff("Even volume", "Quiet scenes louder, loud ones quieter", settings.evenVolume) { on -> player.settings { it.copy(evenVolume = on) } }
-    OnOff("Skip silence", "Goes four times as fast where nothing is to be heard", settings.skipSilence) { on -> player.settings { it.copy(skipSilence = on) } }
+    Goes("Add a sound file", "Another language from your phone") { pickSound.launch(arrayOf("audio/*", "video/*", "application/octet-stream")) }
+    Goes("Equalizer", Sound.PRESETS.firstOrNull { (_, bands) -> bands == Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } } }?.first ?: "Your own", Glyphs.Equalizer) { onOpen(Panel.EQUALIZER) }
+    SoundTaste()
     Heading(if (bluetooth) "Timing with Bluetooth" else "Timing")
     val late = if (bluetooth) settings.bluetoothDelayMs else settings.soundDelayMs
     fun shift(by: Int) = player.settings {
@@ -214,43 +207,77 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
 private val SPEEDS = listOf(0.75, 1.0, 1.25, 1.5, 2.0)
 
 @Composable
-fun More(
-  player: Player,
-  filled: Boolean,
-  onLock: () -> Unit,
-  onRotate: () -> Unit,
-  onFloat: (() -> Unit)?,
-  onFill: () -> Unit,
-  onOpen: (Panel) -> Unit,
-) {
+fun SpeedSettings(player: Player) {
   val speed by player.speed.collectAsState()
+  OneOf(SPEEDS.map { it to times(it) }, speed) { player.setSpeed(it) }
+  Slide("Exactly", (speed * 20).roundToInt(), 5..80, times(speed), 20) { player.setSpeed(it / 20.0) }
+}
+
+/** What the tiles do that belong to the screen, and not to the video. */
+class Doings(val filled: Boolean, val lock: () -> Unit, val rotate: () -> Unit, val float: (() -> Unit)?, val fill: () -> Unit)
+
+/** Everything there is, in groups, as tiles with a name each. */
+@Composable
+fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
+  val context = LocalContext.current
+  val settings by App.app.settings.flow.collectAsState()
   val chapters by player.chapters.collectAsState()
   val video by player.video.collectAsState()
+  val shape by player.shape.collectAsState()
+  val soundOnly by player.soundOnly.collectAsState()
+  val sleep by player.sleep.collectAsState()
+  val loop by player.loop.collectAsState()
 
-  Row(Modifier.padding(horizontal = Space.s)) {
-    Tile(Glyphs.Lock, "Lock", Modifier.weight(1f), onClick = onLock)
-    Tile(Glyphs.Rotate, "Rotate", Modifier.weight(1f), onClick = onRotate)
-    if (onFloat != null) Tile(Glyphs.Float, "Float", Modifier.weight(1f), onClick = onFloat)
-    Tile(Glyphs.Fill, "Fill", Modifier.weight(1f), on = filled, onClick = onFill)
-  }
-  MoreTiles(player, onOpen)
-  Heading("Speed")
-  OneOf(SPEEDS.map { it to times(it) }, speed) { player.setSpeed(it) }
-  MoreOrLess(
-    "Exactly",
-    times(speed),
-    { player.setSpeed(((speed - 0.05) * 20).roundToInt().coerceAtLeast(5) / 20.0) },
-    { player.setSpeed(((speed + 0.05) * 20).roundToInt().coerceAtMost(80) / 20.0) },
+  Tiles(
+    listOfNotNull(
+      TileOf(Glyphs.Lock, "Lock", onClick = doings.lock),
+      TileOf(Glyphs.Rotate, "Rotate", onClick = doings.rotate),
+      doings.float?.let { TileOf(Glyphs.Float, "Float", onClick = it) },
+      TileOf(Glyphs.Fill, "Fill", doings.filled, doings.fill),
+      TileOf(Glyphs.Headphones, "Sound only", soundOnly) { player.setSoundOnly(!soundOnly) },
+      // What is private doesn't belong in the gallery
+      if (video?.hidden != true && !soundOnly) TileOf(Glyphs.Camera, "Snapshot") { snapshot(context, player) } else null,
+      TileOf(Glyphs.Sleep, "Sleep", sleep != null) { onOpen(Panel.SLEEP) },
+      TileOf(Glyphs.Repeat, "Repeat", loop != Player.Loop()) { onOpen(Panel.REPEAT) },
+    ),
   )
-  Goes("Picture", "Sharper, warmer, without black bars") { onOpen(Panel.LOOKS) }
-  Goes("Bookmarks", "To find a place again") { onOpen(Panel.MARKS) }
-  if (chapters.size > 1) Goes("Chapters", "${chapters.size} of them") { onOpen(Panel.CHAPTERS) }
-  if (video?.tidy?.isEpisode == true) Goes("Skip the intro", "In every episode of this show") { onOpen(Panel.INTRO) }
-  if (video?.address?.let(Web::isWeb) == true) {
-    val context = LocalContext.current
-    Goes("Download this video", "To watch it without the internet") { context.startActivity(MainActivity.load(context, video!!.address)) }
+  Heading("Speed")
+  SpeedSettings(player)
+  Heading("Picture and sound")
+  Tiles(
+    listOf(
+      TileOf(Glyphs.Contrast, "Colours", settings.picture != PictureLook()) { onOpen(Panel.COLOURS) },
+      TileOf(Glyphs.Aspect, "Shape", shape != Player.Shape()) { onOpen(Panel.SHAPE) },
+      TileOf(Glyphs.Tune, "Picture", settings.sharper != Sharper.OFF || settings.comfort != Comfort.OFF) { onOpen(Panel.LOOKS) },
+      TileOf(Glyphs.Equalizer, "Equalizer", settings.equalizer.any { it != 0 }) { onOpen(Panel.EQUALIZER) },
+    ),
+  )
+  Heading("This video")
+  Tiles(
+    listOfNotNull(
+      TileOf(Glyphs.Bookmark, "Bookmarks") { onOpen(Panel.MARKS) },
+      if (chapters.size > 1) TileOf(Glyphs.Chapters, "Chapters") { onOpen(Panel.CHAPTERS) } else null,
+      if (video?.tidy?.isEpisode == true) TileOf(Glyphs.Next, "Skip the intro") { onOpen(Panel.INTRO) } else null,
+      if (video?.address?.let(Web::isWeb) == true) TileOf(Glyphs.Download, "Download this video") { context.startActivity(MainActivity.load(context, video!!.address)) } else null,
+      TileOf(Glyphs.Info, "About this video") { onOpen(Panel.DETAILS) },
+    ),
+  )
+  Goes("Player settings", "Gestures, buttons and more", Glyphs.Settings) { onOpen(Panel.HABITS) }
+}
+
+class TileOf(val icon: ImageVector, val name: String, val on: Boolean = false, val onClick: () -> Unit)
+
+/** Four in a row, and what is left keeps its size. */
+@Composable
+private fun Tiles(tiles: List<TileOf>) = tiles.chunked(4).forEach { row ->
+  Row(Modifier.padding(horizontal = Space.s)) {
+    row.forEach { Tile(it.icon, it.name, Modifier.weight(1f), it.on, onClick = it.onClick) }
+    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
   }
-  Goes("About this video") { onOpen(Panel.DETAILS) }
+}
+
+fun snapshot(context: Context, player: Player) = player.savePicture { saved ->
+  Toast.makeText(context, if (saved) "Saved in your gallery, in “Mira”" else "This picture can't be saved", Toast.LENGTH_SHORT).show()
 }
 
 @Composable

@@ -51,6 +51,7 @@ import androidx.lifecycle.lifecycleScope
 import com.mira.player.App
 import com.mira.player.R
 import com.mira.player.data.Links
+import com.mira.player.data.Turning
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.rememberPalette
 import kotlin.coroutines.resume
@@ -104,7 +105,8 @@ class PlayerActivity : ComponentActivity(), Frame {
   }
 
   private fun turnFor(aspect: Double) {
-    val wanted = if (aspect >= 1.0) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    val how = App.app.settings.now.turning
+    val wanted = if (how == Turning.PHONE) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else if (aspect >= 1.0 || how == Turning.SIDEWAYS) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     if (requestedOrientation != wanted) requestedOrientation = wanted
   }
 

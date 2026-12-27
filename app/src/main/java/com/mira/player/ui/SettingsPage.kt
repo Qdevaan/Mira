@@ -1,6 +1,7 @@
 package com.mira.player.ui
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,9 +26,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Backup
-import com.mira.player.data.Decoding
 import com.mira.player.data.Library
 import com.mira.player.data.Look
 import com.mira.player.data.Settings
@@ -45,106 +47,162 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One short page. What belongs to a video is set while watching it. */
-@Composable
-fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit) {
-  val context = LocalContext.current
-  val settings by App.app.settings.flow.collectAsState()
-  fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
-  val scope = rememberCoroutineScope()
+/** The groups of settings, each on a page of its own. */
+enum class Part(val title: String, val detail: String, val icon: ImageVector) {
+  LOOK("Look", "Dark, light and colours", Glyphs.Palette),
+  SUBTITLES("Subtitles", "Size, place, colours and languages", Glyphs.Subtitles),
+  SOUND("Sound", "Equalizer, voices and languages", Glyphs.Equalizer),
+  PICTURE("Picture", "Colours, sharpness and decoding", Glyphs.Contrast),
+  GESTURES("Gestures and buttons", "What fingers do, and what stands in the player", Glyphs.Swipe),
+  WATCHING("Watching", "How videos begin and go on", Glyphs.Play),
+  LIBRARY("Library and privacy", "Posters, a lock and subtitle files", Glyphs.Videos),
+  LOADING("Downloads", "How many connections", Glyphs.Download),
+  UPDATES("New versions", "Mira gets them by itself", Glyphs.Update),
+  BACKUP("Backup", "Take everything to another phone", Glyphs.Save),
+  FORMATS("What Mira can play", "Every kind of video and sound", Glyphs.Info),
+}
 
-  fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+@Composable
+fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit, onPart: (Part) -> Unit) {
+  var asked by rememberSaveable { mutableStateOf("") }
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
+    PageTitle("Settings", onBack)
+    Field(asked, "Search the settings", Modifier.padding(horizontal = Space.l, vertical = Space.s), Glyphs.Search) { asked = it }
+    if (asked.isNotBlank()) {
+      val found = SettingsWords.find(asked)
+      if (found.isEmpty()) Note("There is no setting like that.")
+      found.forEach { one -> Goes(one.title, one.part.title, one.part.icon) { onPart(one.part) } }
+      return@Column
+    }
+    Heading("Your videos")
+    Goes("Videos on your PC", "Over your Wi-Fi, without copying them", Glyphs.Computer, onPcs)
+    Goes("Private videos", "Behind your fingerprint", Glyphs.Lock, onPrivate)
+    Goes("Clean up", "Watched, twice on the phone, or very large", Glyphs.Delete, onCleanUp)
+    Heading("Settings")
+    Part.entries.forEach { part -> Goes(part.title, part.detail, part.icon) { onPart(part) } }
+    Note(
+      "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3. Letters: Archivo. Icons: Material Symbols.",
+      Modifier.padding(top = Space.xl),
+    )
+  }
+}
+
+@Composable
+fun SettingsPart(part: Part, onBack: () -> Unit) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
+    PageTitle(part.title, onBack)
+    when (part) {
+      Part.LOOK -> LookSettings()
+      Part.SUBTITLES -> {
+        SubtitleSample()
+        SubtitleLetters(onMove = null)
+        SubtitleLanguages()
+        OnlineSettings()
+      }
+      Part.SOUND -> {
+        Heading("Equalizer")
+        EqualizerSettings()
+        SoundTaste()
+        Heading("Language")
+        SoundLanguage()
+      }
+      Part.PICTURE -> {
+        Heading("Colours")
+        PictureColours()
+        PictureTaste()
+        DecodingSettings()
+      }
+      Part.GESTURES -> PlayerHabits()
+      Part.WATCHING -> Beginnings()
+      Part.LIBRARY -> LibrarySettings()
+      Part.LOADING -> LoadingSettings()
+      Part.UPDATES -> UpdateSettings()
+      Part.BACKUP -> BackupSettings()
+      Part.FORMATS -> Formats()
+    }
+  }
+}
+
+@Composable
+private fun now(): Settings {
+  val settings by App.app.settings.flow.collectAsState()
+  return settings
+}
+
+private fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
+
+private fun tell(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+
+@Composable
+private fun LookSettings() {
+  val settings = now()
+  OneOf(listOf(Look.DARK to "Dark", Look.BLACK to "Black", Look.LIGHT to "Light", Look.PHONE to "Like phone"), settings.look) { look -> change { it.copy(look = look) } }
+  Heading("One colour")
+  Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
+  Note("For the play button, for how far a video has gone, and for what is chosen.")
+}
+
+@Composable
+private fun LibrarySettings() {
+  val context = LocalContext.current
+  val settings = now()
+  OnOff("Posters", "For your films and shows. Looks up their names at TVmaze and Wikipedia", settings.posters) { on -> change { it.copy(posters = on) } }
+  OnOff("Lock Mira", "Asks for your fingerprint when you were away for a minute", settings.lock) { on ->
+    if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+      tell(context, "Your phone needs a screen lock first, such as a PIN or a fingerprint")
+    } else {
+      App.app.open.value = true
+      change { it.copy(lock = on) }
+    }
+  }
+  if (Build.VERSION.SDK_INT >= 30) {
+    Goes("Find subtitle files next to your videos", if (Library.mayReadAllFiles()) "Allowed" else "Android calls this “access to all files”") {
+      runCatching { context.startActivity(allFilesPage(context.packageName)) }
+    }
+  }
+}
+
+@Composable
+private fun OnlineSettings() {
+  val settings = now()
+  Heading("From OpenSubtitles.com")
+  SubtitleLanguage()
+  var writing by remember { mutableStateOf(false) }
+  if (settings.subtitleKey.isEmpty() && BuildConfig.SUBTITLE_KEY.isEmpty()) {
+    Goes("Set it up", "Needs a free key from them, once") { writing = true }
+  } else {
+    Note("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download.")
+    if (settings.subtitleKey.isNotEmpty()) Goes("Use another key") { writing = true }
+  }
+  if (writing) Question("OpenSubtitles.com", { writing = false }, "Done", { writing = false }) { SubtitleKey { writing = false } }
+}
+
+@Composable
+private fun LoadingSettings() {
+  Heading("Connections for a download")
+  OneOf(listOf(1, 4, 8, 16).map { it to "$it" }, now().connections) { count -> change { it.copy(connections = count) } }
+  Note("More are faster where a server is slow with each. Mira uses fewer if a server doesn't want that many.")
+}
+
+@Composable
+private fun BackupSettings() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
     if (to != null) scope.launch {
       val fine = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(App.app.backup().text().toByteArray()) } }.isSuccess }
-      tell(if (fine) "The backup is saved" else "The backup can't be written there")
+      tell(context, if (fine) "The backup is saved" else "The backup can't be written there")
     }
   }
   val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
     if (from != null) scope.launch {
       val old = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { Backup.read(it.readBytes().decodeToString()) } }.getOrNull() }
       if (old != null) App.app.bringBack(old)
-      tell(if (old != null) "Everything is back" else "This is no backup of Mira")
+      tell(context, if (old != null) "Everything is back" else "This is no backup of Mira")
     }
   }
-
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
-    PageTitle("Settings", onBack)
-
-    Heading("Look")
-    OneOf(listOf(Look.DARK to "Dark", Look.BLACK to "Black", Look.LIGHT to "Light", Look.PHONE to "Like phone"), settings.look) { look -> change { it.copy(look = look) } }
-    Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
-
-    Heading("Your videos")
-    Goes("Videos on your PC", "Over your Wi-Fi, without copying them", onClick = onPcs)
-    Goes("Private videos", "Behind your fingerprint", onClick = onPrivate)
-    Goes("Clean up", "Watched, twice on the phone, or very large", onClick = onCleanUp)
-    OnOff("Posters", "For your films and shows. Looks up their names at TVmaze and Wikipedia", settings.posters) { on -> change { it.copy(posters = on) } }
-    OnOff("Lock Mira", "Asks for your fingerprint when you were away for a minute", settings.lock) { on ->
-      if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-        tell("Your phone needs a screen lock first, such as a PIN or a fingerprint")
-      } else {
-        App.app.open.value = true
-        change { it.copy(lock = on) }
-      }
-    }
-
-    Heading("Watching")
-    OnOff("Play the next episode by itself", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
-    OnOff("Small window when you leave", "The video goes on over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
-    OnOff("What did they say?", "Skipping back shows subtitles for the part you missed", settings.helpWhenSkippingBack) { on ->
-      change { it.copy(helpWhenSkippingBack = on) }
-    }
-    OnOff("Skip intros without asking", "Where the video has chapters, or where you marked one", settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
-    OnOff("Light beside the picture", "The colours of the video in its black bars. Uses a little more battery", settings.glow) { on -> change { it.copy(glow = on) } }
-    Heading("A double tap skips")
-    OneOf(listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
-
-    Heading("Decoding")
-    OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
-      change { it.copy(decoding = how) }
-    }
-    Note(
-      when (settings.decoding) {
-        Decoding.AUTO -> "The phone's video chip where it does well, software for everything else."
-        Decoding.HARDWARE -> "The video chip for everything it accepts. Software only if it can't."
-        Decoding.SOFTWARE -> "Never the video chip. For videos that look wrong otherwise. Uses more battery."
-      },
-    )
-
-    Heading("Subtitles from OpenSubtitles.com")
-    SubtitleLanguage()
-    var writing by remember { mutableStateOf(false) }
-    val built = BuildConfig.SUBTITLE_KEY.isNotEmpty()
-    if (settings.subtitleKey.isEmpty() && !built) {
-      Goes("Set it up", "Needs a free key from them, once") { writing = true }
-    } else {
-      Note("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download.")
-      if (settings.subtitleKey.isNotEmpty()) Goes("Use another key") { writing = true }
-    }
-    if (writing) Question("OpenSubtitles.com", { writing = false }, "Done", { writing = false }) { SubtitleKey { writing = false } }
-
-    Heading("Connections for a download")
-    OneOf(listOf(1, 4, 8, 16).map { it to "$it" }, settings.connections) { count -> change { it.copy(connections = count) } }
-    Note("More are faster where a server is slow with each. Mira uses fewer if a server doesn't want that many.")
-
-    if (Build.VERSION.SDK_INT >= 30) {
-      Heading("Subtitle files")
-      Goes(
-        "Find them next to your videos",
-        if (Library.mayReadAllFiles()) "Allowed" else "Android calls this “access to all files”",
-      ) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
-    }
-
-    Heading("Backup")
-    Goes("Save a backup", "Where you were in your videos, bookmarks, collections and settings. Not the videos") { save.launch("Mira backup.json") }
-    Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
-
-    Note(
-      "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3. Letters: Archivo. Icons: Material Symbols.",
-      Modifier.padding(top = Space.xl),
-    )
-  }
+  Goes("Save a backup", "Where you were in your videos, bookmarks, collections and settings. Not the videos") { save.launch("Mira backup.json") }
+  Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 }
 
 private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {

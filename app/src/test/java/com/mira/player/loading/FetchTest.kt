@@ -71,9 +71,10 @@ class FetchTest {
       val end = if (count <= breaks) from + (to - from) / 2 else to + 1
       while (at < end) {
         val step = minOf(20_000, end - at)
+        // Before, so that a connection is over as soon as the other side has everything
+        if (perSecond < Int.MAX_VALUE) Thread.sleep(step * 1000L / perSecond)
         out.write(file, at, step)
         at += step
-        if (perSecond < Int.MAX_VALUE) Thread.sleep(step * 1000L / perSecond)
       }
       out.flush()
     } finally {

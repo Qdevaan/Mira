@@ -10,6 +10,9 @@
 # "look" goes through the states of the screens, plays links, and tries large letters, small screens and other colours,
 # "many" fills the phone with 5000 videos,
 # "load" downloads files and streams from a server on this computer, and looks whether everything arrived,
+# "packed" tries the look of subtitles, the colours, the shape, old letters and all pages of the settings,
+# "update" gets a new version from a server that behaves like GitHub, and installs it,
+# "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -104,6 +107,137 @@ make_formats() {
   make 'prores-pcm.mov' $s -pix_fmt yuv422p10le -c:v prores_ks -profile:v 0 -c:a pcm_s16le
   make 'h264-dts.mkv' $s -c:v libx264 -strict -2 -ac 2 -ar 48000 -c:a dca
   make 'h264-truehd.mkv' $s -c:v libx264 -strict -2 -ac 2 -ar 48000 -c:a truehd
+}
+
+# Without a phone's chip for any of them, so short ones do. Those of the collection are only a moment long
+make_codecs() {
+  local s=8 name
+  make 'h264-444.mkv' $s -pix_fmt yuv444p -c:v libx264 -c:a alac
+  make 'h264-422-10.mkv' $s -pix_fmt yuv422p10le -c:v libx264 -c:a wavpack
+  make 'hevc-12.mkv' $s -pix_fmt yuv420p12le -c:v libx265 -x265-params log-level=error -c:a tta
+  make 'hevc-444.mkv' $s -pix_fmt yuv444p -c:v libx265 -x265-params log-level=error -c:a pcm_s24le
+  make 'av1-10.mkv' $s -pix_fmt yuv420p10le -c:v libsvtav1 -preset 12 -c:a libopus
+  make 'vp9-10.webm' $s -pix_fmt yuv420p10le -profile:v 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libvorbis
+  make 'mpeg1.mpg' $s -c:v mpeg1video -b:v 2M -c:a mp2
+  make 'dvd.vob' $s -s 720x576 -c:v mpeg2video -b:v 4M -c:a ac3
+  make 'bluray.m2ts' $s -mpegts_m2ts_mode 1 -c:v libx264 -strict -2 -ac 2 -ar 48000 -c:a pcm_bluray
+  make 'broadcast.mxf' $s -s 1280x720 -c:v mpeg2video -b:v 8M -ar 48000 -c:a pcm_s16le
+  make 'phone.3gp' $s -s 352x288 -c:v h263 -c:a aac
+  make 'divx3.avi' $s -c:v msmpeg4 -b:v 1M -c:a libmp3lame
+  make 'camera.avi' $s -pix_fmt yuvj420p -c:v mjpeg -c:a adpcm_ms
+  make 'camcorder.dv' $s -s 720x576 -c:v dvvideo -ar 48000 -ac 2 -c:a pcm_s16le
+  make 'dnxhd.mov' $s -s 1280x720 -pix_fmt yuv422p -c:v dnxhd -b:v 60M -c:a pcm_s16be
+  make 'prores4444.mov' $s -pix_fmt yuva444p10le -c:v prores_ks -profile:v 4 -c:a pcm_s16le
+  make 'ffv1.mkv' $s -c:v ffv1 -c:a flac
+  make 'huffyuv.avi' $s -pix_fmt yuv422p -c:v huffyuv -c:a adpcm_ima_wav
+  make 'utvideo.avi' $s -c:v utvideo -c:a pcm_s16le
+  make 'jpeg2000.mov' $s -c:v jpeg2000 -c:a aac
+  make 'realvideo.rm' $s -s 352x288 -c:v rv10 -b:v 1M -ac 2 -ar 44100 -c:a ac3
+  make 'wmv1.asf' $s -c:v wmv1 -b:v 1M -c:a wmav1
+  make 'sorenson.mov' $s -s 352x288 -c:v svq1 -c:a adpcm_ima_qt
+  make 'cinepak.avi' $s -s 320x240 -c:v cinepak -c:a pcm_u8
+  make 'opus.mp4' $s -c:v libx264 -strict -2 -c:a libopus
+  make 'mlp.mkv' $s -c:v libx264 -strict -2 -ac 2 -ar 48000 -c:a mlp
+  make 'speex.ogv' $s -c:v libtheora -ar 16000 -ac 1 -c:a libspeex
+  make 'moving.gif' $s -an -pix_fmt rgb8 -s 320x180 -c:v gif
+  make 'moving.png' $s -an -pix_fmt rgb24 -s 320x180 -c:v apng -f apng
+  # A collection that FFmpeg tests itself with. Not made here, because nothing free can make them any more
+  while read -r name; do
+    (cd "$work/videos" && curl -sfL --retry 3 -o "$(echo "$name" | tr '/' '-')" "https://fate-suite.ffmpeg.org/$name" || echo "Could not get $name" >> "$OUT/not-made.txt") &
+    if [ "$(jobs -r | wc -l)" -gt 6 ]; then wait -n || true; fi
+  done <<'TXT'
+vc1/SA10143.vc1
+vc1/SMM0015.rcv
+wmv8/wmv8_x8intra.wmv
+real/rv30.rm
+real/spygames-2MB.rmvb
+rv60/test512x512.rmhd
+vp4/KTkvw8dg1J8.avi
+vp5/potter512-400-partial.avi
+flash-vp6/300x180-Scr-f8-056alpha.flv
+vp7/potter-40.vp7
+vvc/Hierarchical.bit
+apv/profile_422-10.apv
+cavs/bunny.mp4
+dirac/vts.profile-main.drc
+cfhd/cfhd_422.avi
+iv32/cubes.mov
+iv41/indeo41-partial.avi
+iv50/Educ_Movie_DeadlyForce.avi
+svq3/svq3_watermark.mov
+msmpeg4v1/mpg4.avi
+canopus/hq.avi
+hap/hapy.mov
+lagarith/lag-yv12.avi
+tscc/oneminute.avi
+bink/binkaudio_dct.bik
+smacker/wetlogo.smk
+interplay-mve/interplay-logo-2MB.mve
+nellymoser/nellymoser.flv
+mxf/Sony-00001.mxf
+hevc-conformance/AMP_D_Hisilicon.bit
+h264-444/444_10bit_cabac.h264
+dts/dts_es.dts
+dts/dtsx_7.1.4_24bit.dts
+truehd/atmos.thd
+eac3/csi_miami_5.1_256_spx_small.eac3
+wmapro/Beethovens_9th-1_small.wma
+wmavoice/streaming_CBR-19K.wma
+lossless-audio/NoLegacy-cut.ape
+lossless-audio/als_00_2ch48k16b.mp4
+musepack/inside-mp7.mpc
+musepack/inside-mp8.mpc
+realaudio/RA5.0_16kbps_voice_wideband.ra
+real/ra_cook.rm
+sipr/sipr_16k.rm
+atrac3/mc_sich_at3_132_small.wav
+atrac3p/at3p_sample1.oma
+atrac1/test_tones_small.aea
+amrnb/12.2k.amr
+amrwb/deus-23k85.awb
+qcp/evrc.qcp
+gsm/ciao.wav
+aac/al04sf_48.mp4
+dst/dst-64fs44-2ch.dff
+TXT
+  wait
+}
+
+# <file> opens, and its first moment is there. No matter how short it is
+opens() {
+  local try log
+  adb logcat -c || true
+  adb shell am start -a android.intent.action.VIEW -d "file://$MOVIES/$1" -t 'video/*' -n "$PLAYER" > /dev/null
+  for try in $(seq 24); do
+    sleep 0.5
+    log=$(on_phone 'logcat -d -s Mira:I')
+    if echo "$log" | grep -cE "first picture after|can't open" > /dev/null; then break; fi
+  done
+  local what
+  what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/')
+  sleep 0.5
+  adb exec-out screencap -p | ffmpeg -hide_banner -loglevel error -y -i - -vf scale=480:-2 "$OUT/$1.png" < /dev/stdin || true
+  if echo "$log" | grep -c 'first picture after' > /dev/null && [ "$what" != 'picture null, sound null' ]; then
+    echo "| $1 | plays | $what |" | tee -a "$OUT/plays.md"
+  else
+    echo "| $1 | does not play | $what |" | tee -a "$OUT/plays.md"
+    fault "$1: does not play"
+  fi
+}
+
+check_codecs() {
+  local file
+  open_app
+  tap 'Settings'
+  tap 'What Mira can play'
+  sleep 4
+  shot 0-all
+  adb shell input swipe 540 1900 540 700 300
+  sleep 1
+  shot 0-all-below
+  on_phone 'logcat -d -s Mira:I' | grep 'can decode' > "$OUT/decoders.txt" || fault 'The engine does not say what it can decode'
+  printf '| Video | Result | Decoded |\n|---|---|---|\n' >> "$OUT/plays.md"
+  for file in "$work"/videos/*; do opens "$(basename "$file")"; done
 }
 
 make_story() {
@@ -1274,7 +1408,11 @@ check_posters() {
   tap 'Settings'
   sleep 1
   shot 2-settings
+  tap 'Library and privacy'
+  sleep 1
   tap 'Posters'
+  sleep 1
+  tap 'Back'
   sleep 1
   tap 'Back'
   for try in $(seq 30); do
@@ -1356,11 +1494,9 @@ check_look() {
     -movflags +faststart "$work/web/Open.Sea.2021.mp4" < /dev/null
   (cd "$work/web" && python3 -m http.server 8000 > /dev/null 2>&1 &)
 
-  # Nothing is allowed yet
-  for at in READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED; do
-    adb shell pm revoke "$PKG" android.permission.$at || true
-    adb shell pm clear-permission-flags "$PKG" android.permission.$at user-set user-fixed || true
-  done
+  # Nothing is allowed yet, nor refused
+  adb uninstall "$PKG" > /dev/null
+  adb install "$apk" > /dev/null
   open_app
   shot 1-not-asked
   tap 'Show my videos'
@@ -1468,9 +1604,13 @@ check_look() {
   sleep 1
   shot 23-settings
   fingers 'Settings'
+  tap 'Look'
+  sleep 1
+  fingers 'Look'
   tap 'Yellow'
   sleep 1
   shot 24-yellow
+  go_back
   go_back
   shot 25-home-yellow
   tap 'Search your videos'
@@ -1535,6 +1675,260 @@ check_look() {
   adb shell am force-stop "$PKG"
   adb shell wm size reset
   adb shell wm density reset
+}
+
+# The settings that came with "make it feature-packed"
+check_packed() {
+  local film="$MOVIES/Long lines.mkv" n seen part before
+  # A grey picture, on which letters are easy to find, and much to say
+  printf '1\n00:00:00,500 --> 00:01:58,000\nThis is a very long line that somebody wrote without thinking of small screens, and which goes on and on until there is no room left for it at all, and even then it does not end\n' > "$work/long.srt"
+  printf '1\n00:00:00,500 --> 00:01:58,000\n[door creaks]\n- Привет, как дела сегодня вечером?\n' | iconv -f utf-8 -t cp1251 > "$work/old.srt"
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'color=0x404040:s=1920x1080:r=25:d=120' -f lavfi -i 'sine=f=330:d=120' -i "$work/long.srt" -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -c:a aac -c:s srt \
+    -metadata:s:s:0 language=eng -disposition:s:0 default "$work/long.mkv" < /dev/null
+  # The same line in a style that forbids breaking it
+  ffmpeg -hide_banner -loglevel error -y -i "$work/long.srt" "$work/styled.ass" < /dev/null
+  sed -i 's/^PlayResY:.*/&\nWrapStyle: 2/' "$work/styled.ass"
+  ffmpeg -hide_banner -loglevel error -y -i "$work/long.mkv" -i "$work/styled.ass" -map 0:v -map 0:a -map 1 -c copy -metadata:s:s:0 language=eng -disposition:s:0 default "$work/styled.mkv" < /dev/null
+  adb push "$work/long.mkv" "$film" > /dev/null
+  adb push "$work/styled.mkv" "$MOVIES/Styled.mkv" > /dev/null
+  adb push "$work/long.mkv" "$MOVIES/Old letters.mkv" > /dev/null
+  adb push "$work/old.srt" "$MOVIES/Old letters.srt" > /dev/null
+  adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
+
+  # <name> <settings> <video> shows a video with these
+  with() {
+    adb shell am force-stop "$PKG"
+    put_data settings.json "$2"
+    on_phone "rm -f /data/data/$PKG/files/seen.json"
+    before=$(started)
+    open_video "${3:-$film}"
+    first_picture $((before + 1))
+    sleep 6
+    shot "$1"
+  }
+  # <picture> <width:height:x:y> prints the brightest thing there
+  brightest() { ffmpeg -hide_banner -loglevel error -i "$OUT/$1.png" -vf "crop=$2,format=gray,signalstats,metadata=print:file=-" -f null - < /dev/null | sed -n 's/.*YMAX=//p' | head -1; }
+  # <picture> <width:height:x:y> <yes or no> <what it means if not>
+  letters() {
+    seen=$(brightest "$1" "$2")
+    echo "$1, $2: $seen" >> "$OUT/positions.txt"
+    if [ "$3" = yes ] && [ "${seen%.*}" -lt 180 ]; then fault "$4 ($seen)"; fi
+    if [ "$3" = no ] && [ "${seen%.*}" -gt 120 ]; then fault "$4 ($seen)"; fi
+  }
+
+  # The screen is 2400 by 1080, and the picture 1920 wide in its middle
+  with 1-wrapped '{}'
+  letters 1-wrapped 1200:300:600:780 yes 'There are no subtitles at the bottom'
+  letters 1-wrapped 200:400:20:680 no 'A long line goes beyond the picture'
+  with 2-narrow '{"subtitleLook":{"width":50}}'
+  letters 2-narrow 800:500:800:580 yes 'Narrow subtitles are gone'
+  letters 2-narrow 400:1080:60:0 no 'Narrow subtitles are not narrow'
+  with 3-top '{"subtitleLook":{"position":10,"ink":"YELLOW","edge":"BOX","scale":1.3}}'
+  letters 3-top 1200:300:600:0 yes 'Subtitles do not go to the top'
+  letters 3-top 1200:300:600:780 no 'Subtitles stay at the bottom'
+  with 4-middle '{"subtitleLook":{"position":55,"ink":"CYAN","edge":"SHADOW","letters":"SERIF","bold":true,"width":70}}'
+  letters 4-middle 1200:200:600:860 no 'Subtitles do not go to the middle'
+  with 5-written '{"subtitleLook":{"letters":"HANDWRITING","ink":"GREEN","edge":"NONE"}}'
+  with 6-styled '{}' "$MOVIES/Styled.mkv"
+  letters 6-styled 1200:300:600:780 yes 'There are no styled subtitles'
+  letters 6-styled 60:400:0:680 no 'A styled long line goes beyond the screen'
+  with 7-styled-my-way '{"subtitleLook":{"everywhere":true,"ink":"YELLOW","width":60}}' "$MOVIES/Styled.mkv"
+  letters 7-styled-my-way 300:1080:60:0 no 'My width does not count for styled subtitles'
+
+  # Letters from before there was UTF-8, and what isn't said
+  with 8-old-letters '{"subtitleLook":{"onlySpeech":true},"textLanguage":"ru"}' "$MOVIES/Old letters.mkv"
+  if ! on_phone 'logcat -d -s Mira:I' | grep -c 'made readable' > /dev/null; then fault 'Old letters are not made readable'; fi
+  buttons 1200 500
+  tap 'Subtitles and sound'
+  sleep 1
+  shot 9-panel
+  tap 'Old letters.srt'
+  sleep 2
+  shot 9-panel-chosen
+  tap 'Timing of the subtitles'
+  sleep 1
+  shot 10-timing
+  tap 'Too early'
+  tap 'Written in'
+  sleep 1
+  shot 10-letters
+  tap 'Greek'
+  sleep 2
+  tap 'Close'
+  sleep 1
+  shot 11-greek
+
+  # The panels beside a video in colour
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"clock":true,"remaining":true,"shortcuts":["SPEED","FILL","LOCK","PICTURE"]}'
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 8
+  buttons
+  shot 20-buttons
+  fingers 'The player with four more buttons'
+  tap 'Speed'
+  sleep 1
+  shot 21-speed
+  tap 'Close'
+  sleep 1
+  buttons
+  tap 'More'
+  sleep 1
+  shot 22-more
+  fingers 'More'
+  tap 'Colours'
+  sleep 1
+  shot 23-colours
+  fingers 'Colours'
+  tap 'Vivid'
+  sleep 1
+  shot 24-vivid
+  tap 'Film'
+  tap 'Back'
+  sleep 1
+  tap 'Shape'
+  sleep 1
+  tap '4:3'
+  sleep 1
+  tap 'Mirror'
+  sleep 1
+  shot 25-shape
+  tap 'Stretch'
+  sleep 1
+  shot 26-stretched
+  tap '90°'
+  sleep 4
+  shot 27-turned
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"picture":{"colour":-100}}'
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 9
+  shot 28-black-and-white
+  seen=$(colour "$OUT/28-black-and-white.png")
+  echo "Black and white has $seen of colour" >> "$OUT/positions.txt"
+  if ! python3 -c "import sys; sys.exit(0 if float('${seen:-99}') < 4 else 1)"; then fault "Black and white is still in colour ($seen)"; fi
+  adb shell am force-stop "$PKG"
+
+  # Everything that changes the sound and the picture at once, and it still plays
+  put_data settings.json '{"equalizer":[7,4,0,-3,5],"mono":true,"balance":-40,"headphones":true,"voices":"CLEARER","evenVolume":true,"smooth":true,"deinterlace":true,"picture":{"brightness":10,"contrast":20,"colour":30,"gamma":15,"hue":5},"startSpeed":1.25}'
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  plays 'Everything at once' 29-everything
+  if on_phone 'logcat -d' | grep -iE 'lavfi.*(error|invalid)|af.*(fail|disab)' | grep -v grep > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
+  buttons
+  tap 'Subtitles and sound'
+  sleep 1
+  tap 'Sound'
+  sleep 1
+  shot 30-sound
+  tap 'Equalizer'
+  sleep 1
+  shot 31-equalizer
+  fingers 'Equalizer'
+  tap 'Bass'
+  sleep 1
+  shot 32-bass
+  adb shell am force-stop "$PKG"
+
+  # Every page of the settings, from its beginning to its end
+  put_data settings.json '{}'
+  open_app
+  tap 'Settings'
+  sleep 1
+  shot 40-settings
+  fingers 'Settings'
+  adb shell input swipe 540 1700 540 600 300
+  sleep 1
+  shot 40-settings-below
+  adb shell input swipe 540 600 540 1900 300
+  sleep 1
+  n=41
+  for part in Look Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads 'New versions' Backup 'What Mira can play'; do
+    tap "$part"
+    sleep 1
+    shot "$n-$(echo "$part" | tr 'A-Z ' 'a-z-')"
+    fingers "$part"
+    case "$part" in Subtitles | Sound | Picture | Gestures* | Watching)
+      adb shell input swipe 540 1900 540 500 400
+      sleep 1
+      shot "$n-below"
+      adb shell input swipe 540 1900 540 500 400
+      sleep 1
+      shot "$n-far-below" ;;
+    esac
+    go_back
+    n=$((n + 1))
+  done
+  adb shell input swipe 540 600 540 1900 200
+  sleep 1
+  tap 'Search the settings'
+  adb shell input text 'gamma'
+  sleep 1
+  shot 60-search
+  expect 'Dark parts' 'The search does not find a setting by another name'
+  tap 'Dark parts'
+  sleep 1
+  expect 'Strength of colours' 'The search does not lead to the page'
+}
+
+# A new version, from a server that behaves like GitHub does with a private project
+check_update() {
+  local web="$work/web" uid before now
+  mkdir -p "$web"
+  cp "$apk" "$web/new.apk"
+  python3 "$(dirname "$0")/serve.py" "$web" 8000 > "$OUT/server.txt" 2>&1 &
+  uid=$(on_phone "stat -c %u /data/data/$PKG")
+  echo '{"from":"http://10.0.2.2:8000/repos/Qdevaan/Mira"}' > "$work/updates.json"
+  adb push "$work/updates.json" /data/local/tmp/updates.json > /dev/null
+  on_phone "mkdir -p /data/data/$PKG/no_backup && cp /data/local/tmp/updates.json /data/data/$PKG/no_backup/updates.json && chown -R $uid:$uid /data/data/$PKG/no_backup && restorecon -R /data/data/$PKG"
+  open_app
+  sleep 4
+  tap 'Settings'
+  tap 'New versions'
+  sleep 1
+  tap 'Look for a new version'
+  sleep 3
+  shot 1-no-key
+  expect "Mira's project on GitHub is private.*" 'Nobody says that a key is needed'
+  for now in wrong right; do
+    tap '(Key for GitHub|Use another key)'
+    sleep 1
+    shot "2-$now"
+    tap 'The key'
+    adb shell input text "$now"
+    sleep 1
+    tap 'Use it'
+    sleep 4
+    shot "3-$now"
+    if [ "$now" = wrong ]; then expect "GitHub doesn't accept the key.*" 'Nobody says that the key is wrong'; fi
+  done
+  wait_for 60 'Install Mira 9[.]9[.]99999'
+  shot 4-ready
+  if grep -c 'key passed on' "$OUT/server.txt" > /dev/null; then fault 'The key goes to another server'; fi
+  if on_phone "cat /data/data/$PKG/no_backup/updates.json" | grep -c right > /dev/null; then fault 'The key is kept so that it can be read'; fi
+  go_back
+  go_back
+  sleep 1
+  shot 5-first-page
+  before=$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)
+  sleep 1
+  tap 'A new version is ready'
+  sleep 3
+  shot 6-permission
+  adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
+  adb shell input keyevent BACK
+  sleep 6
+  shot 7-installing
+  if [ "$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)" = "$before" ]; then
+    # Some phones ask once more
+    tap '(Update|UPDATE|Install|INSTALL)'
+    sleep 8
+    shot 8-asked
+  fi
+  now=$(on_phone "dumpsys package $PKG" | grep -m 1 lastUpdateTime)
+  echo "$before, then $now" | tee -a "$OUT/positions.txt"
+  if [ "$now" = "$before" ]; then fault 'The new version is not installed'; fi
+  open_app
+  shot 9-afterwards
 }
 
 check_many() {
@@ -1746,12 +2140,12 @@ check_load() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-if [ "$PART" = formats ]; then make_formats & else make_story & fi
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-if [ "$PART" != look ]; then put_videos; fi
+if [ "$PART" != look ] && [ "$PART" != update ]; then put_videos; fi
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -1760,13 +2154,13 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
 # Only what is about this app: the phone's own ones have their troubles too
-(grep -E "Mira *: the engine hangs|ANR in $PKG|$PKG.*refused to die|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | (grep -vxFf "$work/hangs-excused" || true) | while read -r line; do fault "$line"; done
+(grep -E "Mira *: the engine (hangs|refuses)|ANR in $PKG|$PKG.*refused to die|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | (grep -vxFf "$work/hangs-excused" || true) | while read -r line; do fault "$line"; done
 if [ -s "$wrong" ]; then
   echo '::error::The app does not work as it should:'
   cat "$wrong"

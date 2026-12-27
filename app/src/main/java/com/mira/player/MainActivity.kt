@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch(Dispatchers.Default) {
       delay(1_500)
       App.app.player
+      delay(2_000)
+      App.app.updating.lookBySelf()
     }
   }
 

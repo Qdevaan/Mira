@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.data.PictureLook
 import com.mira.player.data.Voices
 import com.mira.player.ui.clock
 import com.mira.player.ui.left
@@ -19,7 +20,20 @@ class PlayerPartsTest {
     assertTrue(both.startsWith("lavfi=[aformat") && both.endsWith("],lavfi=[${Sound.EVEN}]"))
     // For FFmpeg on the computer that builds the app, which tries them on real sound
     File("build").mkdirs()
-    File("build/filters.txt").writeText(listOf(Sound.speech(Voices.CLEARER), Sound.speech(Voices.MUCH_CLEARER), Sound.EVEN).joinToString("\n", postfix = "\n"))
+    File("build/filters.txt").writeText(listOf(Sound.speech(Voices.CLEARER), Sound.speech(Voices.MUCH_CLEARER), Sound.EVEN, Sound.equalizer(listOf(7, 4, 0, 0, 0)), listOf(Sound.HEADPHONES, Sound.sides(true, -40)).joinToString(",")).joinToString("\n", postfix = "\n"))
+  }
+
+  @Test
+  fun whatIsAsItWasNeedsNoFilter() {
+    assertNull(Sound.equalizer(listOf(0, 0, 0, 0, 0)))
+    assertNull(Sound.equalizer(emptyList()))
+    assertNull(Sound.sides(false, 0))
+    assertEquals("aformat=channel_layouts=stereo,pan=stereo|FL=1.0*FL|FR=0.6*FR", Sound.sides(false, -40))
+    assertTrue(Sound.PRESETS.all { it.second.size == Sound.BANDS.size })
+    assertNull(Shaders.look(PictureLook(), false))
+    assertTrue(Shaders.look(PictureLook(), true)!!.startsWith("//!HOOK OUTPUT\n"))
+    // No commas in numbers, whatever the phone's language is
+    assertTrue("1.2311" in Shaders.look(PictureLook(contrast = 30), false)!!)
   }
 
   private fun subtitles(id: Int, language: String?, forced: Boolean = false) = Track(id, TrackKind.SUBTITLES, language = language, forced = forced)

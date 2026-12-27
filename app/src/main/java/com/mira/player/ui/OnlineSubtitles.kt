@@ -22,7 +22,7 @@ import com.mira.player.App
 import com.mira.player.data.Settings
 import java.util.Locale
 
-private val LANGUAGES = listOf(
+internal val LANGUAGES = listOf(
   "en", "ar", "bn", "zh-cn", "nl", "fr", "de", "el", "he", "hi", "hu", "id", "it", "ja", "ko", "fa", "pl", "pt-br", "pt-pt", "ro", "ru", "es", "sv", "ta", "th", "tr",
   "uk", "ur", "vi",
 )

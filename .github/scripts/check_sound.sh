@@ -26,6 +26,14 @@ for i in 0 1; do
   python3 -c "import sys; sys.exit(0 if $after > $before + 2 else 1)" || { echo '::error::Voices do not get clearer'; exit 1; }
 done
 
+# The equalizer: bass goes up, and the rest stays
+for channels in 1 2 6; do for i in 3 4; do ffmpeg -hide_banner -loglevel error -y -i in$channels.wav -af "${filters[$i]}" out$i-$channels.wav; done; done
+ffmpeg -hide_banner -loglevel error -f lavfi -i 'aevalsrc=0.05*sin(2*PI*60*t)+0.05*sin(2*PI*2000*t)|0.05*sin(2*PI*60*t)+0.05*sin(2*PI*2000*t):s=22050:d=10' low.wav
+ffmpeg -hide_banner -loglevel error -i low.wav -af "${filters[3]}" bass.wav
+up=$(python3 -c "print($(loudness bass.wav 60) - $(loudness low.wav 60))"); same=$(python3 -c "print($(loudness bass.wav 2000) - $(loudness low.wav 2000))")
+echo "With more bass: 60 Hz by $up dB, 2000 Hz by $same dB"
+python3 -c "import sys; sys.exit(0 if $up > 5 and abs($same) < 1.5 else 1)" || { echo '::error::The equalizer does not do what it says'; exit 1; }
+
 # Quiet for 15 s, then loud for 15 s
 ffmpeg -hide_banner -loglevel error -f lavfi -i 'aevalsrc=if(lt(t\,15)\,0.03\,0.6)*sin(2*PI*500*t):s=48000:d=30' steps.wav
 ffmpeg -hide_banner -loglevel error -i steps.wav -af "${filters[2]}" even.wav

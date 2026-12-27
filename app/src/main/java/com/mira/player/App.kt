@@ -9,6 +9,7 @@ import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
+import com.mira.player.data.Offering
 import com.mira.player.data.Link
 import com.mira.player.data.Links
 import com.mira.player.data.Mark
@@ -19,6 +20,7 @@ import com.mira.player.data.Settings
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.loading.Downloads
+import com.mira.player.loading.Updating
 import com.mira.player.player.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,8 +111,13 @@ class App : Application() {
 
   val downloads by lazy { Downloads(this, settings, seen, background) }
 
+  val updating by lazy { Updating(this, background) }
+
   /** A link to download, which another screen or app gave. */
   val wanted = MutableStateFlow<String?>(null)
+
+  /** What can be downloaded there. Here, so that it is still there after the phone was turned. */
+  val offered = MutableStateFlow<Offering?>(null)
 
   /** A video at an address. It is remembered, so that one finds it again. */
   fun link(address: String): Video {

@@ -90,6 +90,7 @@ import com.mira.player.data.Posters
 import com.mira.player.data.Seen
 import com.mira.player.data.Shows
 import com.mira.player.data.Video
+import com.mira.player.loading.Updating
 import com.mira.player.player.PlayerActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -98,6 +99,9 @@ import kotlinx.coroutines.withContext
 
 private const val HOME = "home"
 private const val SETTINGS = "settings"
+
+/** With the name of the group. */
+private const val PART = "settings:"
 private const val PRIVATE = "private"
 private const val CLEAN_UP = "clean up"
 private const val LINK = "link"
@@ -110,7 +114,7 @@ private const val PCS = "pcs"
 private const val PC = "pc:"
 
 private fun before(page: String): String = when {
-  page == PRIVATE || page == CLEAN_UP || page == PCS -> SETTINGS
+  page == PRIVATE || page == CLEAN_UP || page == PCS || page.startsWith(PART) -> SETTINGS
   page.startsWith(PC) && !page.endsWith("|") -> page.substringBefore('|') + "|" + page.substringAfter('|').substringBeforeLast('/', "")
   else -> HOME
 }
@@ -176,7 +180,8 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       ) { where ->
         val videos = all.orEmpty()
         when {
-          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PCS }, { page = PRIVATE }, { page = CLEAN_UP })
+          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PCS }, { page = PRIVATE }, { page = CLEAN_UP }) { page = PART + it.name }
+          where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART))) { page = SETTINGS }
           where == LINK -> LinkPage(seen, { page = HOME }) { play(it, listOf(it)) }
           where == PRIVATE -> PrivatePage(seen, { page = SETTINGS }, { held = it }, ::play)
           where == PCS -> PcsPage({ page = SETTINGS }) { page = "$PC${it.id}|" }
@@ -309,6 +314,7 @@ private fun Start(
   val pcs by App.app.pcs.all.flow.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
   val known by App.app.posters.all.collectAsState()
+  val updating by App.app.updating.state.collectAsState()
   val context = LocalContext.current
   val hero = shelves.goOn.firstOrNull()
   val others = shelves.goOn.drop(1)
@@ -319,6 +325,7 @@ private fun Start(
         BoxWithConstraints { Hero(hero, seen[hero.key], maxWidth >= Size.wide, { onHold(hero) }) { onPlay(hero, shelves.queueOf(hero)) } }
       }
     }
+    if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
     if (Library.mayReadSome(context)) whole("some") { Goes("Mira only sees the videos you picked", "Tap to pick others, or to allow all", onClick = onAllow) }
     if (shelves.empty) whole("empty") { Instead(Glyphs.Videos, "There are no videos on this phone yet.", action = "Play a link", onAction = onLink) }
     if (others.isNotEmpty()) {

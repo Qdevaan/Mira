@@ -95,7 +95,9 @@ object Lines {
     lines.forEachIndexed { n, line -> append(n + 1).append('\n').append(time(line.startMs)).append(" --> ").append(time(line.endMs)).append('\n').append(line.text).append("\n\n") }
   }
 
-  private fun decode(bytes: ByteArray): String {
+  /** The letters of a file, by the encoding that [named] says or that they look like. */
+  fun decode(bytes: ByteArray, named: String? = null): String {
+    if (named != null) return String(bytes, Charset.forName(named))
     fun starts(vararg with: Int) = bytes.size >= with.size && with.indices.all { bytes[it].toInt() and 0xFF == with[it] }
     if (starts(0xEF, 0xBB, 0xBF)) return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
     if (starts(0xFF, 0xFE)) return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
@@ -103,9 +105,27 @@ object Lines {
     return try {
       Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
     } catch (_: CharacterCodingException) {
-      // What Windows wrote before there was UTF-8
-      String(bytes, Charset.forName("windows-1252"))
+      String(bytes, Charset.forName(looksLike(bytes) ?: "windows-1252"))
     }
+  }
+
+  /** Which of the encodings from before UTF-8 it may be. Android knows the letters of many languages. */
+  private fun looksLike(bytes: ByteArray): String? = runCatching {
+    // Numbers, times and signs are the same in all of them, and only get in the way
+    val letters = bytes.filter { it < 0 || it.toInt().toChar().isLetter() || it == ' '.code.toByte() }.toByteArray()
+    android.icu.text.CharsetDetector().setText(letters).detect()?.name?.let { WINDOWS[it] ?: it }?.takeIf { Charset.isSupported(it) }
+  }.getOrNull()
+
+  /** Windows' own ones have some letters more. */
+  private val WINDOWS = mapOf(
+    "ISO-8859-1" to "windows-1252", "ISO-8859-2" to "windows-1250", "ISO-8859-5" to "windows-1251", "ISO-8859-6" to "windows-1256", "ISO-8859-7" to "windows-1253",
+    "ISO-8859-8" to "windows-1255", "ISO-8859-8-I" to "windows-1255", "ISO-8859-9" to "windows-1254",
+  )
+
+  /** Whether the engine can read the letters by itself. It only knows UTF-8, and UTF-16 with its mark. */
+  fun isPlain(bytes: ByteArray): Boolean {
+    if (bytes.size >= 2 && (bytes[0].toInt() and 0xFF) + (bytes[1].toInt() and 0xFF) == 0xFF + 0xFE) return true
+    return runCatching { Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)) }.isSuccess
   }
 
   private fun simple(text: String) = MARKS.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), "")

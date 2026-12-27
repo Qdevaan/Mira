@@ -1,4 +1,6 @@
 """A small server to download from. It gives parts of files, and little at a time below /slow/."""
+import hashlib
+import json
 import os
 import sys
 import threading
@@ -19,6 +21,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path.startswith("/repos/"):
+            return self.github(path)
+        if path == "/new.apk" and self.headers.get("Authorization"):
+            print("key passed on", flush=True)
         slow = path.startswith("/slow/")
         file = os.path.join(root, path.removeprefix("/slow").lstrip("/"))
         if not os.path.isfile(file):
@@ -58,6 +64,31 @@ class Handler(SimpleHTTPRequestHandler):
         finally:
             with lock:
                 now[0] -= 1
+
+    def github(self, path):
+        """As GitHub does with a private project: nothing is there for one without a key."""
+        key, port = self.headers.get("Authorization"), self.server.server_address[1]
+        status, body, more = 200, b"", {}
+        if key is None:
+            status = 404
+        elif key != "Bearer right":
+            status = 401
+        elif path.endswith("/releases"):
+            file = os.path.join(root, "new.apk")
+            with open(file, "rb") as source:
+                digest = hashlib.sha256(source.read()).hexdigest()
+            asset = {"name": "Mira-x86_64.apk", "url": f"http://10.0.2.2:{port}/repos/asset", "size": os.path.getsize(file), "digest": f"sha256:{digest}"}
+            body = json.dumps([{"tag_name": "v1.0.1", "assets": [asset]}, {"tag_name": "v9.9.99999", "body": "Everything is better.", "assets": [asset]}]).encode()
+        elif path == "/repos/asset" and self.headers.get("Accept") == "application/octet-stream":
+            status, more = 302, {"Location": f"http://10.0.2.2:{port}/new.apk"}
+        else:
+            status = 404
+        self.send_response(status)
+        for name, value in more.items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, *_):
         pass

@@ -1,5 +1,14 @@
 package com.mira.player.player
 
+import com.mira.player.ui.DecodingSettings
+import com.mira.player.ui.MoreOrLess
+import com.mira.player.ui.Pick
+import com.mira.player.ui.PictureTaste
+import com.mira.player.ui.Quiet
+import com.mira.player.ui.Slide
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -21,8 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Comfort
-import com.mira.player.data.Decoding
-import com.mira.player.data.Sharper
 import com.mira.player.ui.Choice
 import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
@@ -40,29 +47,6 @@ import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 
-/** The second row of buttons under "More". */
-@Composable
-fun MoreTiles(player: Player, onOpen: (Panel) -> Unit) {
-  val context = LocalContext.current
-  val soundOnly by player.soundOnly.collectAsState()
-  val sleep by player.sleep.collectAsState()
-  val loop by player.loop.collectAsState()
-  val video by player.video.collectAsState()
-  Row(Modifier.padding(horizontal = Space.s)) {
-    Tile(Glyphs.Headphones, "Sound only", Modifier.weight(1f), on = soundOnly) { player.setSoundOnly(!soundOnly) }
-    // What is private doesn't belong in the gallery
-    if (video?.hidden != true && !soundOnly) {
-      Tile(Glyphs.Camera, "Snapshot", Modifier.weight(1f)) {
-        player.savePicture { saved ->
-          Toast.makeText(context, if (saved) "Saved in your gallery, in “Mira”" else "This picture can't be saved", Toast.LENGTH_SHORT).show()
-        }
-      }
-    }
-    Tile(Glyphs.Sleep, "Sleep", Modifier.weight(1f), on = sleep != null) { onOpen(Panel.SLEEP) }
-    Tile(Glyphs.Repeat, "Repeat", Modifier.weight(1f), on = loop != Player.Loop()) { onOpen(Panel.REPEAT) }
-  }
-}
-
 @Composable
 fun LooksPanel(player: Player) {
   val settings by App.app.settings.flow.collectAsState()
@@ -76,32 +60,72 @@ fun LooksPanel(player: Player) {
       player.settings { it.copy(hdr = on, comfort = if (on) Comfort.OFF else it.comfort) }
     }
   }
-  Heading("Sharper")
-  OneOf(listOf(Sharper.OFF to "Off", Sharper.ON to "On", Sharper.DRAWN to "Anime"), settings.sharper) { how -> player.settings { it.copy(sharper = how) } }
-  Note(
-    when (settings.sharper) {
-      Sharper.OFF -> "For small or old videos on a large screen. Uses more battery."
-      Sharper.ON -> "Finer edges and smoother skies. Uses more battery."
-      Sharper.DRAWN -> "Made for anime and cartoons, with Anime4K. Uses a lot of battery. If the video stutters, take “On”."
-    },
-  )
-  Heading("Easy on the eyes")
-  OneOf(listOf(Comfort.OFF to "Off", Comfort.SOFT to "Soft", Comfort.STRONG to "Strong"), settings.comfort) { how -> player.settings { it.copy(comfort = how) } }
-  Note("Warmer colours and less glare, for watching in the dark.")
-  OnOff("Cut off black bars", "Those that are part of the video itself", settings.cutBars) { on -> player.settings { it.copy(cutBars = on) } }
-  OnOff("Light beside the picture", "The colours of the video in its black bars", on = settings.glow) { on -> player.settings { it.copy(glow = on) } }
+  PictureTaste()
+  DecodingSettings()
+  Note(if (decoder.isNullOrEmpty() || decoder == "no") "Now this video is decoded in software." else "Now this video is decoded by the phone's video chip.")
+}
 
-  Heading("Decoding")
-  OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
-    player.settings { it.copy(decoding = how) }
+/** For this video only. */
+@Composable
+fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
+  val shape by player.shape.collectAsState()
+  Heading("On the screen")
+  OneOf(listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch"), if (shape.stretched) "stretch" else if (filled) "fill" else "fit") { how ->
+    if (shape.stretched != (how == "stretch")) player.shape { it.copy(stretched = how == "stretch") }
+    if (filled != (how == "fill")) onFill()
   }
   Note(
-    if (decoder.isNullOrEmpty() || decoder == "no") {
-      "Now in software. It plays nearly everything but uses more battery."
-    } else {
-      "Now by the phone's video chip, which saves battery."
+    when {
+      shape.stretched -> "Fills the screen, but faces get wider or thinner."
+      filled -> "Fills the screen, and cuts off what doesn't fit."
+      else -> "All of the picture."
     },
   )
+  Heading("Shape of the picture")
+  listOf(listOf(null to "As it is", "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
+    OneOf(row, shape.aspect) { aspect -> player.shape { it.copy(aspect = aspect) } }
+  }
+  Note("For videos that look squeezed.")
+  Heading("Turn the picture")
+  OneOf(listOf(0 to "As it is", 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
+  OnOff("Mirror", "Left becomes right, to dance or train along", shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
+  if (shape != Player.Shape()) Quiet("As it was") { player.shape { Player.Shape() } }
+}
+
+private val LETTERS = listOf(
+  null to "Find out", "windows-1256" to "Arabic, Urdu", "windows-1257" to "Baltic", "windows-1250" to "Central European", "GB18030" to "Chinese, simplified", "Big5" to "Chinese, traditional",
+  "windows-1251" to "Cyrillic", "KOI8-R" to "Cyrillic, older", "windows-1253" to "Greek", "windows-1255" to "Hebrew", "Shift_JIS" to "Japanese", "EUC-KR" to "Korean", "windows-874" to "Thai",
+  "windows-1254" to "Turkish", "windows-1258" to "Vietnamese", "windows-1252" to "Western European",
+)
+
+/** What a film has that runs at another speed, as television in Europe does. */
+private const val FASTER_FILM = 25 / 23.976
+
+@Composable
+fun TimingPanel(player: Player) {
+  val delay by player.subtitleDelay.collectAsState()
+  val drift by player.subtitleSpeed.collectAsState()
+  val tracks by player.tracks.collectAsState()
+  val letters by player.letters.collectAsState()
+  Slide("Come", (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) "In time" else String.format(Locale.ROOT, "%.1f s %s", abs(delay), if (delay > 0) "later" else "earlier")) {
+    player.setSubtitleDelay(it / 10.0)
+  }
+  MoreOrLess(
+    "A little", String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
+    { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
+    { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
+  )
+  Heading("Worse the longer it plays")
+  OneOf(listOf(0 to "No", 1 to "Too early", -1 to "Too late"), if (drift > 1.01) 1 else if (drift < 0.99) -1 else 0) { how ->
+    player.setSubtitleSpeed(if (how > 0) FASTER_FILM else if (how < 0) 1 / FASTER_FILM else 1.0)
+  }
+  Note("Some subtitles are made for a version that runs a little faster or slower.")
+  // Those inside of a video say what they are
+  if (tracks.any { it.kind == TrackKind.SUBTITLES && it.selected && it.isText && it.file != null }) {
+    Heading("Strange letters")
+    Pick("Written in", LETTERS, letters) { player.setLetters(it) }
+    Note("For older files that show signs instead of letters.")
+  }
 }
 
 @Composable

@@ -7,6 +7,8 @@ import android.view.Surface
 import com.mira.player.App
 import com.mira.player.data.Comfort
 import com.mira.player.data.Decoding
+import com.mira.player.data.Edge
+import com.mira.player.data.Ink
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Intro
@@ -16,11 +18,11 @@ import com.mira.player.data.Names
 import com.mira.player.data.Sharper
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
+import com.mira.player.data.Shown
 import com.mira.player.data.Skip
 import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
-import com.mira.player.data.Voices
 import com.mira.player.data.with
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
@@ -46,7 +48,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
 /** Plays one video at a time with mpv, and remembers how each was left. */
@@ -154,6 +159,7 @@ class Player(private val app: App) {
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
   val decoder: StateFlow<String?> = mpv.propFlow<String>("hwdec-current")
   val subtitleDelay: StateFlow<Double> = mpv.propFlow<Double>("sub-delay", 0.0)
+  val subtitleSpeed: StateFlow<Double> = mpv.propFlow<Double>("sub-speed", 1.0)
 
   /** Until when subtitles are on because one skipped back to understand something. */
   private val _helpUntilMs = MutableStateFlow<Long?>(null)
@@ -184,6 +190,14 @@ class Player(private val app: App) {
 
   /** Subtitles that were added from a file. */
   private var subtitleFile: String? = null
+  private var subtitleLetters: String?
+    get() = _letters.value
+    set(value) { _letters.value = value }
+  private val _letters = MutableStateFlow<String?>(null)
+  val letters: StateFlow<String?> = _letters.asStateFlow()
+
+  /** The same for sound. */
+  private var soundFile: String? = null
 
   /** Where the subtitles come from that lay next to a video on a PC, by what the engine calls them. */
   private val beside = ConcurrentHashMap<String, Uri>()
@@ -205,6 +219,20 @@ class Player(private val app: App) {
   private var chipGaveUp = false
   private var previewing = false
   private var raised = false
+  private var lastLook: SubtitleLook? = null
+
+  /** For this video only: [aspect] is such as "4:3", [stretched] fills the screen whatever that does to faces. */
+  data class Shape(val aspect: String? = null, val stretched: Boolean = false, val turned: Int = 0, val mirrored: Boolean = false)
+
+  private val _shape = MutableStateFlow(Shape())
+  val shape: StateFlow<Shape> = _shape.asStateFlow()
+
+  /** What was put in the place of a file, and which file that is. */
+  private val replaced = ConcurrentHashMap<String, Replaced>()
+
+  private class Replaced(val source: String, val number: Int?)
+
+  private val checked: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
   @Volatile private var surface: Surface? = null
 
@@ -285,7 +313,7 @@ class Player(private val app: App) {
     // Subtitles with a name like the video's, next to it
     mpv.setOptionString("sub-auto", "fuzzy")
     mpv.setOptionString("sub-file-paths", "subs:Subs:subtitles:Subtitles")
-    mpv.setOptionString("slang", Locale.getDefault().language)
+    mpv.setOptionString("sub-fonts-dir", LetterFiles.folder(app).path)
     mpv.setOptionString("osd-level", "0")
     mpv.setOptionString("volume-max", "150")
     mpv.setOptionString("screenshot-jpeg-quality", "95")
@@ -341,16 +369,40 @@ class Player(private val app: App) {
         if (!paused.value) remember()
       }
     }
-    app.settings.flow.map { it.decoding }.distinctUntilChanged().onEach(::setDecoding).launchIn(scope)
-    app.settings.flow.map { Triple(it.voices, it.evenVolume, it.skipSilence) }.distinctUntilChanged()
-      .onEach { (voices, even, skips) -> setSound(voices, even, skips) }.launchIn(scope)
+    app.settings.flow.map { it.decoding to it.deinterlace }.distinctUntilChanged().onEach { setDecoding(it.first) }.launchIn(scope)
+    app.settings.flow.map { it.deinterlace }.distinctUntilChanged().onEach { on -> ask { put("deinterlace", if (on) "yes" else "no") } }.launchIn(scope)
+    app.settings.flow.map { it.smooth }.distinctUntilChanged().drop(if (app.settings.now.smooth) 0 else 1).onEach(::setSmooth).launchIn(scope)
+    app.settings.flow.map { Sound.filters(it.voices, it.evenVolume, it.skipSilence, Sound.Taste(it.equalizer, it.mono, it.balance, it.headphones)) }.distinctUntilChanged()
+      // While a finger moves a slider, not every step of it
+      .conflate().onEach { filters ->
+        ask { put("af", filters) }
+        delay(80)
+      }.launchIn(scope)
+    app.settings.flow.map { Triple(it.soundLanguage, it.textLanguage, it.shown) }.distinctUntilChanged().onEach { (sound, text, shown) ->
+      ask {
+        put("alang", sound.orEmpty())
+        put("slang", text ?: Locale.getDefault().language)
+        put("subs-with-matching-audio", if (shown == Shown.ON) "yes" else "forced")
+      }
+    }.launchIn(scope)
+    combine(tracks, _loaded) { tracks, loaded -> if (loaded) tracks else emptyList() }.onEach(::makeLegible).launchIn(scope)
     app.settings.flow.map { it.skipSilence }.distinctUntilChanged().onEach(::listen).launchIn(scope)
     combine(app.settings.flow.map { it.learn }.distinctUntilChanged(), tracks) { learn, tracks -> learn && tracks.any { it.kind == TrackKind.SUBTITLES } }
       .onEach { if (it && _loaded.value) readScript() }.launchIn(scope)
     // Subtitles in the bars would be under the light
-    app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { ask { setPropertyBoolean("sub-use-margins", !it) } }.launchIn(scope)
+    app.settings.flow.map { !it.glow && it.subtitleLook.inBars }.distinctUntilChanged().onEach { inBars ->
+      ask {
+        put("sub-use-margins", if (inBars) "yes" else "no")
+        put("sub-ass-force-margins", if (inBars) "yes" else "no")
+      }
+    }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
-    app.settings.flow.map { it.sharper to it.comfort }.distinctUntilChanged().onEach { (sharper, comfort) -> setPicture(sharper, comfort) }.launchIn(scope)
+    combine(app.settings.flow.map { Triple(it.sharper, it.comfort, it.picture) }.distinctUntilChanged(), _shape.map { it.mirrored }.distinctUntilChanged()) { (sharper, comfort, look), mirrored ->
+      Triple(sharper, comfort, Shaders.look(look, mirrored))
+    }.conflate().onEach { (sharper, comfort, look) ->
+      setPicture(sharper, comfort, look)
+      delay(80)
+    }.launchIn(scope)
     combine(gamma, app.settings.flow.map(::wantsHdr).distinctUntilChanged(), _loaded) { gamma, wanted, loaded -> if (loaded && gamma != null) wanted && Light.isHdr(gamma) else null }
       .filterNotNull().onEach { ask { shine(it) } }.launchIn(scope)
     scope.launch(Dispatchers.Default) {
@@ -388,6 +440,8 @@ class Player(private val app: App) {
       setDecoding(app.settings.now.decoding)
     }
     subtitleFile = null
+    subtitleLetters = null
+    soundFile = null
     beside.clear()
     _recapUntilMs.value = null
     skipped.clear()
@@ -395,14 +449,19 @@ class Player(private val app: App) {
     _away.value = null
     _loop.value = Loop()
     _crop.value = null
+    replaced.clear()
+    checked.clear()
+    val reshaped = _shape.value != Shape()
+    _shape.value = Shape()
     val soundOnly = _soundOnly.value
     val open = {
       ask {
         // Here, because how the one before was left is only written down by now
         val seen = app.seen.now[video.key]
-        _away.value = if (fromStart) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
+        _away.value = if (fromStart || !app.settings.now.goOn) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
         val source = video.source(app) ?: return@ask onTrouble(null)
-        val start = if (fromStart || seen == null || seen.done) 0L else seen.positionMs
+        val settings = app.settings.now
+        val start = if (fromStart || seen == null || seen.done || !settings.goOn) 0L else seen.positionMs
         goingToMs = start
         setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
         setPropertyString("vid", if (soundOnly) "no" else "auto")
@@ -413,8 +472,10 @@ class Player(private val app: App) {
         setPropertyString("loop-file", "no")
         setPropertyString("video-crop", "")
         // Added files are only there once the video is open
-        setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: "auto")
-        _speed.value = seen?.speed ?: 1.0
+        setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: if (settings.shown == Shown.OFF) "no" else "auto")
+        setPropertyString("sub-speed", (seen?.subtitleSpeed ?: 1.0).toString())
+        _speed.value = seen?.speed ?: settings.startSpeed
+        if (reshaped) shape(Shape())
         setPropertyDouble("speed", _speed.value)
         setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
         setPropertyDouble("video-zoom", 0.0)
@@ -439,7 +500,8 @@ class Player(private val app: App) {
     step("open")
     _loaded.value = true
     val seen = app.seen.now[video.key]
-    seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
+    seen?.subtitleFile?.let { addSubtitles(Uri.parse(it), seen.letters) }
+    seen?.soundFile?.let { addSound(Uri.parse(it)) }
     if (video.far) addFromPc(video, seen)
     session.show(video)
     ask {
@@ -618,6 +680,37 @@ class Player(private val app: App) {
     setPropertyDouble("video-pan-y", y.toDouble())
   }
 
+  // Its shape
+
+  fun shape(how: (Shape) -> Shape) {
+    val new = how(_shape.value)
+    _shape.value = new
+    // Bars that were found are somewhere else now
+    cut(null)
+    ask { shape(new) }
+  }
+
+  private fun MPV.shape(new: Shape) {
+    put("video-aspect-override", new.aspect ?: "-1")
+    put("keepaspect", if (new.stretched) "no" else "yes")
+    put("video-rotate", "${new.turned}")
+  }
+
+  /** Tells the log if the engine doesn't take something. Everything here is meant to work. */
+  private fun MPV.put(name: String, value: String) {
+    if (setPropertyString(name, value) < 0) Log.e(TAG, "the engine refuses $name=$value")
+  }
+
+  /** Mixes two pictures where the screen shows one between them. */
+  private fun setSmooth(on: Boolean) = ask {
+    @Suppress("DEPRECATION")
+    val times = runCatching { app.getSystemService(android.view.WindowManager::class.java).defaultDisplay.refreshRate }.getOrDefault(60f)
+    put("override-display-fps", if (on) times.toString() else "0")
+    put("tscale", "oversample")
+    put("interpolation", if (on) "yes" else "no")
+    put("video-sync", if (on) "display-resample" else "audio")
+  }
+
   // How the picture looks
 
   /** Less glare and full brightness don't go together. */
@@ -665,11 +758,11 @@ class Player(private val app: App) {
     setPropertyString("vid", "auto")
   }
 
-  private fun setPicture(sharper: Sharper, comfort: Comfort) = ask {
+  private fun setPicture(sharper: Sharper, comfort: Comfort, look: String?) = ask {
     setPropertyString("scale", if (sharper == Sharper.OFF) "bilinear" else "ewa_lanczossharp")
     setPropertyString("cscale", if (sharper == Sharper.OFF) "bilinear" else "spline36")
     setPropertyBoolean("deband", sharper != Sharper.OFF)
-    setPropertyString("glsl-shaders", Shaders.paths(app, Shaders.names(sharper, comfort)))
+    put("glsl-shaders", listOfNotNull(Shaders.paths(app, Shaders.names(sharper, comfort)).ifEmpty { null }, look?.let { Shaders.file(app, it) }).joinToString(":"))
   }
 
   /** Cuts the black bars off that are part of the video. */
@@ -770,6 +863,7 @@ class Player(private val app: App) {
     chipWatch?.cancel()
     // Without a screen, the picture comes back with the next one
     if (on || surface != null) ask { setPropertyString("vid", if (on) "no" else "auto") }
+    if (!on && surface != null && _loaded.value && !paused.value) watchTheChip()
     Background.set(app, on)
   }
 
@@ -975,14 +1069,84 @@ class Player(private val app: App) {
   /** In another language, above. Null for none. */
   fun chooseSecond(id: Int?) = ask { setPropertyString("secondary-sid", id?.toString() ?: "no") }
 
-  fun addSubtitles(uri: Uri) {
+  /** [letters] is the encoding, if it was picked by hand. */
+  fun addSubtitles(uri: Uri, letters: String? = null) {
     _helpUntilMs.value = null
     val video = _video.value
     ask {
       val source = uri.source(app) ?: return@ask
-      if (command("sub-add", source, "select") >= 0) scope.launch { if (_video.value === video) subtitleFile = uri.toString() }
+      val legible = legible(source, uri, letters)
+      if (command("sub-add", legible ?: source, "select") >= 0) scope.launch {
+        if (_video.value !== video) return@launch
+        subtitleFile = uri.toString()
+        subtitleLetters = letters
+      }
     }
   }
+
+  /** Sound from a file of its own, such as another language. */
+  fun addSound(uri: Uri) {
+    val video = _video.value
+    ask {
+      val source = uri.source(app) ?: return@ask
+      if (command("audio-add", source, "select") >= 0) scope.launch { if (_video.value === video) soundFile = uri.toString() }
+    }
+  }
+
+  // Letters from before there was UTF-8, which the engine doesn't know
+
+  /** A copy that the engine can read, or null if it can read the file itself. */
+  private fun legible(source: String, uri: Uri?, letters: String?): String? = runCatching {
+    checked += source
+    val file = File(source)
+    val bytes = (if (file.canRead()) file.readBytes() else uri?.bytes(app)) ?: return null
+    // Pictures of letters, or something else that isn't text
+    if (bytes.size > 8 * 1024 * 1024 || bytes.take(1000).count { it == 0.toByte() } > 5 || (letters == null && Lines.isPlain(bytes))) return null
+    val name = (uri?.lastPathSegment ?: source).substringAfterLast('/').ifEmpty { "subtitles.srt" }
+    val copy = app.cacheDir.resolve("letters/${letters ?: "found"}-${source.hashCode().toUInt()}").apply { mkdirs() }.resolve(name)
+    copy.writeText(Lines.decode(bytes, letters))
+    checked += copy.path
+    Log.i(TAG, "letters of subtitles made readable")
+    copy.path
+  }.onFailure { Log.w(TAG, "can't look at the letters of the subtitles", it) }.getOrNull()
+
+  /** Files next to the video, which the engine found by itself. */
+  private fun makeLegible(tracks: List<Track>) {
+    val video = _video.value ?: return
+    val new = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText && it.file != null && it.file !in checked }
+    if (new.isEmpty()) return
+    checked += new.mapNotNull { it.file }
+    ask {
+      for (track in new) {
+        val source = track.file ?: continue
+        val copy = legible(source, beside[source], null) ?: continue
+        if (_video.value !== video) return@ask
+        replace(track, copy, source)
+      }
+    }
+  }
+
+  private fun MPV.replace(track: Track, copy: String, source: String) {
+    replaced[copy] = Replaced(source, track.id)
+    beside[source]?.let { beside[copy] = it }
+    if (command("sub-add", copy, if (track.selected) "select" else "auto", track.title.orEmpty(), track.language.orEmpty()) >= 0) command("sub-remove", track.id.toString())
+  }
+
+  /** The encoding by hand, for when what is shown makes no sense. Null lets the app find it. */
+  fun setLetters(letters: String?) {
+    val track = tracks.value.firstOrNull { it.kind == TrackKind.SUBTITLES && it.selected } ?: return
+    val file = track.file ?: return
+    val added = subtitleFile?.let(Uri::parse)
+    val source = replaced[file]?.source ?: file
+    subtitleLetters = letters
+    ask {
+      val copy = legible(source, beside[source] ?: added, letters) ?: source
+      replace(track, copy, source)
+      replaced[copy] = Replaced(source, replaced[file]?.number ?: track.id)
+    }
+  }
+
+  fun setSubtitleSpeed(times: Double) = ask { put("sub-speed", times.toString()) }
 
   /** On the phone the engine finds the subtitles next to a video by itself. On a PC it can't look. */
   private fun addFromPc(video: Video, seen: Seen?) {
@@ -1023,12 +1187,11 @@ class Player(private val app: App) {
     ask { setPropertyString("sid", "no") }
   }
 
-  private fun setSound(voices: Voices, even: Boolean, listen: Boolean) = ask { setPropertyString("af", Sound.filters(voices, even, listen)) }
-
   private fun setDecoding(how: Decoding) = ask {
     // The engine goes over to software by itself where the chip can't
     setPropertyString("hwdec-codecs", if (how == Decoding.HARDWARE) "all" else "h264,vc1,hevc,vp8,vp9,av1,mpeg2video")
-    setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else "mediacodec,mediacodec-copy")
+    // What is to be changed has to come back from the chip
+    setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else if (app.settings.now.deinterlace) "mediacodec-copy" else "mediacodec,mediacodec-copy")
   }
 
   /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
@@ -1036,8 +1199,9 @@ class Player(private val app: App) {
     chipWatch?.cancel()
     chipWatch = scope.launch {
       delay(6_000)
-      val local = _video.value?.uri?.scheme.let { it == "content" || it == "file" }
-      if (!local || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
+      // What comes from far away may only be late
+      val here = _video.value?.streamed != true || (_loaded.value && !waiting.value)
+      if (!here || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
       Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
       chipGaveUp = true
       val to = goingToMs
@@ -1055,17 +1219,39 @@ class Player(private val app: App) {
     setLook(app.settings.now.subtitleLook)
   }
 
+  /** Some things are only looked at when a track begins. */
+  private fun MPV.again(what: String) {
+    val now = getPropertyString(what)?.takeIf { it != "no" && it != "auto" } ?: return
+    setPropertyString(what, "no")
+    setPropertyString(what, now)
+  }
+
   private fun setLook(look: SubtitleLook) {
-    val position = if (raised) minOf(look.position, 70) else look.position
+    val last = lastLook
+    lastLook = look
+    val position = if (look.atTop) 100 else if (raised) minOf(look.position, 70) else look.position
     val comfort = app.settings.now.comfort
     ask {
       setPropertyDouble("sub-scale", look.scale)
       setPropertyInt("sub-pos", position)
+      put("sub-align-y", if (look.atTop) "top" else "bottom")
+      // Below the title, while that is there
+      put("sub-margin-y", if (look.atTop && raised) "130" else "34")
       // White letters would be the brightest thing on the screen
-      setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else if (comfort != Comfort.OFF) "#FFE8CFA8" else "#FFFFFFFF")
-      setPropertyString("sub-border-style", if (look.box) "background-box" else "outline-and-shadow")
-      setPropertyString("sub-back-color", if (look.box) "#B0000000" else "#00000000")
+      put("sub-color", if (look.colour == Ink.WHITE && comfort != Comfort.OFF) "#FFE8CFA8" else SubtitleInks.of(look.colour))
+      put("sub-border-style", if (look.border == Edge.BOX) "background-box" else "outline-and-shadow")
+      put("sub-back-color", if (look.border == Edge.BOX) "#B0000000" else "#FF000000")
+      put("sub-outline-size", when (look.border) { Edge.OUTLINE, Edge.BOX -> "1.65"; Edge.SHADOW, Edge.NONE -> "0" })
+      put("sub-shadow-offset", when (look.border) { Edge.SHADOW -> "3"; Edge.BOX -> "4"; else -> "0" })
       setPropertyBoolean("sub-bold", look.bold)
+      put("sub-font", LetterFiles.nameOf(look.letters))
+      // 960 is the whole width of what the engine measures in, and there is one at each side
+      put("sub-margin-x", "${maxOf(19, 480 * (100 - look.width) / 100)}")
+      put("sub-ass-style-overrides", if (look.wrap) "WrapStyle=0" else "WrapStyle=2")
+      put("sub-ass-override", if (look.everywhere) "force" else "scale")
+      put("sub-filter-sdh", if (look.onlySpeech) "yes" else "no")
+      put("sub-filter-sdh-harder", if (look.onlySpeech) "yes" else "no")
+      if (last != null && (last.wrap != look.wrap || last.onlySpeech != look.onlySpeech)) again("sid")
     }
   }
 
@@ -1078,6 +1264,8 @@ class Player(private val app: App) {
     val helping = _helpUntilMs.value != null
     val ended = done || _ended.value
     val file = subtitleFile
+    val letters = subtitleLetters
+    val sound = soundFile
     ask {
       val position = ms(prop["time-pos"])
       val finished = ended || Seen.isDone(position, duration)
@@ -1086,9 +1274,13 @@ class Player(private val app: App) {
         durationMs = duration,
         at = System.currentTimeMillis(),
         done = finished,
-        audio = getPropertyString("aid")?.takeIf { it != "auto" },
-        subtitles = if (helping) "no" else getPropertyString("sid")?.takeIf { it != "auto" },
+        // Its number means nothing before the file is added again
+        audio = if (sound != null) null else getPropertyString("aid")?.takeIf { it != "auto" },
+        subtitles = if (helping) "no" else getPropertyString("sid")?.takeIf { it != "auto" }?.let(::numberInVideo),
         subtitleFile = file,
+        letters = letters,
+        soundFile = sound,
+        subtitleSpeed = getPropertyDouble("sub-speed") ?: 1.0,
         secondSubtitles = getPropertyString("secondary-sid")?.takeIf { it != "no" && it != "auto" },
         speed = _speed.value,
         hdr = Light.isHdr(getPropertyString("video-params/gamma")) || (_soundOnly.value && app.seen.now[video.key]?.hdr == true),
@@ -1096,6 +1288,18 @@ class Player(private val app: App) {
       )
       app.seen.change { all -> all.with(video.key, seen) }
     }
+  }
+
+  /** A track that was put in the place of another goes by the number of that one, which is there when the video opens. */
+  private fun numberInVideo(id: String): String =
+    tracks.value.firstOrNull { it.kind == TrackKind.SUBTITLES && "${it.id}" == id }?.file?.let { replaced[it]?.number }?.toString() ?: id
+
+  /** All that the engine itself can decode and open: the names of codecs, and of kinds of files. */
+  suspend fun abilities(): Pair<List<String>, List<String>> = withContext(engine.asCoroutineDispatcher()) {
+    val codecs = mpv.getPropertyNode("decoder-list")?.asArray().orEmpty().mapNotNull { it["codec"]?.asString() }.distinct().sorted()
+    val files = mpv.getPropertyNode("demuxer-lavf-list")?.asArray().orEmpty().mapNotNull { it.asString() }.distinct().sorted()
+    codecs.chunked(120).forEach { Log.i(TAG, "can decode ${it.joinToString(",")}") }
+    codecs to files
   }
 
   /** For the page of details. */

@@ -33,6 +33,7 @@ internal object Join {
     // By the reel and the number of its track, so that every stretch finds them again
     val tracks = LinkedHashMap<String, Int>()
     val last = HashMap<Int, Long>()
+    val steps = HashMap<Int, Long>()
     val clocks = ArrayList<Double>()
     var started = false
     try {
@@ -60,8 +61,10 @@ internal object Join {
             val track = one.tracks[one.source.sampleTrackIndex]
             if (track != null) {
               var time = (one.source.sampleTime + starts.getValue(one)).coerceAtLeast(0)
-              // Sound that goes backwards isn't accepted
-              if (one.source.sampleTrackIndex in one.sounds) time = maxOf(time, (last[track] ?: -1) + 1)
+              // Sound that goes backwards isn't accepted, nor two pieces of it at the same time. Where Android mixes that up, it goes on as before
+              if (one.source.sampleTrackIndex in one.sounds) last[track]?.let { before ->
+                if (time < before + 1_000) time = before + (steps[track] ?: 1_000) else steps[track] = minOf(time - before, 100_000)
+              }
               last[track] = time
               val size = one.source.readSampleData(buffer, 0)
               if (size > 0) {

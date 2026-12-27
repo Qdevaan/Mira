@@ -117,6 +117,9 @@ fun TextStyle.atMost(scale: Float): TextStyle {
   return if (now <= scale) this else copy(fontSize = fontSize * (scale / now), lineHeight = lineHeight * (scale / now))
 }
 
+/** For samples of letters whose size one sets. */
+fun TextStyle.times(scale: Float): TextStyle = copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
+
 val TextStyle.strong: TextStyle get() = copy(fontWeight = FontWeight.SemiBold)
 
 @Immutable

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.mira.player.App
 import com.mira.player.data.Links
-import com.mira.player.data.Offering
 import com.mira.player.data.Offerings
 import com.mira.player.data.Seen
 import com.mira.player.data.Video
@@ -66,7 +65,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   val downloads by App.app.downloads.all.collectAsState()
   val now by App.app.downloads.now.collectAsState()
   val videos by App.app.library.videos.collectAsState()
-  var offering by remember { mutableStateOf<Offering?>(null) }
+  val offering by App.app.offered.collectAsState()
   var looking by remember { mutableStateOf(false) }
   var removing by remember { mutableStateOf<Download?>(null) }
   // Without it, downloads go on, but nobody sees how far they are
@@ -91,7 +90,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
     looking = true
     checking = scope.launch {
       try {
-        offering = withContext(Dispatchers.IO) { Offerings.of(address, Build.VERSION.SDK_INT >= 34) }
+        App.app.offered.value = withContext(Dispatchers.IO) { Offerings.of(address, Build.VERSION.SDK_INT >= 34) }
       } catch (stopped: CancellationException) {
         throw stopped
       } catch (failed: Exception) {
@@ -99,16 +98,20 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
       }
       checking = null
       looking = false
+      // Not before: turning the phone in the meantime makes this page anew, which then has to know
+      App.app.wanted.value = null
     }
   }
 
   LaunchedEffect(wanted) {
     val link = wanted ?: return@LaunchedEffect
-    App.app.wanted.value = null
-    if (link.isEmpty()) return@LaunchedEffect
-    offering = null
-    change(link)
-    load()
+    App.app.offered.value = null
+    if (link.isEmpty()) {
+      App.app.wanted.value = null
+    } else {
+      change(link)
+      load()
+    }
   }
 
   fun go() {
@@ -121,10 +124,10 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   }
 
   offering?.let { found ->
-    BackHandler { offering = null }
-    return ChoosePage(found, { offering = null }) { name, picture, sounds, subtitles, online ->
+    BackHandler { App.app.offered.value = null }
+    return ChoosePage(found, { App.app.offered.value = null }) { name, picture, sounds, subtitles, online ->
       App.app.downloads.add(found, name, picture, sounds, subtitles, online)
-      offering = null
+      App.app.offered.value = null
       change("")
       if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) tell.launch(Manifest.permission.POST_NOTIFICATIONS)
       if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) tell.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)

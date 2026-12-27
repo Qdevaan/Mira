@@ -24,9 +24,9 @@ internal object Web {
    * Also follows from http to https and back, which Java doesn't.
    * [from] and [to], which belongs to it, are asked for. Not every server cares. With [same] only if the file is still the same.
    */
-  fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null): HttpURLConnection {
+  fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null, extra: Map<String, String> = emptyMap()): HttpURLConnection {
     var at = address
-    repeat(8) {
+    repeat(8) { step ->
       if (!isWeb(at)) throw Trouble("Only links that begin with http:// or https:// can be downloaded.")
       val connection = URL(at).openConnection() as HttpURLConnection
       connection.connectTimeout = WAIT
@@ -34,6 +34,8 @@ internal object Web {
       connection.instanceFollowRedirects = false
       connection.setRequestProperty("User-Agent", AGENT)
       connection.setRequestProperty("Accept-Encoding", "identity")
+      // Only for the server they are meant for. Where it sends one on to, a password has no business
+      if (step == 0) extra.forEach { (name, value) -> connection.setRequestProperty(name, value) }
       if (from > 0 || to >= 0) {
         connection.setRequestProperty("Range", "bytes=$from-${if (to >= 0) to else ""}")
         if (same != null) connection.setRequestProperty("If-Range", same)

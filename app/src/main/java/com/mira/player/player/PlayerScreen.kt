@@ -1,6 +1,8 @@
 package com.mira.player.player
 
 import android.graphics.Rect
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -43,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -64,10 +67,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import com.mira.player.App
 import com.mira.player.data.Library
+import com.mira.player.data.PictureLook
+import com.mira.player.data.Shortcut
 import com.mira.player.data.Skip
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
+import com.mira.player.ui.EqualizerSettings
 import com.mira.player.ui.Glyphs
+import com.mira.player.ui.MOST_SHORTCUTS
+import com.mira.player.ui.PictureColours
+import com.mira.player.ui.PlayerHabits
+import com.mira.player.ui.SubtitleLanguages
+import com.mira.player.ui.SubtitleLetters
+import com.mira.player.ui.Beginnings
+import com.mira.player.ui.iconOf
+import com.mira.player.ui.nameOf
+import com.mira.player.ui.times
 import com.mira.player.ui.Instead
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Over
@@ -83,6 +98,7 @@ import com.mira.player.ui.appPage
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.strong
+import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -102,9 +118,6 @@ interface Frame {
   /** Null when the phone has no floating windows. */
   val float: (() -> Unit)?
 }
-
-private const val HIDE_AFTER_MS = 3_500L
-private const val FASTER = 2.0
 
 /** What is shown for a moment because of a gesture. */
 private sealed interface Sign {
@@ -168,7 +181,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
   LaunchedEffect(controls, touched, paused, panel, target != null, ended, trouble, soundOnly) {
     if (controls && !soundOnly && !paused && panel == null && target == null && !ended && trouble == null) {
-      delay(HIDE_AFTER_MS)
+      delay(settings.hideAfter * 1000L)
       controls = false
     }
   }
@@ -214,6 +227,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     override fun doubleTap(side: Int) {
       if (locked) return
+      if (!settings.doubleTap) return tap()
       haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
       if (side == 0) return player.toggle()
       val seconds = App.app.settings.now.skipSeconds
@@ -224,25 +238,32 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     override fun hold(on: Boolean) {
       if (locked || !loaded) return
-      if (on && !paused) {
+      if (on && !paused && settings.holdSpeed > 0) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         speedBefore = player.speed.value
         faster = true
-        player.setSpeed(FASTER)
+        player.setSpeed(settings.holdSpeed)
       } else if (!on && faster) {
         faster = false
         player.setSpeed(speedBefore)
       }
     }
 
-    override fun brighter(by: Float) {
-      if (locked) return
+    override fun brighter(by: Float) = level(by, volume = settings.swapSides)
+
+    override fun louder(by: Float) = level(by, volume = !settings.swapSides)
+
+    private fun level(by: Float, volume: Boolean) {
+      if (locked || !settings.swipeLevels) return
+      if (volume) volumeBy(by) else brightnessBy(by)
+    }
+
+    private fun brightnessBy(by: Float) {
       frame.brightness = (frame.brightness + by * 1.4f).coerceIn(0.01f, 1f)
       sign = Sign.Level(Glyphs.Brightness, frame.brightness)
     }
 
-    override fun louder(by: Float) {
-      if (locked) return
+    private fun volumeBy(by: Float) {
       val boost = player.boost.value
       // Where the phone's own volume ends, the player makes it louder still
       if (boost > 1f || (by > 0 && frame.volume >= 1f)) {
@@ -260,6 +281,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         swiped += by
         return
       }
+      if (!settings.swipeSeek) return
       // From one side to the other is a minute and a half, or all of a short video
       val whole = minOf(duration, 90_000L)
       target = ((target ?: position.value) + (by * whole).toLong()).coerceIn(0, duration)
@@ -279,7 +301,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
 
     override fun zoom(by: Float, shift: Offset) {
-      if (!locked) zoomTo(zoom * by, shift)
+      if (!locked && settings.pinch) zoomTo(zoom * by, shift)
     }
 
     override fun lifted() {
@@ -288,6 +310,24 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
   }
   val on by rememberUpdatedState(touches)
+
+  val context = LocalContext.current
+  val doings = Doings(
+    filled = zoom > 1.01f && abs(zoom - filling) < 0.02f,
+    lock = {
+      panel = null
+      locked = true
+      look()
+    },
+    rotate = frame::rotate,
+    float = frame.float?.let { float ->
+      {
+        panel = null
+        float()
+      }
+    },
+    fill = { if (zoom > 1.01f) zoomTo(1f) else zoomTo(filling) },
+  )
 
   Box(Modifier.fillMaxSize().background(Over.ground).onSizeChanged { screen = it }) {
     picture()
@@ -307,7 +347,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     if (waiting || (!loaded && trouble == null)) Waiting(video, Modifier.align(Alignment.Center))
 
-    Signs(sign, faster, help != null && settings.helpWhenSkippingBack)
+    Signs(sign, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack)
 
     AnimatedVisibility(controls && locked, Modifier.align(Alignment.BottomCenter), enter = appear, exit = vanish) {
       Unlock {
@@ -331,7 +371,43 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       showing && target == null, Modifier.align(Alignment.TopCenter),
       enter = appear + slideInVertically(tween(Motion.NORMAL)) { -it }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { -it },
     ) {
-      TopBar(video, Chapter.at(chapters, position.value)?.takeIf { chapters.size > 1 }?.title, frame::close) { panel = Panel.CHAPTERS }
+      TopBar(video, Chapter.at(chapters, position.value)?.takeIf { chapters.size > 1 }?.title, frame::close, { panel = Panel.CHAPTERS }) {
+        val speed by player.speed.collectAsState()
+        val sleep by player.sleep.collectAsState()
+        val loop by player.loop.collectAsState()
+        // On a narrow screen the title needs its place
+        val most = if (screen.width > screen.height) MOST_SHORTCUTS else 2
+        settings.shortcuts.filter { it != Shortcut.FLOAT || doings.float != null }.filter { it != Shortcut.SNAPSHOT || (video?.hidden != true && !soundOnly) }.take(most).forEach { one ->
+          val on = when (one) {
+            Shortcut.SPEED -> speed != 1.0
+            Shortcut.FILL -> doings.filled
+            Shortcut.SOUND_ONLY -> soundOnly
+            Shortcut.SLEEP -> sleep != null
+            Shortcut.REPEAT -> loop != Player.Loop()
+            Shortcut.PICTURE -> settings.picture != PictureLook()
+            Shortcut.EQUALIZER -> settings.equalizer.any { it != 0 }
+            else -> false
+          }
+          Tap(iconOf(one), nameOf(one), tint = if (on) colours.accent else Over.text) {
+            touched++
+            when (one) {
+              Shortcut.SPEED -> panel = Panel.SPEED
+              Shortcut.FILL -> doings.fill()
+              Shortcut.LOCK -> doings.lock()
+              Shortcut.ROTATE -> doings.rotate()
+              Shortcut.FLOAT -> doings.float?.invoke()
+              Shortcut.SNAPSHOT -> snapshot(context, player)
+              Shortcut.SOUND_ONLY -> player.setSoundOnly(!soundOnly)
+              Shortcut.SLEEP -> panel = Panel.SLEEP
+              Shortcut.REPEAT -> panel = Panel.REPEAT
+              Shortcut.BOOKMARKS -> panel = Panel.MARKS
+              Shortcut.PICTURE -> panel = Panel.COLOURS
+              Shortcut.EQUALIZER -> panel = Panel.EQUALIZER
+            }
+          }
+        }
+        if (settings.clock) ClockAndBattery()
+      }
     }
     AnimatedVisibility(
       (showing || target != null) && !locked && trouble == null, Modifier.align(Alignment.BottomCenter),
@@ -345,7 +421,12 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         },
         onPrevious = player::playPrevious, onNext = player::playNext,
         onSubtitles = { panel = Panel.SUBTITLES }, onMore = { panel = Panel.MORE },
-        now = clock(target ?: position.value), whole = clock(duration),
+        now = clock(target ?: position.value),
+        whole = if (settings.remaining) "−" + clock((duration - (target ?: position.value)).coerceAtLeast(0)) else clock(duration),
+        onWhole = {
+          touched++
+          player.settings { it.copy(remaining = !it.remaining) }
+        },
       ) { modifier ->
         Timeline(
           positionMs = target ?: position.value, durationMs = duration, chapters = chapters, dragging = target != null, loadedMs = loadedMs,
@@ -395,32 +476,25 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       onBack = panel?.behind?.let { behind -> { panel = behind } },
     ) { which ->
       when (which) {
-        Panel.SUBTITLES -> SubtitlesAndSound(
-          player,
-          onMoveSubtitles = {
+        Panel.SUBTITLES -> SubtitlesAndSound(player) { panel = it }
+        Panel.MORE -> More(player, doings) { panel = it }
+        Panel.LETTERS -> {
+          SubtitleLetters {
             panel = null
             movingSubtitles = true
             player.findSubtitles()
-          },
-          onOpen = { panel = it },
-        )
-        Panel.MORE -> More(
-          player, filled = zoom > 1.01f && abs(zoom - filling) < 0.02f,
-          onLock = {
-            panel = null
-            locked = true
-            look()
-          },
-          onRotate = frame::rotate,
-          onFloat = frame.float?.let { float ->
-            {
-              panel = null
-              float()
-            }
-          },
-          onFill = { if (zoom > 1.01f) zoomTo(1f) else zoomTo(filling) },
-          onOpen = { panel = it },
-        )
+          }
+          SubtitleLanguages()
+        }
+        Panel.TIMING -> TimingPanel(player)
+        Panel.EQUALIZER -> EqualizerSettings()
+        Panel.COLOURS -> PictureColours()
+        Panel.SHAPE -> ShapePanel(player, doings.filled, doings.fill)
+        Panel.SPEED -> SpeedSettings(player)
+        Panel.HABITS -> {
+          PlayerHabits()
+          Beginnings()
+        }
         Panel.CHAPTERS -> ChapterList(player) { panel = null }
         Panel.DETAILS -> Details(player)
         Panel.SAID -> WhatWasSaid(player) { panel = null }
@@ -458,7 +532,21 @@ private fun Waiting(video: Video?, modifier: Modifier) {
 private fun Modifier.solid() = background(Over.bar).pointerInput(Unit) { detectTapGestures { } }
 
 @Composable
-private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapter: () -> Unit) {
+private fun ClockAndBattery() {
+  val context = LocalContext.current
+  val now by produceState("") {
+    while (true) {
+      val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+      value = DateFormat.getTimeFormat(context).format(Date()) + if (battery in 0..100) " · $battery%" else ""
+      delay(10_000)
+    }
+  }
+  Text(now, Modifier.padding(horizontal = Space.s), color = Over.muted, style = Type.label, maxLines = 1)
+}
+
+/** [end] are the buttons that one picked for it. */
+@Composable
+private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapter: () -> Unit, end: @Composable () -> Unit) {
   val tidy = video?.tidy
   val episode = tidy?.isEpisode == true && tidy.title.isNotEmpty()
   Row(
@@ -477,6 +565,7 @@ private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapt
         contentAlignment = Alignment.CenterEnd,
       ) { Text(chapter, color = Over.muted, style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
+    end()
   }
 }
 
@@ -485,7 +574,7 @@ private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapt
 private fun Controls(
   paused: Boolean, ended: Boolean, loaded: Boolean, hasPrevious: Boolean, hasNext: Boolean,
   onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSubtitles: () -> Unit, onMore: () -> Unit,
-  now: String, whole: String, timeline: @Composable (Modifier) -> Unit,
+  now: String, whole: String, onWhole: () -> Unit, timeline: @Composable (Modifier) -> Unit,
 ) {
   Column(Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(top = Space.xs, bottom = Space.xs)) {
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.xs)) {
@@ -506,7 +595,10 @@ private fun Controls(
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
       Text(now, Modifier.widthIn(min = Size.time), color = Over.text, style = Type.label)
       timeline(Modifier.weight(1f))
-      Text(whole, Modifier.widthIn(min = Size.time), color = Over.muted, style = Type.label, textAlign = TextAlign.End)
+      Box(
+        Modifier.widthIn(min = Size.time).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = "What is left, or how long it is", role = Role.Button, onClick = onWhole),
+        contentAlignment = Alignment.CenterEnd,
+      ) { Text(whole, color = Over.muted, style = Type.label, textAlign = TextAlign.End, maxLines = 1) }
     }
   }
 }
@@ -528,7 +620,7 @@ private fun Brief(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 }
 
 @Composable
-private fun BoxScope.Signs(sign: Sign?, faster: Boolean, helping: Boolean) {
+private fun BoxScope.Signs(sign: Sign?, faster: Double?, helping: Boolean) {
   val above = Modifier.align(Alignment.TopCenter).padding(top = Space.xl)
   when (sign) {
     is Sign.Level -> Brief(above) {
@@ -544,10 +636,10 @@ private fun BoxScope.Signs(sign: Sign?, faster: Boolean, helping: Boolean) {
       Icon(if (sign.side < 0) Glyphs.Rewind else Glyphs.Forward, null, Modifier.size(Size.icon), tint = Over.text)
       Text("${sign.seconds} s", color = Over.text, style = Type.title)
     }
-    null -> if (faster || helping) {
+    null -> if (faster != null || helping) {
       Brief(above) {
-        Icon(if (faster) Glyphs.Forward else Glyphs.Subtitles, null, Modifier.size(Size.icon), tint = Over.text)
-        Text(if (faster) "2× while you hold" else "Subtitles for this part", color = Over.text, style = Type.label.strong)
+        Icon(if (faster != null) Glyphs.Forward else Glyphs.Subtitles, null, Modifier.size(Size.icon), tint = Over.text)
+        Text(if (faster != null) "${times(faster)} while you hold" else "Subtitles for this part", color = Over.text, style = Type.label.strong)
       }
     }
   }
@@ -642,7 +734,7 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
   Box(
     Modifier.fillMaxSize().pointerInput(Unit) {
       detectTransformGestures { _, pan, zoom, _ ->
-        place = (place + pan.y / size.height * 100).coerceIn(5f, 100f)
+        place = (place + pan.y / size.height * 100).coerceIn(SubtitleLook.TOP - 5f, 100f)
         change(now.copy(position = place.roundToInt(), scale = (now.scale * zoom).coerceIn(0.4, 3.0)))
       }
     },
