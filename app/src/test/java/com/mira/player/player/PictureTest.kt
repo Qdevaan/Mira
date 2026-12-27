@@ -50,6 +50,12 @@ class PictureTest {
   }
 
   @Test
+  fun `subtitles in the lower bar are no picture`() {
+    val bars = Bars.of(picture { x, y -> (y < 20 || y >= 140) && !(x in 40..120 && y in 146..152) })!!
+    assertEquals("1920x812+0+134", bars.crop(1920, 1080))
+  }
+
+  @Test
   fun `numbers are even, as every decoder wants them`() {
     val (width, height, x, y) = Regex("""(\d+)x(\d+)\+(\d+)\+(\d+)""").matchEntire(Bars.of(picture { _, r -> r < 23 || r >= 137 })!!.crop(1279, 719)!!)!!.destructured
     assertEquals(1279, width.toInt() + 2 * x.toInt())

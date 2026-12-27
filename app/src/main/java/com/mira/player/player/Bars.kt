@@ -36,12 +36,16 @@ data class Bars(val left: Float, val top: Float, val right: Float, val bottom: F
       fun lit(pixel: Int) = maxOf(pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF) > DARK
       // A few bright dots, such as a channel's logo, are no picture
       val enough = size / 20
-      val rows = (0 until size).filter { y -> (0 until size).count { x -> lit(pixels[y * size + x]) } > enough }
+      val inRow = IntArray(size) { y -> (0 until size).count { x -> lit(pixels[y * size + x]) } }
+      val rows = (0 until size).filter { y -> inRow[y] > enough }
       val columns = (0 until size).filter { x -> (0 until size).count { y -> lit(pixels[y * size + x]) } > enough }
       if (rows.size < size / 4 || columns.size < size / 4) return null
+      // Subtitles are often in the lower bar, and fill only a part of it. So below, the picture is what fills more than that. That this isn't
+      // just a dark scene is told by the upper bar, because no more is cut off below than above
+      val last = (size - 1 downTo 0).firstOrNull { y -> inRow[y] > size * 0.6 } ?: rows.last()
       return Bars(
         columns.first() / size.toFloat(), rows.first() / size.toFloat(),
-        (size - 1 - columns.last()) / size.toFloat(), (size - 1 - rows.last()) / size.toFloat(),
+        (size - 1 - columns.last()) / size.toFloat(), (size - 1 - last) / size.toFloat(),
       )
     }
   }
