@@ -88,6 +88,10 @@ class Vault(private val context: Context, private val library: Library, private 
   private val _videos = MutableStateFlow<List<Video>>(emptyList())
   val videos = _videos.asStateFlow()
 
+  /** Whether it is known what there is. */
+  private val _looked = MutableStateFlow(false)
+  val looked = _looked.asStateFlow()
+
   /** What went wrong, for the one who asked for it. */
   private val _trouble = MutableStateFlow<String?>(null)
   val trouble = _trouble.asStateFlow()
@@ -129,6 +133,7 @@ class Vault(private val context: Context, private val library: Library, private 
         _videos.value = roots().map(::VaultFolder).flatMap { folder ->
           runCatching { folder.all() }.getOrDefault(emptyList()).filter { folder.fileOf(it).exists() }.map { it.video(folder) }
         }
+        _looked.value = true
       }
     }
   }

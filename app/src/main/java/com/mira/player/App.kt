@@ -9,6 +9,8 @@ import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
+import com.mira.player.data.Link
+import com.mira.player.data.Links
 import com.mira.player.data.Mark
 import com.mira.player.data.Pcs
 import com.mira.player.data.Posters
@@ -95,7 +97,20 @@ class App : Application() {
   fun locked(): Boolean = settings.now.lock && !open.value && getSystemService(KeyguardManager::class.java).isDeviceSecure
 
   /** Starting the engine takes a moment, so it is made when it is first needed and then kept. */
-  val player by lazy { Player(this) }
+  val player by lazy { Player(this).also { running.value = it } }
+
+  /** Null until the engine was needed. */
+  val running = MutableStateFlow<Player?>(null)
+
+  /** The addresses that were played, the last one first. */
+  val links by lazy { Kept(filesDir.resolve("links.json"), ListSerializer(Link.serializer()), emptyList(), background) }
+
+  /** A video at an address. It is remembered, so that one finds it again. */
+  fun link(address: String): Video {
+    val link = Link(address, System.currentTimeMillis())
+    links.change { Links.added(it, link) }
+    return link.video()
+  }
 
   companion object {
     lateinit var app: App

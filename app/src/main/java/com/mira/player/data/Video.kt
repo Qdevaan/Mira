@@ -24,9 +24,11 @@ data class Video(
   val hidden: Boolean = false,
   /** Android says so. Only known of videos on the phone. */
   val hdr: Boolean = false,
+  /** For what has neither a name of its own nor a size. */
+  val id: String? = null,
 ) {
   /** Stays the same when the file is moved, so what is remembered of it isn't lost. */
-  val key: String get() = "$name|$size"
+  val key: String get() = id ?: "$name|$size"
 
   /** On a PC, and not on the phone. */
   val far: Boolean get() = address.startsWith("content://$FAR/")

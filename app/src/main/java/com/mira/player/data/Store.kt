@@ -55,6 +55,11 @@ enum class Comfort { OFF, SOFT, STRONG }
 
 enum class SortBy { NEWEST, NAME, LONGEST, LARGEST }
 
+enum class Look { DARK, BLACK, LIGHT, PHONE }
+
+/** The one colour of the app. [PLAIN] is white, or black on light. */
+enum class Tint { PLAIN, YELLOW, RED, GREEN, BLUE, PHONE }
+
 @Serializable
 data class SubtitleLook(
   val scale: Double = 1.0,
@@ -67,6 +72,8 @@ data class SubtitleLook(
 
 @Serializable
 data class Settings(
+  val look: Look = Look.DARK,
+  val tint: Tint = Tint.PLAIN,
   val decoding: Decoding = Decoding.AUTO,
   val skipSeconds: Int = 10,
   val playNext: Boolean = true,

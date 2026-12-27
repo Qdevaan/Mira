@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -31,12 +32,20 @@ class Library(private val context: Context, scope: CoroutineScope) {
   /** Null until it is known what there is. */
   val videos = _videos.asStateFlow()
 
+  /** Whether Android didn't say what there is. */
+  private val _trouble = MutableStateFlow(false)
+  val trouble = _trouble.asStateFlow()
+
   private val asked = Channel<Unit>(Channel.CONFLATED)
 
   init {
     scope.launch(Dispatchers.IO) {
       for (now in asked) {
-        if (mayRead(context)) runCatching { _videos.value = read() }
+        if (mayRead(context)) {
+          val found = runCatching { read() }.onFailure { Log.w("Mira", "Android doesn't list the videos", it) }.getOrNull()
+          _trouble.value = found == null
+          if (found != null) _videos.value = found
+        }
         // Many changes in a row, as while something is downloaded, are read as one
         delay(500)
       }
@@ -92,11 +101,14 @@ class Library(private val context: Context, scope: CoroutineScope) {
         )
       }
     }
+    // Here and not while the page is drawn: with thousands of videos it takes a moment to make sense of their names
+    found.forEach { it.tidy }
     return found
   }
 
   /** The video that another app points at. */
   fun outside(uri: Uri): Video {
+    if (uri.scheme != null && uri.scheme != "content" && uri.scheme != "file") return Link(uri.toString()).video()
     _videos.value?.firstOrNull { it.address == uri.toString() || (uri.scheme == "file" && it.path == uri.path) }?.let { return it }
     var name = uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: uri.toString()
     var size = 0L
@@ -157,6 +169,11 @@ class Library(private val context: Context, scope: CoroutineScope) {
 
     fun mayRead(context: Context): Boolean = mayReadAllFiles() ||
       permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    /** Since Android 14 one can pick single videos, and the app sees no others. */
+    fun mayReadSome(context: Context): Boolean = Build.VERSION.SDK_INT >= 34 && !mayReadAllFiles() &&
+      context.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED &&
+      context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
 
     /** Only with this may the app see the subtitle files that lie next to the videos. */
     fun mayReadAllFiles(): Boolean = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
