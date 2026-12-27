@@ -75,6 +75,7 @@ import com.mira.player.data.Skip
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.tr
+import com.mira.player.trn
 import com.mira.player.ui.EqualizerSettings
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.MOST_SHORTCUTS
