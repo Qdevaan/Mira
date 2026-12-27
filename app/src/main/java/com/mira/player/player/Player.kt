@@ -398,7 +398,7 @@ class Player(private val app: App) {
   private fun onTrouble(reason: String?) {
     Log.w(TAG, "can't open ${_video.value?.name}: $reason")
     _trouble.value = when {
-      _video.value?.far == true -> "This video can't be read from your PC. Is it on, and in the same Wi-Fi?"
+      _video.value?.far == true -> "This video can't be read from your PC. Is it on, and on the same Wi-Fi?"
       _video.value?.uri?.scheme?.startsWith("http") == true -> "This link can't be played. Check the address and the connection."
       else -> "This file can't be played. It may be damaged, protected or no video at all."
     }

@@ -78,7 +78,7 @@ fun PcsPage(padding: PaddingValues, onBack: () -> Unit, onOpen: (Pc) -> Unit) {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
     item("title") { PageTitle("Videos on your PC", onBack) }
     items(own, { it.id }) { pc -> Goes(pc.name, "Signed in", Icons.Rounded.Computer) { onOpen(pc) } }
-    item("near") { Heading("In your Wi-Fi") }
+    item("near") { Heading("On your Wi-Fi") }
     val all = found
     if (all == null) {
       item("looking") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp)) }
@@ -91,7 +91,7 @@ fun PcsPage(padding: PaddingValues, onBack: () -> Unit, onOpen: (Pc) -> Unit) {
     item("other") { Goes("Type the address", "If your PC doesn't show up") { adding = FoundPc("", "") } }
     item("how") {
       Text(
-        "On the PC, click a folder with the right button, then Properties, Sharing, Share. Windows asks for the password of your account there, not the PIN.",
+        "To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN.",
         Modifier.padding(horizontal = 12.dp, vertical = 20.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }

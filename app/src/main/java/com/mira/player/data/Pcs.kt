@@ -226,7 +226,7 @@ class Pcs(context: Context, scope: CoroutineScope) {
     fun why(e: Throwable): String {
       Log.w("Mira", "trouble with the PC", e)
       return when (status(e)) {
-        null -> "The PC can't be reached. Is it on, and in the same Wi-Fi?"
+        null -> "The PC can't be reached. Is it on, and on the same Wi-Fi?"
         NtStatus.STATUS_ACCESS_DENIED -> "The PC doesn't let you in here."
         NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND, NtStatus.STATUS_BAD_NETWORK_NAME -> "This folder isn't there any more."
         else -> "The PC doesn't accept this name or password."

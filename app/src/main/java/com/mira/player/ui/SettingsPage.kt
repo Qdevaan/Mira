@@ -67,7 +67,7 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
     Goes("Private videos", "Behind your fingerprint", onClick = onPrivate)
     Goes("Clean up", "Watched, twice on the phone, or very large", onClick = onCleanUp)
 
-    OnOff("Lock Mira", "Your fingerprint opens it, once you were away for a minute", settings.lock) { on ->
+    OnOff("Lock Mira", "Asks for your fingerprint when you were away for a minute", settings.lock) { on ->
       if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
         tell("Your phone needs a screen lock first, such as a PIN or a fingerprint")
       } else {

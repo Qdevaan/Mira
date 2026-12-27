@@ -956,7 +956,7 @@ check_pc() {
   tap 'LIVINGROOM'
   sleep 8
   shot 10-pc-is-off
-  expect 'The PC can.t be reached. Is it on, and in the same Wi-Fi.' 'Nobody says that the PC is off'
+  expect 'The PC can.t be reached. Is it on, and on the same Wi-Fi.' 'Nobody says that the PC is off'
   sudo systemctl start smbd
   sleep 2
   tap 'Try again'
