@@ -123,7 +123,7 @@ fun VideoCard(video: Video, seen: Seen?, modifier: Modifier = Modifier, title: S
       Length(video, seen)
     }
     if (seen?.begun == true) Progress(seen.part)
-    Text(title, Modifier.padding(top = Space.xs), style = Type.label.strong, color = if (now || upNext) colours.accent else colours.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(title, Modifier.padding(top = Space.xs), style = Type.label.strong, color = if (now || upNext) colours.accent else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Text(about(video, seen, now, upNext), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
@@ -149,7 +149,7 @@ fun MosaicRow(row: List<Video>, target: Float, seen: Map<String, Seen>, named: B
           Length(video, seen[video.key])
         }
         if (named) {
-          Text(video.title, Modifier.padding(top = Space.s), style = Type.label.strong, color = if (video.address == now) colours.accent else colours.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(video.title, Modifier.padding(top = Space.s), style = Type.label.strong, color = if (video.address == now) colours.accent else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
           Text(about(video, seen[video.key], video.address == now, false), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }

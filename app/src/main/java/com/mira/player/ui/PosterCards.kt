@@ -66,7 +66,7 @@ fun PosterPicture(poster: Poster?, video: Video, modifier: Modifier = Modifier) 
 fun PosterCard(poster: Poster?, video: Video, title: String, detail: String, modifier: Modifier = Modifier.width(Size.poster), onHold: (() -> Unit)? = null, onOpen: () -> Unit) {
   Column(modifier.combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onOpen)) {
     PosterPicture(poster, video, Modifier.fillMaxWidth())
-    Text(title, Modifier.padding(top = Space.s), style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(title, Modifier.padding(top = Space.s), style = Type.label.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Text(detail, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
