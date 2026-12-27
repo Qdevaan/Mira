@@ -16,7 +16,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.channels.FileChannel
 
 /** Subtitles that someone else made for this video. */
 data class Offer(
@@ -106,9 +105,9 @@ class Online(private val key: String) {
     }.sortedWith(compareByDescending<Offer> { it.exact }.thenByDescending { it.downloads })
 
     /** Their number for a file: its size and the sum of its first and last 64 KB. */
-    fun hash(file: FileChannel): String? {
+    fun hash(file: Bits): String? {
       val piece = 64 * 1024
-      val size = file.size()
+      val size = file.size
       if (size < piece * 2) return null
       var sum = size
       for (from in listOf(0L, size - piece)) {

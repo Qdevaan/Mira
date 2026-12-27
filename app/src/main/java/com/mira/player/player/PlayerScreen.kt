@@ -373,7 +373,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       }
     }
 
-    trouble?.let { Trouble(it, player.next, player::playNext, frame::close) }
+    trouble?.let { Trouble(it, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
 
     val following = if (ended) player.followUp() else null
     if (following != null) UpNext(following, player::playNext, frame::close)
@@ -577,15 +577,20 @@ private fun Unlock(onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun BoxScope.Trouble(text: String, next: Video?, onNext: () -> Unit, onClose: () -> Unit) {
+private fun BoxScope.Trouble(text: String, onAgain: (() -> Unit)?, next: Video?, onNext: () -> Unit, onClose: () -> Unit) {
   Column(
     Modifier.align(Alignment.Center).widthIn(max = 380.dp).padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     Text(text, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Button(onClose) { Text("Go back") }
-      if (next != null) TextButton(onNext) { Text("Play the next one") }
+      if (onAgain != null) {
+        Button(onAgain) { Text("Try again") }
+        TextButton(onClose) { Text("Go back") }
+      } else {
+        Button(onClose) { Text("Go back") }
+        if (next != null) TextButton(onNext) { Text("Play the next one") }
+      }
     }
   }
 }

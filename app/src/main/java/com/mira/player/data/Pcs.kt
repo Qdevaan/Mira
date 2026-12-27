@@ -123,6 +123,11 @@ class Pcs(context: Context, scope: CoroutineScope) {
     }
   }
 
+  private val doorway = Doorway { path -> PcFile(this, Place.of(Uri.parse("content://$FAR$path")) ?: throw IOException("no file on a PC")) }
+
+  /** Where the engine finds a file on a PC. */
+  fun address(uri: Uri): String = doorway.address(uri.encodedPath.orEmpty())
+
   fun open(place: Place): File {
     val pc = all.now.firstOrNull { it.id == place.pc } ?: throw IOException("an unknown PC")
     return with(pc) { link ->

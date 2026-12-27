@@ -139,9 +139,9 @@ class ExtrasTest {
   fun numbersAFile() {
     // Each number is 1, there are 16384 of them, and the size is added
     val file = folder.newFile().apply { writeBytes(ByteArray(200_000) { if (it % 8 == 0) 1 else 0 }) }
-    assertEquals("%016x".format(200_000 + 16_384), file.inputStream().channel.use { Online.hash(it) })
+    assertEquals("%016x".format(200_000 + 16_384), file.inputStream().channel.bits().use { Online.hash(it) })
     val small = folder.newFile().apply { writeBytes(ByteArray(10)) }
-    assertNull(small.inputStream().channel.use { Online.hash(it) })
+    assertNull(small.inputStream().channel.bits().use { Online.hash(it) })
   }
 
   @Test

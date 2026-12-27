@@ -289,7 +289,7 @@ class Player(private val app: App) {
         MPV.mpvEvent.MPV_EVENT_END_FILE -> if (data["reason"]?.asString() == "error") onTrouble(data["file_error"]?.asString())
       }
     }.launchIn(scope)
-    mpv.propFlow<Boolean>("eof-reached", false).onEach { if (it && _loaded.value) onEnd() }.launchIn(scope)
+    mpv.propFlow<Boolean>("eof-reached", false).onEach { if (it && _loaded.value) seeWhyItEnds() }.launchIn(scope)
     positionMs.onEach { now ->
       val until = _helpUntilMs.value ?: return@onEach
       if (now > until + 1_000) endHelp()
@@ -371,7 +371,6 @@ class Player(private val app: App) {
         setPropertyDouble("video-pan-x", 0.0)
         setPropertyDouble("video-pan-y", 0.0)
         setPropertyString("force-media-title", video.title)
-        // Files on a PC look like files on the phone, but take longer
         setPropertyString("cache", if (video.far) "yes" else "auto")
         command("loadfile", source)
         step("asked")
@@ -402,6 +401,33 @@ class Player(private val app: App) {
       _video.value?.uri?.scheme?.startsWith("http") == true -> "This link can't be played. Check the address and the connection."
       else -> "This file can't be played. It may be damaged, protected or no video at all."
     }
+  }
+
+  /** What comes over the air also ends when the connection does. That is no reason to call it watched. */
+  private fun seeWhyItEnds() {
+    val video = _video.value ?: return
+    if (!video.streamed) return onEnd()
+    ask {
+      val duration = ms(prop["duration"])
+      val left = duration - ms(prop["time-pos"])
+      scope.launch {
+        if (_video.value !== video || !_loaded.value) return@launch
+        if (left > maxOf(15_000, duration / 20)) onLost(video) else onEnd()
+      }
+    }
+  }
+
+  private fun onLost(video: Video) {
+    Log.w(TAG, "the connection ended in the middle of ${video.name}")
+    remember()
+    _loaded.value = false
+    ask { command("stop") }
+    _trouble.value = if (video.far) "Your PC no longer answers. Is it on, and on the same Wi-Fi?" else "The connection was lost."
+  }
+
+  /** Once more, from where it was. */
+  fun again() {
+    _video.value?.let { play(it, _queue.value) }
   }
 
   private fun onEnd() {

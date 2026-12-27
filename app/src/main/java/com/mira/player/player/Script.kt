@@ -60,10 +60,10 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
 
   private fun fromFile(path: String, added: (String) -> Uri?): List<Line> {
     val file = File(path)
-    val bytes = if (file.canRead()) file.readBytes() else added(path)?.let { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+    val bytes = if (file.canRead()) file.readBytes() else added(path)?.bytes(context)
     return bytes?.let(Lines::read).orEmpty()
   }
 
   private fun fromVideo(video: Video, track: Track, goOn: () -> Boolean): List<Line>? =
-    video.channel(context)?.use { Inside.lines(it, track.sourceId ?: return null, goOn = goOn) }
+    video.bits(context)?.use { Inside.lines(it, track.sourceId ?: return null, goOn = goOn) }
 }

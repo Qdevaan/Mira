@@ -2,7 +2,6 @@ package com.mira.player.data
 
 import java.io.EOFException
 import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
 import java.util.zip.InflaterInputStream
 
 /**
@@ -12,7 +11,7 @@ import java.util.zip.InflaterInputStream
  */
 object Inside {
   /** The [track] is the file's own number for it. Null when there is no such track with text. */
-  fun lines(file: FileChannel, track: Int, useIndex: Boolean = true, goOn: () -> Boolean = { true }): List<Line>? {
+  fun lines(file: Bits, track: Int, useIndex: Boolean = true, goOn: () -> Boolean = { true }): List<Line>? {
     val bytes = Bytes(file)
     val start = bytes.at(0, 12)
     val found = when {
@@ -32,8 +31,8 @@ private fun ByteArray.short(at: Int): Int = (this[at].toInt() and 0xFF shl 8) or
 private fun ByteArray.long(at: Int): Long = (int(at).toLong() shl 32) or (int(at + 4).toLong() and 0xFFFFFFFFL)
 
 /** Reads a little at a time, because most of a video is skipped. */
-private class Bytes(private val file: FileChannel) {
-  val size: Long = file.size()
+private class Bytes(private val file: Bits) {
+  val size: Long = file.size
   private val window = ByteBuffer.allocate(8 * 1024)
   private var from = 0L
   private var held = 0

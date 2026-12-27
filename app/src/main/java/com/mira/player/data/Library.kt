@@ -99,7 +99,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
     var size = 0L
     var width = 0
     var height = 0
-    if (uri.scheme == "content") {
+    if (uri.scheme == "content" && uri.authority != FAR) {
       runCatching {
         context.contentResolver.query(uri, null, null, null, null)?.use { row ->
           if (!row.moveToFirst()) return@use

@@ -66,7 +66,7 @@ class LinesTest {
     return File(folder, name).also { assertTrue("$name is missing", it.exists()) }
   }
 
-  private fun inside(name: String, track: Int, useIndex: Boolean = true) = sample(name).inputStream().channel.use { Inside.lines(it, track, useIndex) }
+  private fun inside(name: String, track: Int, useIndex: Boolean = true) = sample(name).inputStream().channel.bits().use { Inside.lines(it, track, useIndex) }
 
   private val expected = listOf(Line(1_000, 2_500, "The first line"), Line(4_000, 5_000, "Café, für dich\nand me"), Line(19_000, 21_000, "The last one"))
 
@@ -95,7 +95,7 @@ class LinesTest {
   fun survivesABrokenFile() {
     val whole = sample("ffmpeg.mkv").readBytes()
     val broken = File.createTempFile("broken", ".mkv").apply { writeBytes(whole.copyOf(whole.size * 2 / 3)) }
-    assertNotNull(runCatching { broken.inputStream().channel.use { Inside.lines(it, 3) } })
+    assertNotNull(runCatching { broken.inputStream().channel.bits().use { Inside.lines(it, 3) } })
     broken.delete()
   }
 }

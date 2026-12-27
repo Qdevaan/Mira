@@ -196,7 +196,7 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
       {
         ask {
           val now = video ?: return@ask
-          offers = withContext(Dispatchers.IO) { Online(key).search(now.tidy, now.channel(context)?.use { Online.hash(it) }, language) }
+          offers = withContext(Dispatchers.IO) { Online(key).search(now.tidy, now.bits(context)?.use { Online.hash(it) }, language) }
         }
       },
       Modifier.fillMaxWidth().padding(vertical = 10.dp), enabled = !busy,

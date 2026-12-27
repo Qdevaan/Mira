@@ -10,7 +10,7 @@ class Ahead(private val size: Long, private val piece: Int = 1 shl 20, private v
   }
 
   /** Returns how much there was. Less than asked for only at the end of the file. */
-  fun read(from: Long, length: Int, into: ByteArray): Int {
+  fun read(from: Long, length: Int, into: ByteArray, place: Int = 0): Int {
     var done = 0
     while (done < length && from + done < size) {
       val at = from + done
@@ -22,7 +22,7 @@ class Ahead(private val size: Long, private val piece: Int = 1 shl 20, private v
       }
       val inside = (at - start).toInt()
       val part = minOf(length - done, here.size - inside)
-      here.copyInto(into, done, inside, inside + part)
+      here.copyInto(into, place + done, inside, inside + part)
       done += part
     }
     return done

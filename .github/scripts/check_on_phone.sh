@@ -911,6 +911,10 @@ share_videos() {
   sudo cp "$work"/videos/*Planet* /srv/films/Series/
   sudo cp "$work/videos/Inception.2010.1080p.BluRay.mkv" "/srv/films/Far.Away.2019.1080p.mkv"
   printf '1\n00:00:01,000 --> 00:00:58,000\nSaid far away\n' | sudo tee "/srv/films/Far.Away.2019.1080p.en.srt" > /dev/null
+  # Too large to be kept in the phone as a whole
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=480x270:r=15:d=60" -f lavfi -i "sine=f=330:d=60" -shortest -pix_fmt yuv420p \
+    -c:v rawvideo -c:a aac "$work/Long.Road.2020.mkv" < /dev/null
+  sudo mv "$work/Long.Road.2020.mkv" /srv/films/
   echo 'no video' | sudo tee /srv/films/notes.txt > /dev/null
   sudo chmod -R a+rX /srv
   sudo tee /etc/samba/smb.conf > /dev/null <<'CONF'
@@ -941,7 +945,7 @@ sign_in() {
 }
 
 check_pc() {
-  local before
+  local before try
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
   tap 'Settings'
@@ -998,6 +1002,41 @@ check_pc() {
   plays 'An episode from the PC' 9-episode
   adb shell input keyevent BACK
   sleep 2
+  # The PC stops answering while a video opens, and the app is ended. It has to open again all the same
+  sudo pkill -STOP smbd
+  tap 'Blue Planet, episode 3'
+  sleep 3
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  expect 'LIVINGROOM' 'The app does not open again after it was ended while the PC did not answer'
+  sudo pkill -CONT smbd
+  sleep 2
+  # The PC goes off in the middle of a video, and comes back
+  tap 'LIVINGROOM'
+  sleep 4
+  tap 'Films'
+  sleep 5
+  before=$(started)
+  tap 'Long Road .2020.'
+  first_picture $((before + 1))
+  sleep 2
+  sudo systemctl stop smbd
+  for try in $(seq 40); do
+    if reads 'Your PC no longer answers.*'; then break; fi
+    sleep 2
+  done
+  shot 10-gone-in-the-middle
+  expect 'Your PC no longer answers.*' 'Nobody says that the PC went off in the middle of a video'
+  sudo systemctl start smbd
+  sleep 2
+  before=$(started)
+  tap 'Try again'
+  first_picture $((before + 1))
+  sleep 2
+  is_at 8 59 'Going on once the PC is back'
+  plays 'After the PC came back' 11-goes-on
+  adb shell input keyevent BACK
+  sleep 2
   # The PC goes off
   sudo systemctl stop smbd
   adb shell am force-stop "$PKG"
@@ -1005,7 +1044,7 @@ check_pc() {
   sleep 4
   tap 'LIVINGROOM'
   sleep 8
-  shot 10-pc-is-off
+  shot 12-pc-is-off
   expect 'The PC can.t be reached. Is it on, and on the same Wi-Fi.' 'Nobody says that the PC is off'
   sudo systemctl start smbd
   sleep 2
@@ -1014,7 +1053,7 @@ check_pc() {
   expect 'Films' 'The PC does not come back'
   adb shell input keyevent BACK
   sleep 1
-  shot 11-home
+  shot 13-home
 }
 
 check_private() {
@@ -1090,7 +1129,7 @@ adb logcat -d > "$OUT/log.txt"
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
 # Only what is about this app: the phone's own ones have their troubles too
-(grep -E "Mira *: the engine hangs|ANR in $PKG|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | while read -r line; do fault "$line"; done
+(grep -E "Mira *: the engine hangs|ANR in $PKG|$PKG.*refused to die|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | while read -r line; do fault "$line"; done
 if [ -s "$wrong" ]; then
   echo '::error::The app does not work as it should:'
   cat "$wrong"

@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.mira.player.App
 import com.mira.player.data.Video
+import com.mira.player.data.file
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -50,12 +52,13 @@ object Thumbs {
   }
 
   private fun make(context: Context, video: Video): Bitmap? {
-    if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content") {
+    if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content" && !video.far) {
       runCatching { context.contentResolver.loadThumbnail(video.uri, Size(512, 320), null) }.getOrNull()?.let { return it }
     }
+    val onPc = App.app.pcs.file(video.uri)
     val reader = MediaMetadataRetriever()
     return try {
-      reader.setDataSource(context, video.uri)
+      if (onPc != null) reader.setDataSource(onPc.forAndroid()) else reader.setDataSource(context, video.uri)
       val at = (video.durationMs * 1000 / 5).coerceAtMost(60_000_000)
       if (Build.VERSION.SDK_INT >= 27) {
         reader.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 320)
@@ -64,6 +67,7 @@ object Thumbs {
       }
     } finally {
       reader.release()
+      onPc?.close()
     }
   }
 }

@@ -9,7 +9,9 @@ import android.media.MediaMuxer
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.mira.player.App
 import com.mira.player.data.Video
+import com.mira.player.data.file
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -33,7 +35,7 @@ object Clips {
     var writer: MediaMuxer? = null
     var started = false
     try {
-      source.setDataSource(context, video.uri, null)
+      App.app.pcs.file(video.uri)?.let { source.setDataSource(it.forAndroid()) } ?: source.setDataSource(context, video.uri, null)
       val formats = (0 until source.trackCount).map(source::getTrackFormat)
       val picture = formats.indexOfFirst { it.kind.startsWith("video/") }
       if (picture < 0) throw IOException("there is no picture")

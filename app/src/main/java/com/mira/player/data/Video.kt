@@ -29,6 +29,9 @@ data class Video(
   /** On a PC, and not on the phone. */
   val far: Boolean get() = address.startsWith("content://$FAR/")
 
+  /** Comes through the air or the internet, so it can break off. */
+  val streamed: Boolean get() = far || address.startsWith("http")
+
   val uri: Uri by lazy(LazyThreadSafetyMode.PUBLICATION) { Uri.parse(address) }
 
   val tidy: Tidy by lazy(LazyThreadSafetyMode.PUBLICATION) { Names.of(name) }
