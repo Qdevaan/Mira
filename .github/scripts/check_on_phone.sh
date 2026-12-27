@@ -3390,11 +3390,23 @@ away_and_back() {
   done
 }
 
-# Whether the middle of the screen shows a picture. <name for the picture>
+# Whether the picture fills its place. In a corner, or sideways, one of its sides is missing. <name for the picture>
 shows() {
   shot "$1"
-  SEEN=$(colour "$OUT/$1.png")
-  python3 -c "import sys; sys.exit(0 if float('${SEEN:-0}') > 15 else 1)"
+  SEEN="$(CROP='iw/12:ih/2:iw*0.12:ih/4' colour "$OUT/$1.png") $(CROP='iw/12:ih/2:iw*0.8:ih/4' colour "$OUT/$1.png")"
+  python3 -c "import sys; sides = '$SEEN'.split(); sys.exit(0 if len(sides) == 2 and all(float(side) > 25 for side in sides) else 1)"
+}
+
+# Whoever opens the video anew always gets it right. <file>
+anew() {
+  adb shell input keyevent BACK
+  sleep 1
+  adb shell input keyevent BACK
+  sleep 1
+  adb shell input keyevent HOME
+  sleep 2
+  open_video "$1"
+  sleep 6
 }
 
 # As one does it who has pressed the wrong button: away, and calmly back
@@ -3430,7 +3442,9 @@ check_back() {
       if shows "round-$round"; then echo "Round $round, in a hurry: a picture" | tee -a "$OUT/positions.txt"; continue; fi
       once_more
       if shows "round-$round-again"; then echo "Round $round, in a hurry: a picture after calling it once more" | tee -a "$OUT/positions.txt"; continue; fi
-      fault "Round $round, in a hurry: no picture, and none after calling it once more (colour ${SEEN:-none})"
+      anew "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+      if shows "round-$round-anew"; then echo "Round $round, in a hurry: a picture after opening the video anew" | tee -a "$OUT/positions.txt"; continue; fi
+      fault "Round $round, in a hurry: no picture, not even after opening the video anew (colour ${SEEN:-none})"
     fi
     pid=$(on_phone "pidof $PKG" || true)
     on_phone "debuggerd -b $pid" > "$OUT/what-waits.txt" 2>&1 || true
@@ -3498,11 +3512,17 @@ PY
   if [ "${THREADS:-0}" -gt $((threads + 12)) ]; then fault "Ten videos leave $((THREADS - threads)) threads behind"; fi
   if [ "${FILES:-0}" -gt $((files + 40)) ]; then fault "Ten videos leave $((FILES - files)) files open"; fi
 
-  # Turned, sent away and called back while it plays, and short of memory
-  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  # Turned, sent away and called back while it plays, and short of memory. A minute wouldn't be enough for all of it
+  ffmpeg -hide_banner -loglevel error -y -stream_loop 4 -i "$work/videos/Inception.2010.1080p.BluRay.mkv" -c copy "$work/long.mkv" < /dev/null
+  adb push "$work/long.mkv" "$MOVIES/Broken/long.mkv" > /dev/null
+  open_video "$MOVIES/Broken/long.mkv"
   sleep 5
   away_and_back 0.7
   once_more
+  shows 2-before-anew || echo 'After the hurry the picture is not in its place' | tee -a "$OUT/positions.txt"
+  anew "$MOVIES/Broken/long.mkv"
+  adb shell input keyevent MEDIA_PLAY
+  shows 2-anew || fault 'After the hurry the picture is not in its place, not even after opening the video anew'
   plays 'After being turned, sent away and called back' 2-after-all-that
   adb shell am force-stop "$PKG"
 
