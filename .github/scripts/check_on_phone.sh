@@ -12,7 +12,9 @@ set -euo pipefail
 
 apk="$1"
 OUT="${OUT:-phone}"
+# "pc-2" does the same as "pc", to try something several times at once
 PART="${PART:-formats}"
+PART="${PART%%-*}"
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
 MOVIES=/sdcard/Movies
@@ -25,6 +27,24 @@ mkdir -p "$OUT" "$ANDROID_AVD_HOME" "$work/videos"
 wrong="$OUT/wrong.txt"
 
 fault() { echo "$1" | tee -a "$wrong"; }
+
+# A phone that no longer answers would keep everything waiting. Then what it is stuck in is written down, and that was it
+adb() {
+  local code=0
+  timeout 120 adb "$@" || code=$?
+  if [ $code != 124 ]; then return $code; fi
+  {
+    echo "== $(date -u +%T) no answer to: adb $*"
+    timeout 20 adb shell 'uptime; ps -A -o STAT,PID,PPID,WCHAN:30,ARGS | grep -E "^(D|T|Z)|mira|system_server|vold"' || echo 'not even to this'
+    timeout 20 adb shell 'for p in $(pidof com.mira.player); do for t in /proc/$p/task/*; do echo "$(cat $t/comm): $(cat $t/wchan) $(grep State $t/status)"; done; done' || true
+    timeout 20 adb shell 'dumpsys -t 10 activity activities | head -60' || true
+    timeout 20 adb shell 'dumpsys -t 10 window | grep -E "mCurrentFocus|mFocusedApp"' || true
+  } >> "$OUT/stuck.txt" 2>&1
+  timeout 60 adb logcat -d > "$OUT/log.txt" 2> /dev/null || true
+  timeout 60 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
+  fault "The phone no longer answers (adb $*)" >&2
+  kill -TERM $$
+}
 
 start_phone() {
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
