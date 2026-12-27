@@ -101,10 +101,35 @@ class Library(private val context: Context, scope: CoroutineScope) {
         )
       }
     }
+    if (mayReadAllFiles()) found += loose()
     // Here and not while the page is drawn: with thousands of videos it takes a moment to make sense of their names
     found.forEach { it.tidy }
     return found
   }
+
+  /** Videos that Android takes for something else, such as those of a DVD. Only told to who may see all files. */
+  private fun loose(): List<Video> = runCatching {
+    val collection = MediaStore.Files.getContentUri("external")
+    val columns = arrayOf(
+      MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.BUCKET_ID,
+      MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_ADDED,
+    )
+    val which = "${MediaStore.Files.FileColumns.MEDIA_TYPE} != ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO} AND ${MediaStore.Files.FileColumns.SIZE} > 0 AND (" +
+      LOOSE.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" } + ")"
+    val found = ArrayList<Video>()
+    context.contentResolver.query(collection, columns, which, null, "${MediaStore.Files.FileColumns.DATE_ADDED} DESC")?.use { row ->
+      while (row.moveToNext()) {
+        val path = row.getString(2) ?: continue
+        // What apps keep for themselves, and what was put out of sight
+        if ("/Android/" in path || "/." in path) continue
+        found += Video(
+          address = ContentUris.withAppendedId(collection, row.getLong(0)).toString(), name = row.getString(1) ?: path.substringAfterLast('/'), path = path,
+          folderId = row.getLong(3), folder = row.getString(4) ?: "Phone", size = row.getLong(5), added = row.getLong(6),
+        )
+      }
+    }
+    found
+  }.onFailure { Log.w("Mira", "Android doesn't list the rarer files", it) }.getOrDefault(emptyList())
 
   /** The video that another app points at. */
   fun outside(uri: Uri): Video {
@@ -136,6 +161,12 @@ class Library(private val context: Context, scope: CoroutineScope) {
   }
 
   companion object {
+    /** Endings of videos that Android doesn't know. */
+    private val LOOSE = listOf(
+      "vob", "evo", "mxf", "rm", "rmvb", "ogm", "nut", "y4m", "ivf", "bik", "smk", "roq", "dv", "dif", "mk3d", "f4v", "flv", "asf", "wmv", "amv", "nsv", "nuv", "wtv", "dvr-ms", "tp", "trp", "m2v", "m1v",
+      "vro", "tod", "264", "265", "h264", "h265", "hevc", "obu", "fli", "flc", "gxf", "ismv", "pva", "viv", "divx", "xvid", "mts", "m2ts", "mjpg", "mjpeg", "mj2", "cavs", "drc", "vc1",
+    )
+
     fun folders(videos: List<Video>): List<Folder> = videos.groupBy { it.folderId }
       .map { (id, inside) -> Folder(id, inside.first().folder, inside) }
       .sortedBy { it.name.lowercase() }

@@ -13,8 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -55,8 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import com.mira.player.App
 import com.mira.player.data.Web
 import com.mira.player.MainActivity
@@ -69,7 +69,6 @@ import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Note
 import com.mira.player.ui.OneOf
-import com.mira.player.ui.Over
 import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size as Sizes
 import com.mira.player.ui.Space
@@ -97,18 +96,19 @@ enum class Panel(val title: String) {
     }
 }
 
-/** Comes in from the side when the screen lies, from below when it stands. */
+/**
+ * Comes in from the side when the screen lies, from below when it stands. [onRoom] learns how much it takes there, so that the video can keep
+ * clear of it: whoever changes the colours or the subtitles has to see them.
+ */
 @Composable
-fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content: @Composable ColumnScope.(Panel) -> Unit) {
+fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, onRoom: (IntSize) -> Unit, content: @Composable ColumnScope.(Panel) -> Unit) {
   // Kept while it slides out
   var shown by remember { mutableStateOf(open) }
   if (open != null) shown = open
   BackHandler(open != null) { onBack?.invoke() ?: onClose() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val lying = maxWidth > maxHeight
-    AnimatedVisibility(open != null, enter = fadeIn(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK))) {
-      Box(Modifier.fillMaxSize().background(Over.shade).pointerInput(Unit) { detectTapGestures { onClose() } })
-    }
+    if (open != null) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
     AnimatedVisibility(
       open != null,
       Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter),
@@ -117,7 +117,7 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
     ) {
       val form = if (lying) Modifier.fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.7f)
       Column(
-        form.background(colours.raised)
+        form.onSizeChanged { onRoom(if (lying) IntSize(it.width, 0) else IntSize(0, it.height)) }.background(colours.raised)
           // Not through to the video
           .pointerInput(Unit) { detectTapGestures { } }
           .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).then(if (lying) Modifier.width(Sizes.panel) else Modifier),

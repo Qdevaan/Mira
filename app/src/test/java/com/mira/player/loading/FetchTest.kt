@@ -248,4 +248,19 @@ class FetchTest {
     val second = Beat(1000.0, 20_000)
     assertEquals(listOf(null, 21_000L, 22_000L), listOf(20_200L, 20_900L, 21_900L).map(second::at))
   }
+
+  @Test
+  fun `several pieces of sound in one are taken apart`() {
+    fun piece(size: Int): ByteArray {
+      val whole = size + 7
+      return byteArrayOf(-1, 0xF1.toByte(), 0x50, (0x80 or (whole shr 11)).toByte(), (whole shr 3 and 0xFF).toByte(), (whole and 7 shl 5 or 0x1F).toByte(), 0xFC.toByte()) + ByteArray(size) { size.toByte() }
+    }
+    val all = piece(100) + piece(300) + piece(2100)
+    val found = Adts.pieces(all.size) { all[it] }
+    assertEquals(listOf(100, 300, 2100), found.map { it.size })
+    assertEquals(listOf(7, 114, 421), found.map { it.at })
+    // Without the notes nothing can be told apart, and what is cut off isn't one
+    assertEquals(emptyList<Adts.Piece>(), Adts.pieces(100) { 0x21 })
+    assertEquals(2, Adts.pieces(all.size - 1) { all[it] }.size)
+  }
 }

@@ -42,6 +42,27 @@ internal class Beat(private val length: Double, before: Long?) {
   }
 }
 
+/** Pieces of AAC sound as they are in streams, each with a note about itself in front. */
+internal object Adts {
+  data class Piece(val at: Int, val size: Int)
+
+  /** The pieces without their notes. None if this is something else. */
+  fun pieces(size: Int, byte: (Int) -> Byte): List<Piece> {
+    fun of(place: Int) = byte(place).toInt() and 0xFF
+    val all = ArrayList<Piece>()
+    var at = 0
+    while (at + 7 <= size) {
+      if (of(at) != 0xFF || of(at + 1) and 0xF6 != 0xF0) break
+      val note = if (of(at + 1) and 1 != 0) 7 else 9
+      val length = (of(at + 3) and 3 shl 11) or (of(at + 4) shl 3) or (of(at + 5) shr 5)
+      if (length < note || at + length > size) break
+      if (length > note) all += Piece(at + note, length - note)
+      at += length
+    }
+    return all
+  }
+}
+
 /** Puts the picture and the sounds of a stream into one file, as they are. Nothing gets worse. */
 internal object Join {
   /** [beats] says how long a piece of a sound is, in µs, where Android only guesses when each begins. */
@@ -87,29 +108,29 @@ internal object Join {
             if (!goOn()) throw InterruptedException()
             // Always what comes first, so that the picture and its sound lie next to each other
             val one = open.filter { it.source.sampleTrackIndex >= 0 }.minByOrNull { it.source.sampleTime + starts.getValue(it) } ?: break
-            val track = one.tracks[one.source.sampleTrackIndex]
+            val from = one.source.sampleTrackIndex
+            val track = one.tracks[from]
             if (track != null) {
-              var time = (one.source.sampleTime + starts.getValue(one)).coerceAtLeast(0)
-              val beat = one.beats[one.source.sampleTrackIndex]
-              if (beat != null) {
-                val counted = counts.getOrPut(track) { Beat(beat, last[track]) }.at(time)
-                if (counted == null) {
-                  one.source.advance()
-                  continue
-                }
-                time = counted
-              }
-              // Sound that goes backwards isn't accepted, nor two pieces of it at the same time. Where Android mixes that up, it goes on as before
-              if (beat == null && one.source.sampleTrackIndex in one.sounds) last[track]?.let { before ->
-                if (time < before + 1_000) time = before + (steps[track] ?: 1_000) else steps[track] = minOf(time - before, 100_000)
-              }
-              last[track] = time
+              val claimed = (one.source.sampleTime + starts.getValue(one)).coerceAtLeast(0)
+              val beat = one.beats[from]
+              val flags = if (one.source.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
               val size = one.source.readSampleData(buffer, 0)
-              if (size > 0) {
-                info.set(0, size, time, if (one.source.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                writer.writeSampleData(track, buffer, info)
+              // Of a television stream, Android hands out several pieces of sound as one. In a file each has to stand for itself
+              val pieces = (if (beat != null && size > 0) Adts.pieces(size) { buffer.get(it) } else emptyList()).ifEmpty { listOf(Adts.Piece(0, size)) }
+              for ((n, piece) in pieces.withIndex()) {
+                var time = claimed
+                if (beat != null) time = counts.getOrPut(track) { Beat(beat, last[track]) }.at(claimed + (n * beat).toLong()) ?: continue
+                // Sound that goes backwards isn't accepted, nor two pieces of it at the same time. Where Android mixes that up, it goes on as before
+                if (beat == null && from in one.sounds) last[track]?.let { before ->
+                  if (time < before + 1_000) time = before + (steps[track] ?: 1_000) else steps[track] = minOf(time - before, 100_000)
+                }
+                last[track] = time
+                if (piece.size > 0) {
+                  info.set(piece.at, piece.size, time, flags)
+                  writer.writeSampleData(track, buffer, info)
+                }
+                onPart((time / whole).toFloat().coerceIn(0f, 1f))
               }
-              onPart((time / whole).toFloat().coerceIn(0f, 1f))
             }
             one.source.advance()
           }

@@ -43,7 +43,7 @@ private fun usual(sounds: List<Rendition>, own: String): List<Rendition> =
 
 /** What of a link one wants to have: which quality, which languages, which subtitles. */
 @Composable
-internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String, Rendition?, List<Rendition>, List<Rendition>, String?) -> Unit) {
+internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String, Rendition?, List<Rendition>, List<Rendition>, String?, Boolean) -> Unit) {
   val settings by App.app.settings.flow.collectAsState()
   val own = remember { Locale.getDefault().language }
   var name by remember { mutableStateOf(offering.name) }
@@ -55,6 +55,11 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
   val key = settings.subtitleKey.ifEmpty { BuildConfig.SUBTITLE_KEY }
   var online by remember { mutableStateOf(false) }
   var writing by remember { mutableStateOf(false) }
+  val metered by App.app.downloads.metered.collectAsState()
+  var asking by remember { mutableStateOf(false) }
+
+  fun load(anywhere: Boolean) =
+    onLoad(name, picture, chosenSounds, subtitles.filter { it.label !in without }, subtitleLanguage(settings).takeIf { online && key.isNotEmpty() }, anywhere)
 
   fun take(one: Rendition?) {
     picture = one
@@ -103,7 +108,20 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
     val bytes = offering.size(picture, chosenSounds)
     Box(Modifier.aboveTheEdge().padding(horizontal = Space.l, vertical = Space.m)) {
       Solid(if (bytes > 0) "Download, ${if (offering.file != null) size(bytes) else about(bytes)}" else "Download", Modifier.fillMaxWidth(), Glyphs.Download, enabled = name.isNotBlank(), plays = true) {
-        onLoad(name, picture, chosenSounds, subtitles.filter { it.label !in without }, subtitleLanguage(settings).takeIf { online && key.isNotEmpty() })
+        if (metered && !settings.loadAnywhere) asking = true else load(false)
+      }
+    }
+  }
+  if (asking) {
+    val bytes = offering.size(picture, chosenSounds)
+    Question("You aren't on Wi-Fi", { asking = false }, "Wait for Wi-Fi", {
+      asking = false
+      load(false)
+    }, "Cancel") {
+      Text(if (bytes > 0) "This download uses about ${size(bytes)} of your mobile data." else "This download uses your mobile data, and nobody knows how much.")
+      Quiet("Download now anyway") {
+        asking = false
+        load(true)
       }
     }
   }
@@ -114,13 +132,16 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit, onRemove: () -> Unit) {
-  val here = now?.takeIf { it.id == one.id }
+  val here = now
+  // Read, so that the row changes with the network
+  val metered by App.app.downloads.metered.collectAsState()
+  val waits = one.stage == Stage.WAITING && metered && !App.app.downloads.mayLoad(one)
   val part = here?.part ?: one.part
   val going = one.stage == Stage.WAITING || one.stage == Stage.LOADING || one.stage == Stage.JOINING
   val held = here?.held ?: one.held
   val amount = if (one.size > 0) "${size(held)} of ${if (one.single) "" else "about "}${size(maxOf(one.size, held))}" else size(held)
   val said = when (one.stage) {
-    Stage.WAITING -> "Waiting"
+    Stage.WAITING -> if (waits) "Waits for Wi-Fi" else "Waiting"
     Stage.LOADING -> if (here == null) "Starting" else listOfNotNull(amount, "${size(here.speed)}/s", left(here)).joinToString(", ")
     Stage.JOINING -> "Putting it together"
     Stage.PAUSED -> listOfNotNull("Paused", one.trouble, amount.takeIf { held > 0 }).joinToString(". ")
@@ -140,9 +161,10 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
         Stage.PAUSED -> Tap(Glyphs.Download, "Go on") { App.app.downloads.goOn(one.id) }
         Stage.FAILED -> Tap(Glyphs.Replay, "Try again") { App.app.downloads.goOn(one.id) }
         Stage.DONE -> Tap(Glyphs.Play, "Play", onClick = onOpen)
+        Stage.WAITING -> if (waits) Tap(Glyphs.Download, "Download now anyway") { App.app.downloads.goAnyway(one.id) } else Tap(Glyphs.Pause, "Pause") { App.app.downloads.pause(one.id) }
         else -> Tap(Glyphs.Pause, "Pause") { App.app.downloads.pause(one.id) }
       }
-      Tap(Glyphs.Close, "Remove", tint = colours.muted, onClick = onRemove)
+      Tap(Glyphs.Close, if (one.stage == Stage.DONE) "Clear from the list" else "Stop", tint = colours.muted, onClick = onRemove)
     }
     if (going || one.stage == Stage.PAUSED) Progress(part, Modifier.padding(end = Space.m))
   }

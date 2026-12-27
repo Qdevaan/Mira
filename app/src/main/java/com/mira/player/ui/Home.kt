@@ -82,6 +82,22 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import android.os.Build
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import com.mira.player.App
 import com.mira.player.data.Library
 import com.mira.player.data.Links
@@ -292,8 +308,74 @@ internal fun Modifier.aboveTheEdge(): Modifier =
 
 /** A page of rows, side by side where there is room. */
 @Composable
-fun Rows(state: LazyGridState = rememberLazyGridState(), content: LazyGridScope.() -> Unit) =
+fun Rows(state: LazyGridState = rememberLazyGridState(), says: (Int) -> String? = { null }, content: LazyGridScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
   LazyVerticalGrid(GridCells.Adaptive(Size.column), Modifier.fillMaxSize(), state, contentPadding = spacing(), content = content)
+  Runner(state, says)
+}
+
+/** Gets one far in a long list at once. Only there where there is far to go, and while something moves. [says] tells what is at a place. */
+@Composable
+private fun BoxScope.Runner(state: LazyGridState, says: (Int) -> String?) {
+  val far by remember(state) { derivedStateOf { state.layoutInfo.let { it.totalItemsCount > FAR && it.totalItemsCount > it.visibleItemsInfo.size * 3 } } }
+  if (!far) return
+  val scope = rememberCoroutineScope()
+  val haptic = LocalHapticFeedback.current
+  var held by remember { mutableStateOf(false) }
+  var there by remember { mutableStateOf(false) }
+  // Where the finger is, because the list may still be on its way
+  var at by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(state.isScrollInProgress, held) {
+    if (state.isScrollInProgress || held) {
+      there = true
+    } else {
+      delay(1_500)
+      there = false
+    }
+  }
+  val part by remember(state) {
+    derivedStateOf {
+      val shown = state.layoutInfo.visibleItemsInfo.size
+      (state.firstVisibleItemIndex.toFloat() / (state.layoutInfo.totalItemsCount - shown).coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
+  }
+  AnimatedVisibility(there, Modifier.align(Alignment.TopEnd).padding(spacing()), enter = fadeIn(tween(Motion.QUICK)), exit = fadeOut(tween(Motion.NORMAL))) {
+    BoxWithConstraints(Modifier.fillMaxHeight()) {
+      val way = with(LocalDensity.current) { (maxHeight - Size.play).toPx() }.coerceAtLeast(1f)
+      val place = if (held) at else part
+      Row(
+        Modifier.offset { IntOffset(0, (place * way).roundToInt()) }.height(Size.play), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
+      ) {
+        val text = if (held) says(state.firstVisibleItemIndex) else null
+        if (text != null) Text(text, Modifier.background(colours.text, Radius.control).padding(horizontal = Space.m, vertical = Space.s), color = colours.background, style = Type.label.strong)
+        Box(
+          Modifier.size(Size.icon, Size.play).systemGestureExclusion().pointerInput(way) {
+            fun go(to: Float) {
+              at = to.coerceIn(0f, 1f)
+              val info = state.layoutInfo
+              val index = (at * (info.totalItemsCount - info.visibleItemsInfo.size)).roundToInt().coerceIn(0, info.totalItemsCount - 1)
+              scope.launch { state.scrollToItem(index) }
+            }
+            detectVerticalDragGestures(
+              onDragStart = {
+                at = part
+                held = true
+                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+              },
+              onDragEnd = { held = false }, onDragCancel = { held = false },
+            ) { finger, by ->
+              finger.consume()
+              go(at + by / way)
+            }
+          }.clearAndSetSemantics { },
+          contentAlignment = Alignment.CenterEnd,
+        ) { Box(Modifier.padding(end = Space.xs).size(Size.progress, Size.touch).background(if (held) colours.text else colours.muted, Radius.art)) }
+      }
+    }
+  }
+}
+
+/** From so many things on, a list is long. */
+private const val FAR = 40
 
 internal fun LazyGridScope.whole(key: String, content: @Composable () -> Unit) =
   item(key, span = { GridItemSpan(maxLineSpan) }) { content() }
@@ -327,6 +409,16 @@ private fun Start(
     }
     if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
     if (Library.mayReadSome(context)) whole("some") { Goes("Mira only sees the videos you picked", "Tap to pick others, or to allow all", onClick = onAllow) }
+    if (Build.VERSION.SDK_INT >= 30 && settings.tipFiles && !Library.mayReadAllFiles() && !Library.mayReadSome(context)) {
+      whole("files") {
+        Row(Modifier.padding(end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.weight(1f)) {
+            Goes("Is a video missing?", "Android hides rare kinds, such as VOB and RMVB, until you allow it") { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+          }
+          Tap(Glyphs.Close, "Don't show this again", tint = colours.muted) { App.app.settings.change { it.copy(tipFiles = false) } }
+        }
+      }
+    }
     if (shelves.empty) whole("empty") { Instead(Glyphs.Videos, "There are no videos on this phone yet.", action = "Play a link", onAction = onLink) }
     if (others.isNotEmpty()) {
       shelf("Continue watching") {
@@ -336,6 +428,11 @@ private fun Start(
     if (shelves.wanted.isNotEmpty()) {
       shelf("Watch later") {
         items(shelves.wanted, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
+      }
+    }
+    if (shelves.fresh.isNotEmpty()) {
+      shelf("Recently added") {
+        items(shelves.fresh, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
       }
     }
     if (shelves.shows.isNotEmpty()) {

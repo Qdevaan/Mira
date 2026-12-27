@@ -37,6 +37,7 @@ import com.mira.player.App
 import com.mira.player.data.Links
 import com.mira.player.data.Offerings
 import com.mira.player.data.Seen
+import com.mira.player.data.Trouble
 import com.mira.player.data.Video
 import com.mira.player.loading.Download
 import com.mira.player.loading.Fetch
@@ -55,6 +56,9 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   val recent by App.app.links.flow.collectAsState()
   var typed by rememberSaveable { mutableStateOf("") }
   var trouble by remember { mutableStateOf<String?>(null) }
+
+  /** What is there can't be downloaded, and asking again won't change that. */
+  var never by remember { mutableStateOf(false) }
   var checking by remember { mutableStateOf<Job?>(null) }
   var held by remember { mutableStateOf<Video?>(null) }
   val first = remember { FocusRequester() }
@@ -74,6 +78,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   fun change(text: String) {
     typed = text
     trouble = null
+    never = false
     checking?.cancel()
     checking = null
     looking = false
@@ -95,6 +100,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         throw stopped
       } catch (failed: Exception) {
         trouble = Fetch.why(failed)
+        never = failed is Trouble
       }
       checking = null
       looking = false
@@ -125,8 +131,8 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
 
   offering?.let { found ->
     BackHandler { App.app.offered.value = null }
-    return ChoosePage(found, { App.app.offered.value = null }) { name, picture, sounds, subtitles, online ->
-      App.app.downloads.add(found, name, picture, sounds, subtitles, online)
+    return ChoosePage(found, { App.app.offered.value = null }) { name, picture, sounds, subtitles, online, anywhere ->
+      App.app.downloads.add(found, name, picture, sounds, subtitles, online, anywhere)
       App.app.offered.value = null
       change("")
       if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) tell.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -155,7 +161,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         val busy = checking != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
           Solid(if (busy && !looking) "Checking the link" else "Play", Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
-          Solid(if (looking) "Looking what is there" else "Download", Modifier.weight(1f), Glyphs.Download, enabled = !busy && typed.isNotBlank(), onClick = ::load)
+          Solid(if (looking) "Looking what is there" else "Download", Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
         Text(
           "For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work.",
@@ -165,7 +171,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
     }
     if (downloads.isNotEmpty()) whole("downloads") { Section("Downloads", downloads.size) }
     items(downloads, { "download " + it.id }) { one ->
-      DownloadRow(one, now, {
+      DownloadRow(one, now[one.id], {
         val saved = one.saved
         if (saved != null) {
           onPlay(videos?.firstOrNull { it.address == saved } ?: App.app.library.outside(Uri.parse(saved)))
@@ -174,7 +180,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         } else {
           App.app.downloads.pause(one.id)
         }
-      }) { if (one.stage == Stage.DONE) App.app.downloads.remove(one.id) else removing = one }
+      }) { removing = one }
     }
     if (recent.isNotEmpty()) whole("recent") { Section("Recent links", recent.size) }
     items(recent, { it.address }) { link ->
@@ -182,7 +188,18 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
       VideoRow(video, seen[video.key], onHold = { held = video }) { onPlay(App.app.link(link.address)) }
     }
   }
-  removing?.let { one ->
+  removing?.takeIf { it.stage == Stage.DONE }?.let { one ->
+    var too by remember(one.id) { mutableStateOf(false) }
+    Question("Clear this from the list?", { removing = null }, if (too) "Delete" else "Clear", {
+      App.app.downloads.remove(one.id, too)
+      removing = null
+    }, "Keep it") {
+      Text(if (too) "“${one.name}” is deleted from your phone." else "“${one.name}” stays on your phone.")
+      Choice("Only clear the list", chosen = !too) { too = false }
+      Choice("Delete the file too", chosen = too) { too = true }
+    }
+  }
+  removing?.takeIf { it.stage != Stage.DONE }?.let { one ->
     Question("Stop this download?", { removing = null }, "Stop it", {
       App.app.downloads.remove(one.id)
       removing = null

@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.mira.player.App
+import com.mira.player.data.Library
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -66,6 +68,13 @@ internal fun Formats() {
   chip?.takeIf { it.isNotEmpty() }?.let {
     Heading("Your phone's video chip")
     Note(it.joinToString(" · ") + "\nThese use the least battery.")
+  }
+  if (Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles()) {
+    val context = LocalContext.current
+    Heading("Rare files")
+    Goes("Show every kind of video file", "Android hides kinds it doesn't know, such as VOB and RMVB, until you allow “access to all files”") {
+      runCatching { context.startActivity(allFilesPage(context.packageName)) }
+    }
   }
   Heading("What nobody can play")
   Note("Videos that are locked by their makers, such as those saved inside of the apps of Netflix or Disney+.")

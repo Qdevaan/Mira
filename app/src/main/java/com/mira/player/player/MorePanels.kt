@@ -89,17 +89,14 @@ fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
   Heading("Turn the picture")
   OneOf(listOf(0 to "As it is", 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
   OnOff("Mirror", "Left becomes right, to dance or train along", shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
-  if (shape != Player.Shape()) Quiet("As it was") { player.shape { Player.Shape() } }
+  if (shape != Player.Shape()) Quiet("Reset") { player.shape { Player.Shape() } }
 }
 
 private val LETTERS = listOf(
-  null to "Find out", "windows-1256" to "Arabic, Urdu", "windows-1257" to "Baltic", "windows-1250" to "Central European", "GB18030" to "Chinese, simplified", "Big5" to "Chinese, traditional",
+  null to "Automatic", "windows-1256" to "Arabic, Urdu", "windows-1257" to "Baltic", "windows-1250" to "Central European", "GB18030" to "Chinese, simplified", "Big5" to "Chinese, traditional",
   "windows-1251" to "Cyrillic", "KOI8-R" to "Cyrillic, older", "windows-1253" to "Greek", "windows-1255" to "Hebrew", "Shift_JIS" to "Japanese", "EUC-KR" to "Korean", "windows-874" to "Thai",
   "windows-1254" to "Turkish", "windows-1258" to "Vietnamese", "windows-1252" to "Western European",
 )
-
-/** What a film has that runs at another speed, as television in Europe does. */
-private const val FASTER_FILM = 25 / 23.976
 
 @Composable
 fun TimingPanel(player: Player) {
@@ -107,23 +104,39 @@ fun TimingPanel(player: Player) {
   val drift by player.subtitleSpeed.collectAsState()
   val tracks by player.tracks.collectAsState()
   val letters by player.letters.collectAsState()
-  Slide("Come", (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) "In time" else String.format(Locale.ROOT, "%.1f s %s", abs(delay), if (delay > 0) "later" else "earlier")) {
+  Slide("Subtitles appear", (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) "In time" else String.format(Locale.ROOT, "%.1f s %s", abs(delay), if (delay > 0) "later" else "earlier")) {
     player.setSubtitleDelay(it / 10.0)
   }
   MoreOrLess(
-    "A little", String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
+    "Fine adjustment", String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
     { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
     { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
   )
-  Heading("Worse the longer it plays")
-  OneOf(listOf(0 to "No", 1 to "Too early", -1 to "Too late"), if (drift > 1.01) 1 else if (drift < 0.99) -1 else 0) { how ->
-    player.setSubtitleSpeed(if (how > 0) FASTER_FILM else if (how < 0) 1 / FASTER_FILM else 1.0)
+  Heading("Off by more and more?")
+  val way = if (drift > 1.0002) 1 else if (drift < 0.9998) -1 else 0
+  OneOf(listOf(0 to "No", 1 to "Too early", -1 to "Too late"), way) { how ->
+    player.setSubtitleSpeed(if (how == 0) 1.0 else Drift.COMMON.last().first.let { if (how > 0) it else 1 / it })
   }
-  Note("Some subtitles are made for a version that runs a little faster or slower.")
+  if (way != 0) OneOf(Drift.COMMON, Drift.common(drift)) { speed -> speed?.let { player.setSubtitleSpeed(if (way > 0) it else 1 / it) } }
+  Note(
+    if (way == 0) "For subtitles that fit at the beginning, but not later. They were made for a version that runs a little faster or slower."
+    else "If this doesn't fit, try another number, or match two places.",
+  )
+  val anchor by player.anchor.collectAsState()
+  val context = LocalContext.current
+  val first = anchor
+  Goes(
+    if (first == null) "Match two places" else "They fit here too",
+    if (first == null) "Near the beginning, move them until they fit, then tap here" else "They fit at ${clock((first.at * 1000).toLong())}. Go near the end, move them until they fit again, then tap here",
+  ) {
+    val fine = player.fitsHere()
+    Toast.makeText(context, if (!fine) "That is too close to the first place" else if (first == null) "Now go near the end" else "Matched", Toast.LENGTH_SHORT).show()
+  }
+  if (first != null) Quiet("Start over", onClick = player::forgetAnchor)
   // Those inside of a video say what they are
   if (tracks.any { it.kind == TrackKind.SUBTITLES && it.selected && it.isText && it.file != null }) {
-    Heading("Strange letters")
-    Pick("Written in", LETTERS, letters) { player.setLetters(it) }
+    Heading("Strange characters")
+    Pick("Text encoding", LETTERS, letters) { player.setLetters(it) }
     Note("For older files that show signs instead of letters.")
   }
 }
@@ -179,10 +192,10 @@ fun RepeatPanel(player: Player) {
     }
   }
   OnOff("Repeat the whole video", on = loop.whole, onChange = player::loopWhole)
-  Heading("Picture by picture")
+  Heading("Frame by frame")
   Row(Modifier.padding(horizontal = Space.s)) {
-    Tile(Glyphs.Previous, "One back", Modifier.weight(1f)) { player.nudge(false) }
-    Tile(Glyphs.Next, "One on", Modifier.weight(1f)) { player.nudge(true) }
+    Tile(Glyphs.Previous, "Back", Modifier.weight(1f)) { player.nudge(false) }
+    Tile(Glyphs.Next, "Forward", Modifier.weight(1f)) { player.nudge(true) }
   }
 }
 

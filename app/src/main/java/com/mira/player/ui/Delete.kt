@@ -1,6 +1,7 @@
 package com.mira.player.ui
 
 import android.app.Activity
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
@@ -48,9 +49,12 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
         scope.launch {
           val left = withContext(Dispatchers.IO) {
             videos.count { video ->
-              runCatching { if (video.hidden) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
+              runCatching { if (video.hidden || video.loose) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
             }
           }
+          // Android only notices by itself what is deleted through it
+          val loose = videos.filter { it.loose }.mapNotNull { it.path }
+          if (loose.isNotEmpty()) MediaScannerConnection.scanFile(context, loose.toTypedArray(), null) { _, _ -> App.app.library.refresh() }
           App.app.library.refresh()
           App.app.vault.refresh()
           if (left > 0) Toast.makeText(context, "$left of them can’t be deleted. Android doesn’t let Mira change this place.", Toast.LENGTH_LONG).show()
@@ -63,7 +67,7 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
 
   return { videos ->
     if (videos.isNotEmpty()) {
-      if (Build.VERSION.SDK_INT >= 30 && videos.none { it.hidden }) {
+      if (Build.VERSION.SDK_INT >= 30 && videos.none { it.hidden || it.loose }) {
         val request = MediaStore.createDeleteRequest(context.contentResolver, videos.map { it.uri })
         system.launch(IntentSenderRequest.Builder(request.intentSender).build())
       } else {

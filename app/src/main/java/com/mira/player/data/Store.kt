@@ -142,6 +142,12 @@ data class Settings(
   val subtitleKey: String = "",
   /** How many a download uses at once. */
   val connections: Int = 8,
+  /** How many downloads go on at the same time. */
+  val downloads: Int = 2,
+  /** Downloads also where each byte costs something. */
+  val loadAnywhere: Boolean = false,
+  /** Tells on the first page that Android hides some files. */
+  val tipFiles: Boolean = true,
   val sharper: Sharper = Sharper.OFF,
   val comfort: Comfort = Comfort.OFF,
   /** Cuts off the black bars that are part of the video itself. */

@@ -94,6 +94,7 @@ import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.Tap
 import com.mira.player.ui.Type
+import com.mira.player.ui.allFilesPage
 import com.mira.player.ui.appPage
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
@@ -150,6 +151,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   val recap by player.recapUntilMs.collectAsState()
   val skip by player.skip.collectAsState()
   val soundOnly by player.soundOnly.collectAsState()
+  val pictureless by player.pictureless.collectAsState()
+  val barred by player.barred.collectAsState()
   val crop by player.crop.collectAsState()
   val loadedMs by player.loadedMs.collectAsState()
   val haptic = LocalHapticFeedback.current
@@ -172,7 +175,17 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   var target by remember { mutableStateOf<Long?>(null) }
   var zoom by remember { mutableFloatStateOf(1f) }
   var shift by remember { mutableStateOf(Offset.Zero) }
+
+  /** As large as it can be without any black bars. */
+  var fills by remember { mutableStateOf(false) }
+
+  /** All of it, and what of it is left for the video beside a panel. */
+  var whole by remember { mutableStateOf(IntSize.Zero) }
   var screen by remember { mutableStateOf(IntSize.Zero) }
+  var taken by remember { mutableStateOf(IntSize.Zero) }
+
+  /** The volume has just come to where the phone's own ends. One has to begin anew to go beyond it. */
+  var full by remember { mutableStateOf(false) }
 
   fun look() {
     controls = true
@@ -200,6 +213,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   }
   LaunchedEffect(video?.address) {
     zoom = 1f
+    fills = false
     shift = Offset.Zero
     panel = null
     look()
@@ -219,6 +233,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     val own = screen.width.toFloat() / screen.height
     if (shape > own) shape / own else own / shape
   }
+  // A panel came or went, or the phone was turned
+  LaunchedEffect(filling) { if (fills) zoomTo(filling) }
 
   val touches = object : Touches {
     override fun tap() {
@@ -266,11 +282,16 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     private fun volumeBy(by: Float) {
       val boost = player.boost.value
       // Where the phone's own volume ends, the player makes it louder still
-      if (boost > 1f || (by > 0 && frame.volume >= 1f)) {
+      val before = frame.volume
+      if (boost > 1f || (by > 0 && before >= 1f && !full)) {
         player.setBoost(boost + by * 1.4f)
         sign = Sign.Level(Glyphs.Volume, player.boost.value)
       } else {
-        frame.volume = (frame.volume + by * 1.4f).coerceIn(0f, 1f)
+        frame.volume = (before + by * 1.4f).coerceIn(0f, 1f)
+        if (before < 1f && frame.volume >= 1f) {
+          full = true
+          haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
         sign = Sign.Level(Glyphs.Volume, frame.volume)
       }
     }
@@ -301,19 +322,27 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
 
     override fun zoom(by: Float, shift: Offset) {
-      if (!locked && settings.pinch) zoomTo(zoom * by, shift)
+      if (locked || !settings.pinch) return
+      fills = false
+      zoomTo(zoom * by, shift)
     }
 
     override fun lifted() {
+      full = false
       // Nearly there is meant to be there
-      if (zoom < 1.05f) zoomTo(1f) else if (abs(zoom - filling) < 0.06f) zoomTo(filling)
+      if (zoom < 1.05f) {
+        zoomTo(1f)
+      } else if (abs(zoom - filling) < 0.06f) {
+        fills = true
+        zoomTo(filling)
+      }
     }
   }
   val on by rememberUpdatedState(touches)
 
   val context = LocalContext.current
   val doings = Doings(
-    filled = zoom > 1.01f && abs(zoom - filling) < 0.02f,
+    filled = fills,
     lock = {
       panel = null
       locked = true
@@ -326,17 +355,24 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         float()
       }
     },
-    fill = { if (zoom > 1.01f) zoomTo(1f) else zoomTo(filling) },
+    fill = {
+      fills = zoom <= 1.01f
+      zoomTo(if (fills) filling else 1f)
+    },
   )
 
-  Box(Modifier.fillMaxSize().background(Over.ground).onSizeChanged { screen = it }) {
-    picture()
-    if (frame.small) return@Box
-    aspect?.let { shape -> if (settings.glow && zoom == 1f && loaded && !soundOnly) Glow(shape.toFloat(), screen, !paused, frame::copy) }
+  Box(Modifier.fillMaxSize().background(Over.ground).onSizeChanged { whole = it }) {
+    val beside = if (panel == null || frame.small) IntSize.Zero else taken
+    Box(with(LocalDensity.current) { Modifier.fillMaxSize().padding(end = beside.width.toDp(), bottom = beside.height.toDp()) }.onSizeChanged { screen = it }) {
+      picture()
+      if (frame.small) return@Box
+      aspect?.let { shape -> if (settings.glow && zoom == 1f && loaded && !soundOnly) Glow(shape.toFloat(), screen, !paused, frame::copy) }
 
-    aspect?.let { shape ->
-      if (settings.cutBars && crop == null && zoom == 1f && loaded && !soundOnly) FindBars(video?.address, shape.toFloat(), screen, !paused, frame::copy, player::cut)
+      aspect?.let { shape ->
+        if (settings.cutBars && crop == null && zoom == 1f && loaded && !soundOnly && panel == null) FindBars(video?.address, shape.toFloat(), screen, !paused, frame::copy, player::cut)
+      }
     }
+    if (frame.small) return@Box
 
     if (movingSubtitles) {
       MoveSubtitles(settings.subtitleLook, { look -> player.settings { it.copy(subtitleLook = look) } }) { movingSubtitles = false }
@@ -376,7 +412,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         val sleep by player.sleep.collectAsState()
         val loop by player.loop.collectAsState()
         // On a narrow screen the title needs its place
-        val most = if (screen.width > screen.height) MOST_SHORTCUTS else 2
+        val most = if (whole.width > whole.height) MOST_SHORTCUTS else 2
         settings.shortcuts.filter { it != Shortcut.FLOAT || doings.float != null }.filter { it != Shortcut.SNAPSHOT || (video?.hidden != true && !soundOnly) }.take(most).forEach { one ->
           val on = when (one) {
             Shortcut.SPEED -> speed != 1.0
@@ -455,14 +491,19 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       LineCard(line, player, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(evenCutout()).padding(horizontal = Space.xl).padding(bottom = if (controls) Size.controls + Space.s else Space.xl))
     }
 
-    if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
+    if (pictureless && trouble == null && panel == null) {
+      Column(Modifier.align(Alignment.Center).padding(horizontal = Space.xxl).padding(bottom = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Icon(Glyphs.Headphones, null, Modifier.size(Size.play), tint = Over.muted)
+        Text(video?.title.orEmpty(), color = Over.text, style = Type.title, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      }
+    } else if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
       Brief(Modifier.align(Alignment.Center), { player.setSoundOnly(false) }) {
         Icon(Glyphs.Headphones, null, Modifier.size(Size.icon), tint = Over.text)
         Text("Sound only. Tap for the picture", color = Over.text, style = Type.label.strong)
       }
     }
 
-    trouble?.let { Trouble(video, it, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
+    trouble?.let { Trouble(video, it, barred, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
 
     val following = if (ended) player.followUp() else null
     if (following != null) UpNext(following, player::playNext, frame::close)
@@ -474,6 +515,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         touched++
       },
       onBack = panel?.behind?.let { behind -> { panel = behind } },
+      onRoom = { taken = it },
     ) { which ->
       when (which) {
         Panel.SUBTITLES -> SubtitlesAndSound(player) { panel = it }
@@ -679,19 +721,24 @@ private fun Unlock(onUnlock: () -> Unit) {
 
 /** Why there is no video, and what one can do. */
 @Composable
-private fun BoxScope.Trouble(video: Video?, text: String, onAgain: (() -> Unit)?, next: Video?, onNext: () -> Unit, onClose: () -> Unit) {
+private fun BoxScope.Trouble(video: Video?, text: String, hidden: Boolean, onAgain: (() -> Unit)?, next: Video?, onNext: () -> Unit, onClose: () -> Unit) {
   val context = LocalContext.current
   // Android took the permission back in the meantime
   val barred = video?.uri?.authority == "media" && !Library.mayRead(context)
   Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (barred) {
+    if (hidden) {
+      Instead(
+        Glyphs.Lock, "Android hides this file from Mira.", detail = "Apps only get to see the kinds of video that Android knows itself. Allow “access to all files” once, and Mira plays this one too.",
+        action = "Allow it",
+      ) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+    } else if (barred) {
       Instead(Glyphs.Lock, "Mira isn't allowed to see your videos.", detail = "In the settings, open “Permissions” and allow “Photos and videos”.", action = "Open settings") {
         runCatching { context.startActivity(appPage(context.packageName)) }
       }
     } else {
       Instead(Glyphs.Error, text, action = if (onAgain != null) "Try again" else "Go back", onAction = onAgain ?: onClose)
     }
-    if (onAgain != null || barred) Quiet("Go back", onClick = onClose) else if (next != null) Quiet("Play the next one", onClick = onNext)
+    if (onAgain != null || barred || hidden) Quiet("Go back", onClick = onClose) else if (next != null) Quiet("Play the next one", onClick = onNext)
   }
 }
 
@@ -744,7 +791,7 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
   ) {
     Text("Drag them up or down. Pinch to resize.", Modifier.weight(1f), color = Over.text, style = Type.label)
-    Quiet("As it was") {
+    Quiet("Reset") {
       place = 100f
       onChange(look.copy(position = 100, scale = 1.0))
     }

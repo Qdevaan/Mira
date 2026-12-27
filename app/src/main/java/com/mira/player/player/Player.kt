@@ -1,6 +1,7 @@
 package com.mira.player.player
 
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -12,6 +13,7 @@ import com.mira.player.data.Ink
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Intro
+import com.mira.player.data.Library
 import com.mira.player.data.Lines
 import com.mira.player.data.Mark
 import com.mira.player.data.Names
@@ -24,6 +26,7 @@ import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.data.with
+import com.mira.player.ui.size
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
@@ -116,6 +119,13 @@ class Player(private val app: App) {
   private val _trouble = MutableStateFlow<String?>(null)
   val trouble: StateFlow<String?> = _trouble.asStateFlow()
 
+  /** Android keeps this file from the app, until one allows all files. */
+  private val _barred = MutableStateFlow(false)
+  val barred: StateFlow<Boolean> = _barred.asStateFlow()
+
+  /** The engine was told what kind of file it is, because it didn't find out by itself. */
+  private var helped = false
+
   /** Whether its first picture has been there. */
   private val _started = MutableStateFlow(false)
   val started: StateFlow<Boolean> = _started.asStateFlow()
@@ -155,6 +165,10 @@ class Player(private val app: App) {
     .stateIn(scope, SharingStarted.Eagerly, null)
   val tracks: StateFlow<List<Track>> = mpv.propFlow<MPVNode>("track-list").map { Track.of(it) }
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+  /** Whether it is music, or something else without a picture. */
+  val pictureless: StateFlow<Boolean> = combine(tracks, _loaded) { all, loaded -> loaded && all.any { it.kind == TrackKind.AUDIO } && all.none { it.kind == TrackKind.VIDEO && !it.still } }
+    .stateIn(scope, SharingStarted.Eagerly, false)
   val chapters: StateFlow<List<Chapter>> = mpv.propFlow<MPVNode>("chapter-list").map { Chapter.of(it) }
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
   val decoder: StateFlow<String?> = mpv.propFlow<String>("hwdec-current")
@@ -217,6 +231,12 @@ class Player(private val app: App) {
   @Volatile private var goingToMs = 0L
   private var chipWatch: Job? = null
   private var chipGaveUp = false
+
+  /** The picture comes back after one only listened. */
+  private var returning = false
+
+  /** One only listens because there is nothing to see. */
+  private var onlySound = false
   private var previewing = false
   private var raised = false
   /** What the engine was told about styled subtitles. */
@@ -332,6 +352,7 @@ class Player(private val app: App) {
         MPV.mpvEvent.MPV_EVENT_SEEK -> watchTheChip()
         MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
           chipWatch?.cancel()
+          returning = false
           if (askedAt > 0) {
             startMs = SystemClock.elapsedRealtime() - askedAt
             Log.i(TAG, "first picture after $startMs ms (${steps.joinToString()})")
@@ -359,6 +380,12 @@ class Player(private val app: App) {
       }
     }.launchIn(scope)
     mpv.propFlow<Boolean>("eof-reached", false).onEach { if (it && _loaded.value) seeWhyItEnds() }.launchIn(scope)
+    pictureless.onEach { only ->
+      if (only && !_soundOnly.value) {
+        onlySound = true
+        setSoundOnly(true)
+      }
+    }.launchIn(scope)
     positionMs.onEach { now ->
       val until = _helpUntilMs.value ?: return@onEach
       if (now > until + 1_000) endHelp()
@@ -437,8 +464,16 @@ class Player(private val app: App) {
     _queue.value = queue
     _loaded.value = false
     _trouble.value = null
+    _barred.value = false
+    helped = false
+    returning = false
+    _anchor.value = null
     _ended.value = false
     _helpUntilMs.value = null
+    if (onlySound) {
+      onlySound = false
+      setSoundOnly(false)
+    }
     chipWatch?.cancel()
     previewing = false
     if (chipGaveUp) {
@@ -492,6 +527,7 @@ class Player(private val app: App) {
         val shining = video.hdr || seen?.hdr == true || (seen == null && Names.isHdr(video.name))
         shine(shining && wantsHdr(app.settings.now))
         setPropertyString("cache", if (video.far) "yes" else "auto")
+        setPropertyString("demuxer-lavf-format", "")
         command("loadfile", source)
         step("asked")
         setPropertyBoolean("pause", false)
@@ -516,7 +552,21 @@ class Player(private val app: App) {
   }
 
   private fun onTrouble(reason: String?) {
-    Log.w(TAG, "can't open ${_video.value?.name}: $reason")
+    val video = _video.value
+    Log.w(TAG, "can't open ${video?.name}: $reason")
+    // Sound without a frame around it is hard to tell from noise. Its name says what it is
+    val kind = video?.takeIf { !it.streamed && reason != null && !helped }?.let { Bare.kindOf(it.name) }
+    if (kind != null) {
+      helped = true
+      return ask {
+        if (_video.value !== video) return@ask
+        Log.i(TAG, "opens it as $kind")
+        setPropertyString("demuxer-lavf-format", kind)
+        command("loadfile", video.source(app) ?: return@ask)
+        setPropertyBoolean("pause", false)
+      }
+    }
+    _barred.value = video != null && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
     _trouble.value = when {
       _video.value?.far == true -> "This video can't be read from your PC. Is it on, and on the same Wi-Fi?"
       _video.value?.uri?.scheme?.startsWith("http") == true -> "This link can't be played. Check the address and the connection."
@@ -642,14 +692,14 @@ class Player(private val app: App) {
       setPropertyString("android-surface-size", "${width}x$height")
       told.value++
     }
-    // While it plays the next picture fits by itself. A picture that stands still has to be drawn once more
+    // While it plays the next pictures fit by themselves. One that stands still has to be drawn again, and more than once: Android hands out
+    // the place for the next picture in advance, still in the old size
     redraw?.cancel()
     if (!paused.value || !_started.value) return
     redraw = scope.launch {
-      delay(250)
-      ask {
-        setPropertyDouble("panscan", 0.001)
-        setPropertyDouble("panscan", 0.0)
+      for (step in 1..REDRAWS) {
+        delay(if (step == 1) 200 else 90)
+        ask { setPropertyDouble("panscan", if (step % 2 == 1) 0.001 else 0.0) }
       }
     }
   }
@@ -868,8 +918,16 @@ class Player(private val app: App) {
     _soundOnly.value = on
     chipWatch?.cancel()
     // Without a screen, the picture comes back with the next one
-    if (on || surface != null) ask { setPropertyString("vid", if (on) "no" else "auto") }
-    if (!on && surface != null && _loaded.value && !paused.value) watchTheChip(back = true)
+    val back = !on && surface != null && _loaded.value
+    returning = back
+    if (on || surface != null) {
+      ask {
+        setPropertyString("vid", if (on) "no" else "auto")
+        // At once where the sound is, and not only at the next picture that stands for itself
+        if (back) command("seek", "0", "relative+exact")
+      }
+    }
+    if (back) watchTheChip()
     Background.set(app, on)
   }
 
@@ -1177,6 +1235,29 @@ class Player(private val app: App) {
 
   fun setSubtitleDelay(seconds: Double) = ask { setPropertyDouble("sub-delay", seconds) }
 
+  /** Where the subtitles fitted, for those that drift away from the video. */
+  private val _anchor = MutableStateFlow<Drift.Anchor?>(null)
+  val anchor: StateFlow<Drift.Anchor?> = _anchor.asStateFlow()
+
+  /** They fit here. The second time, at another place, it is known how fast they have to go. False if the two are too close together. */
+  fun fitsHere(): Boolean {
+    val here = Drift.Anchor(positionMs.value / 1000.0, subtitleDelay.value, subtitleSpeed.value)
+    val first = _anchor.value
+    if (first == null) {
+      _anchor.value = here
+      return true
+    }
+    val (speed, delay) = Drift.between(first, here) ?: return false
+    _anchor.value = null
+    setSubtitleSpeed(speed)
+    setSubtitleDelay(delay)
+    return true
+  }
+
+  fun forgetAnchor() {
+    _anchor.value = null
+  }
+
   /** Shows a line of the subtitles, to see how they look. */
   fun findSubtitles() = ask { if (getPropertyString("sub-text").isNullOrBlank()) command("sub-seek", "1") }
 
@@ -1203,10 +1284,17 @@ class Player(private val app: App) {
   }
 
   /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
-  private fun watchTheChip(back: Boolean = false) {
+  private fun watchTheChip() {
     chipWatch?.cancel()
+    val back = returning
     chipWatch = scope.launch {
-      delay(6_000)
+      if (back) {
+        // Then the file is open already. A chip that has nothing to show by now won't have it later
+        delay(2_000)
+        if (withContext(engine.asCoroutineDispatcher()) { mpv.getPropertyInt("video-params/w") } != null) delay(4_000)
+      } else {
+        delay(6_000)
+      }
       // What comes from far away may only be late
       val here = _video.value?.streamed != true || (_loaded.value && !waiting.value)
       if (!here || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
@@ -1243,6 +1331,8 @@ class Player(private val app: App) {
       setPropertyDouble("sub-scale", look.scale)
       setPropertyInt("sub-pos", position)
       put("sub-align-y", if (look.atTop) "top" else "bottom")
+      // The second language is where the first isn't, and below the title while that is there
+      put("secondary-sub-pos", if (look.atTop) (if (raised) "70" else "100") else if (raised) "27" else "0")
       // Below the title, while that is there
       put("sub-margin-y", if (look.atTop && raised) "130" else "34")
       // White letters would be the brightest thing on the screen
@@ -1322,14 +1412,18 @@ class Player(private val app: App) {
     listOfNotNull(
       "File" to video.name,
       video.path?.takeIf { !video.hidden }?.let { "Folder" to it.substringBeforeLast('/') },
-      mpv.getPropertyString("file-format")?.let { "Kind" to it },
-      mpv.getPropertyInt("video-params/w")?.let { "Size" to "$it × ${mpv.getPropertyInt("video-params/h")}" },
-      mpv.getPropertyString("video-codec")?.let { "Picture" to it },
-      if (hdr.value) "Brightness" to (if (_shines.value) "HDR, up to $peak nits" else "HDR, fitted to a normal screen") else null,
-      mpv.getPropertyDouble("container-fps")?.let { "Pictures a second" to "%.2f".format(it) },
-      mpv.getPropertyString("audio-codec")?.let { "Sound" to it },
-      (startMs / 1000.0).takeIf { it > 0 }?.let { "First picture after" to "%.2f s".format(it) },
-      "Decoded by" to if (hardware != null) "the phone's video chip ($hardware)" else "software",
+      Called.file(mpv.getPropertyString("file-format"), video.name)?.let { "Type" to it },
+      video.size.takeIf { it > 0 }?.let { "Size" to size(it) },
+      mpv.getPropertyInt("video-params/w")?.let { "Resolution" to "$it × ${mpv.getPropertyInt("video-params/h")}" },
+      mpv.getPropertyDouble("container-fps")?.let { "Frame rate" to Called.rate(it) },
+      Called.codec(mpv.getPropertyString("current-tracks/video/codec"))?.let { "Video" to it },
+      if (hdr.value) "Brightness" to (if (_shines.value) "HDR, up to $peak nits" else "HDR, adjusted to a normal screen") else null,
+      Called.codec(mpv.getPropertyString("current-tracks/audio/codec"))?.let { codec ->
+        val channels = Called.channels(mpv.getPropertyInt("audio-params/channel-count"))
+        "Sound" to listOfNotNull(codec, channels, mpv.getPropertyInt("audio-params/samplerate")?.let(Called::pitch)).joinToString(", ")
+      },
+      if (pictureless.value) null else "Decoded by" to if (hardware != null) "Your phone's video chip" else "Software",
+      (startMs / 1000.0).takeIf { it > 0 }?.let { "Opened in" to "%.2f s".format(it) },
     )
   }
 
@@ -1342,6 +1436,9 @@ class Player(private val app: App) {
     private const val DAY = 24 * 60 * 60 * 1000L
     private const val FADE_MS = 12_000L
     private const val IN_SILENCE = 4.0
+
+    /** An even number, so that the picture is as large as before. */
+    private const val REDRAWS = 6
 
     /** Two days are enough to forget. In the first minute and a half there is nothing to forget yet. */
     fun awaySince(seen: Seen, now: Long): Away? {

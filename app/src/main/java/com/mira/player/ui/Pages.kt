@@ -42,6 +42,9 @@ import com.mira.player.data.Shows
 import com.mira.player.data.SortBy
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val SORTS = listOf(SortBy.NEWEST to "Newest first", SortBy.NAME to "By name", SortBy.LONGEST to "Longest first", SortBy.LARGEST to "Largest first")
 
@@ -50,7 +53,8 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
   val settings by App.app.settings.flow.collectAsState()
   val sorted = remember(videos, settings.sortBy) { Library.sorted(videos, settings.sortBy) }
   var choosing by remember { mutableStateOf(false) }
-  Rows {
+  // The title is the first thing in the list
+  Rows(says = { n -> sorted.getOrNull((n - 1).coerceAtLeast(0))?.let { placeOf(it, settings.sortBy) } }) {
     whole("title") {
       PageTitle(videos.firstOrNull()?.folder ?: "Folder", onBack) {
         Box {
@@ -73,6 +77,14 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
     if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "There is nothing in here any more.", action = "Go back", onAction = onBack) }
     items(sorted, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, sorted) } }
   }
+}
+
+/** What one looks for while one runs through a long list. */
+private fun placeOf(video: Video, by: SortBy): String = when (by) {
+  SortBy.NEWEST -> SimpleDateFormat("LLL yyyy", Locale.getDefault()).format(Date(video.added * 1000))
+  SortBy.NAME -> video.title.trim().take(1).uppercase()
+  SortBy.LONGEST -> clock(video.durationMs)
+  SortBy.LARGEST -> size(video.size)
 }
 
 @Composable

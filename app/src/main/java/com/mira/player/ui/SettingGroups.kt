@@ -88,7 +88,7 @@ internal fun SubtitleLetters(onMove: (() -> Unit)?) {
   OnOff("Bold", on = look.bold) { on -> set { it.copy(bold = on) } }
   OnOff("Also change styled subtitles", "Those that bring colours and places of their own, as anime does", look.everywhere) { on -> set { it.copy(everywhere = on) } }
   OnOff("Only what is said", "Leaves out [door creaks] and who is speaking", look.onlySpeech) { on -> set { it.copy(onlySpeech = on) } }
-  if (look != SubtitleLook()) Quiet("As they were") { set { SubtitleLook() } }
+  if (look != SubtitleLook()) Quiet("Reset") { set { SubtitleLook() } }
 }
 
 @Composable
@@ -150,7 +150,7 @@ internal fun PictureColours() {
   fun set(how: (PictureLook) -> PictureLook) = change { it.copy(picture = how(it.picture)) }
   Presets(
     listOf(
-      PictureLook() to "Normal", PictureLook(contrast = 12, colour = 25) to "Vivid", PictureLook(contrast = 15, colour = -15, gamma = -8) to "Film", PictureLook(brightness = 8, gamma = 35) to "Dark scenes",
+      PictureLook() to "Normal", PictureLook(contrast = 12, colour = 25) to "Vivid", PictureLook(contrast = 15, colour = -15, gamma = -8) to "Film", PictureLook(brightness = 8, gamma = 35) to "Night",
     ), look,
   ) { preset -> set { preset } }
   fun signed(value: Int) = if (value > 0) "+$value" else "$value"

@@ -18,6 +18,8 @@ class Shelves(
   val films: List<Video>,
   val gathered: List<Folder>,
   val folders: List<Folder>,
+  /** Came in the last weeks, and wasn't watched yet. */
+  val fresh: List<Video> = emptyList(),
 ) {
   /** What comes after a video: the rest of its show, or nothing. */
   fun queueOf(video: Video): List<Video> = shows.firstOrNull { show -> show.episodes.any { it.address == video.address } }?.episodes ?: listOf(video)
@@ -25,7 +27,10 @@ class Shelves(
   val empty: Boolean get() = folders.isEmpty() && goOn.isEmpty()
 
   companion object {
-    fun of(videos: List<Video>, seen: Map<String, Seen>, links: List<Link>, later: List<String>, collections: Map<String, List<String>>, posters: Boolean) = Shelves(
+    private const val FEW = 5
+    private const val FRESH_S = 21L * 24 * 60 * 60
+
+    fun of(videos: List<Video>, seen: Map<String, Seen>, links: List<Link>, later: List<String>, collections: Map<String, List<String>>, posters: Boolean, now: Long = System.currentTimeMillis()) = Shelves(
       goOn = (videos + links.map { it.video(seen[it.address]?.durationMs ?: 0) }).distinctBy { it.key }
         .filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(12),
       // Once begun, a video moves up to the ones to continue
@@ -34,6 +39,9 @@ class Shelves(
       films = if (posters) videos.filter(Posters::isFilm).distinctBy(Posters::keyOf) else emptyList(),
       gathered = collections.map { (name, keys) -> Folder(0, name, inOrder(keys, videos)) }.filter { it.videos.isNotEmpty() },
       folders = Library.folders(videos),
+      // With only a few on the phone, the folders below show them just as well
+      fresh = if (videos.size < FEW) emptyList() else videos.filter { now / 1000 - it.added < FRESH_S && seen[it.key].let { known -> known == null || !known.begun && !known.done } }
+        .sortedByDescending { it.added }.take(12),
     )
   }
 }

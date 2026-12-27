@@ -1,6 +1,9 @@
 package com.mira.player.loading
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -25,6 +28,7 @@ import com.mira.player.data.bits
 import com.mira.player.ui.size
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +36,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,6 +49,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicLongArray
 
@@ -79,9 +85,11 @@ data class Download(
   /** What the server calls this state of the file. */
   val tag: String? = null,
   val parts: List<Long> = emptyList(),
+  /** One said that this one needn't wait for Wi-Fi. */
+  val anywhere: Boolean = false,
 )
 
-/** Gets videos from the internet, one after the other, each over several connections. */
+/** Gets videos from the internet, a few at a time, each over several connections. */
 class Downloads(private val context: Context, private val settings: Kept<Settings>, private val seen: Kept<Map<String, Seen>>, private val scope: CoroutineScope) {
   private val kept = Kept(context.filesDir.resolve("downloads.json"), ListSerializer(Download.serializer()), emptyList(), scope)
 
@@ -91,7 +99,8 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
   /** What is going on, in bytes per second. */
   data class Now(val id: String, val held: Long, val size: Long, val part: Float, val speed: Long, val connections: Int)
 
-  private val _now = MutableStateFlow<Now?>(null)
+  /** By their ids. */
+  private val _now = MutableStateFlow<Map<String, Now>>(emptyMap())
   val now = _now.asStateFlow()
 
   /** Whether anything is going on. */
@@ -99,7 +108,12 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
   val busy = _busy.asStateFlow()
 
   private val wake = Channel<Unit>(Channel.CONFLATED)
-  @Volatile private var current: Pair<String, Job>? = null
+  private val running = ConcurrentHashMap<String, Job>()
+
+  /** Whether each byte may cost something, as with mobile data. */
+  private val _metered = MutableStateFlow(false)
+  val metered = _metered.asStateFlow()
+  private val network = context.getSystemService(ConnectivityManager::class.java)
 
   init {
     // Whatever was going on when the app was closed goes on
@@ -107,20 +121,58 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     scope.launch {
       for (go in wake) {
         while (true) {
-          val next = kept.now.filter { it.stage == Stage.WAITING }.minByOrNull { it.at } ?: break
-          _busy.value = true
-          Loading.start(context)
-          val job = scope.launch { work(next) }
-          current = next.id to job
-          // Paused in the moment before it began
-          if (kept.now.none { it.id == next.id && it.stage != Stage.PAUSED }) job.cancel()
-          job.join()
-          current = null
-          _now.value = null
+          val room = settings.now.downloads.coerceIn(1, 4) - running.size
+          if (room > 0) kept.now.filter { it.stage == Stage.WAITING && it.id !in running && mayLoad(it) }.sortedBy { it.at }.take(room).forEach(::begin)
+          if (running.isEmpty()) break
+          // One is finished, or there is another one
+          wake.receive()
         }
         _busy.value = false
       }
     }
+    runCatching {
+      _metered.value = network.isActiveNetworkMetered
+      network.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(which: Network, can: NetworkCapabilities) = seeNetwork(!can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+      })
+    }.onFailure { Log.w("Mira", "Android doesn't tell about the network", it) }
+  }
+
+  private fun begin(one: Download) {
+    _busy.value = true
+    if (running.isEmpty()) Loading.start(context)
+    val job = scope.launch(start = CoroutineStart.LAZY) { work(one) }
+    running[one.id] = job
+    job.invokeOnCompletion {
+      running.remove(one.id, job)
+      _now.update { it - one.id }
+      wake.trySend(Unit)
+    }
+    job.start()
+    // Paused in the moment before it began
+    if (kept.now.none { it.id == one.id && it.stage != Stage.PAUSED }) job.cancel()
+  }
+
+  fun mayLoad(one: Download) = !_metered.value || one.anywhere || settings.now.loadAnywhere
+
+  /** From Wi-Fi to mobile data, what nobody allowed waits. */
+  private fun seeNetwork(metered: Boolean) {
+    if (_metered.value == metered) return
+    _metered.value = metered
+    if (metered) {
+      kept.now.filter { it.stage == Stage.LOADING && !mayLoad(it) }.forEach { one ->
+        change(one.id) { if (it.stage == Stage.LOADING) it.copy(stage = Stage.WAITING) else it }
+        running[one.id]?.cancel()
+      }
+    } else {
+      start()
+    }
+  }
+
+  /** Without waiting for Wi-Fi. */
+  fun goAnyway(id: String) {
+    change(id) { it.copy(anywhere = true) }
+    goOn(id)
   }
 
   /** Goes on with what is waiting. Only while the app can be seen, because Android doesn't allow it otherwise. */
@@ -128,12 +180,12 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     if (kept.now.any { it.stage == Stage.WAITING }) wake.trySend(Unit)
   }
 
-  fun add(offering: Offering, name: String, picture: Rendition?, sounds: List<Rendition>, subtitles: List<Rendition>, online: String?) {
+  fun add(offering: Offering, name: String, picture: Rendition?, sounds: List<Rendition>, subtitles: List<Rendition>, online: String?, anywhere: Boolean) {
     val at = System.currentTimeMillis()
     val one = Download(
       id = at.toString(36), address = offering.address, name = Offerings.clean(name), at = at, picture = picture?.id, sounds = sounds.map { it.id }, subtitles = subtitles.map { it.id },
       online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: "Sound", size = offering.size(picture, sounds).coerceAtLeast(0),
-      single = offering.file != null, sound = offering.file?.sound ?: (picture == null),
+      single = offering.file != null, sound = offering.file?.sound ?: (picture == null), anywhere = anywhere,
     )
     kept.change { listOf(one) + it }
     start()
@@ -143,7 +195,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
 
   fun pause(id: String, why: String? = null) {
     change(id) { if (it.stage in GOING) it.copy(stage = Stage.PAUSED, trouble = why) else it }
-    current?.takeIf { it.first == id }?.second?.cancel()
+    running[id]?.cancel()
   }
 
   fun pauseAll(why: String?) = kept.now.filter { it.stage in GOING }.forEach { pause(it.id, why) }
@@ -153,14 +205,15 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     start()
   }
 
-  /** What is finished stays on the phone. */
-  fun remove(id: String) {
+  /** What is finished stays on the phone, unless one wants it gone [too]. */
+  fun remove(id: String, too: Boolean = false) {
     val one = kept.now.firstOrNull { it.id == id } ?: return
-    val job = current?.takeIf { it.first == id }?.second
+    val job = running[id]
     kept.change { all -> all.filter { it.id != id } }
     scope.launch {
       job?.cancelAndJoin()
       folder(id).deleteRecursively()
+      if (too) one.saved?.let { Saving.discard(context, Uri.parse(it)) }
       if (one.stage != Stage.DONE) one.place?.let { Saving.discard(context, Uri.parse(it)) }
     }
   }
@@ -184,8 +237,10 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     }
   }
 
-  private fun room(wanted: Long) {
-    val free = StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes
+  private fun room(id: String, wanted: Long) {
+    // What the others still need isn't free either
+    val others = kept.now.filter { it.id != id && it.id in running }.sumOf { (it.size - it.held).coerceAtLeast(0) }
+    val free = (StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes - others).coerceAtLeast(0)
     if (wanted + SPARE > free) throw Trouble("There isn't enough room on your phone. This needs ${size(wanted + SPARE)}, and ${size(free)} are free.")
   }
 
@@ -203,7 +258,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       speed = if (round == 0) fast else speed * 0.8 + fast * 0.2
       before = now
       at = time
-      _now.value = Now(one.id, now, size, part(), speed.toLong(), fetch?.now ?: 0)
+      if (one.id in running) _now.update { it + (one.id to Now(one.id, now, size, part(), speed.toLong(), fetch?.now ?: 0)) }
       if (++round % 6 == 0) change(one.id) { keep(it.copy(held = now, part = part())) }
     }
   }
@@ -222,7 +277,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     if (open == null || held.size != count || !file.parts || one.size != file.size || one.tag != file.tag) {
       open?.close()
       place?.let { Saving.discard(context, it) }
-      if (file.size > 0) room(file.size)
+      if (file.size > 0) room(one.id, file.size)
       place = Saving.make(context, one.name, extension, one.sound)
       held = List(count) { 0L }
       open = Saving.open(context, place)
@@ -314,7 +369,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     val held = AtomicLong(all.sumOf { it.second.length() })
     val size = offering.size(picture, sounds)
     // Both the pieces and the finished file have to fit
-    room(size * 2 - held.get())
+    room(one.id, size * 2 - held.get())
     val whole = all.sumOf { if (it.third == SUBTITLES) 0.0 else it.first.seconds }.coerceAtLeast(1.0)
     val seconds = AtomicLong(all.sumOf { if (it.second.exists() && it.third != SUBTITLES) (it.first.seconds * 1000).toLong() else 0 })
     fun part() = (seconds.get() / 1000 / whole).toFloat().coerceIn(0f, 1f) * LOADED

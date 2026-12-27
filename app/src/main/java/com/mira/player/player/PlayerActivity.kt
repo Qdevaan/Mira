@@ -50,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mira.player.App
 import com.mira.player.R
+import com.mira.player.data.Library
 import com.mira.player.data.Links
 import com.mira.player.data.Turning
 import com.mira.player.ui.MiraTheme
@@ -273,6 +274,8 @@ class PlayerActivity : ComponentActivity(), Frame {
     // Whoever picks up the phone in the meantime sees nothing of it
     if (player.video.value?.hidden == true && !App.app.unlocked.value) return finish()
     // What another app hands over may be seen, and what one only hears goes on
+    // Back from Android's settings, where one allowed what was missing
+    if (player.isFor(this) && player.barred.value && Library.mayReadAllFiles()) player.again()
     if (App.app.locked() && !player.soundOnly.value && intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) finish()
   }
 

@@ -33,6 +33,9 @@ data class Video(
   /** On a PC, and not on the phone. */
   val far: Boolean get() = address.startsWith("content://$FAR/")
 
+  /** On the phone, but Android doesn't take it for a video. */
+  val loose: Boolean get() = address.startsWith("content://media/external/file/")
+
   /** Comes through the air or the internet, so it can break off. */
   val streamed: Boolean get() = far || address.startsWith("http")
 

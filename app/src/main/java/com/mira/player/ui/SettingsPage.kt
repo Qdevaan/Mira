@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,7 @@ import com.mira.player.data.Library
 import com.mira.player.data.Look
 import com.mira.player.data.Settings
 import com.mira.player.data.Tint
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,7 +158,7 @@ private fun LibrarySettings() {
     }
   }
   if (Build.VERSION.SDK_INT >= 30) {
-    Goes("Find subtitle files next to your videos", if (Library.mayReadAllFiles()) "Allowed" else "Android calls this “access to all files”") {
+    Goes("Show every kind of video file", if (Library.mayReadAllFiles()) "Allowed" else "Android hides rare ones, and subtitle files, until you allow “access to all files”") {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }
@@ -182,6 +184,15 @@ private fun LoadingSettings() {
   Heading("Connections for a download")
   OneOf(listOf(1, 4, 8, 16).map { it to "$it" }, now().connections) { count -> change { it.copy(connections = count) } }
   Note("More are faster where a server is slow with each. Mira uses fewer if a server doesn't want that many.")
+  Heading("Downloads at the same time")
+  OneOf(listOf(1, 2, 3, 4).map { it to "$it" }, now().downloads) { count ->
+    change { it.copy(downloads = count) }
+    App.app.downloads.start()
+  }
+  OnOff("Also over mobile data", "Otherwise downloads wait for Wi-Fi, unless you say so for one", now().loadAnywhere) { on ->
+    change { it.copy(loadAnywhere = on) }
+    App.app.downloads.start()
+  }
 }
 
 @Composable
@@ -214,13 +225,18 @@ private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {
   Tint.PHONE -> "Your phone's"
 }
 
+private fun near(one: Color, other: Color): Boolean = abs(one.red - other.red) + abs(one.green - other.green) + abs(one.blue - other.blue) < 0.35f
+
 /** The colour of the play button, of how far a video has gone, and of what is chosen. */
 @Composable
 private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) {
   val phone = phoneTint(LocalContext.current)
   val dark = colours.dark
+  // Where the phone's colour is nearly one of the others, two dots that look the same help nobody
+  val others = Tint.entries.filter { it != Tint.PHONE }.map { paletteOf(Look.DARK, it, true).accent }
+  val same = phone != null && others.any { near(it, phone.first) }
   Row(Modifier.fillMaxWidth().padding(horizontal = Space.s, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
-    Tint.entries.filter { it != Tint.PHONE || phone != null }.forEach { tint ->
+    Tint.entries.filter { it != Tint.PHONE || it == chosen || (phone != null && !same) }.forEach { tint ->
       val palette = paletteOf(if (dark) Look.DARK else Look.LIGHT, tint, dark, phone)
       val on = tint == chosen
       Box(

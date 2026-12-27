@@ -239,7 +239,31 @@ check_codecs() {
   on_phone 'logcat -d -s Mira:I' | grep 'can decode' > "$OUT/decoders.txt" || fault 'The engine does not say what it can decode'
   printf '| Video | Result | Decoded |\n|---|---|---|\n' >> "$OUT/plays.md"
   # Without this Android only lets the app read what it takes for a video itself. That has nothing to do with decoding
+  if [ "${WHOLE:-codecs}" = codecs ]; then
+    adb shell am start -a android.intent.action.VIEW -d "file://$MOVIES/dvd.vob" -t 'video/*' -n "$PLAYER" > /dev/null
+    sleep 5
+    expect 'Android hides this file from Mira.' 'Nobody says that Android has to allow it'
+    shot 0-hidden
+    # What the app says it opens for others
+    for file in audio/mpeg audio/flac application/ogg video/x-msvideo; do
+      if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t $file -d content://media/external/file/1" | grep -c "$PKG" > /dev/null; then fault "Mira is not offered for $file"; fi
+    done
+    if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t application/octet-stream -d content://files/Movies/film.vob" | grep -c "$PKG" > /dev/null; then fault 'Mira is not offered for a .vob without a kind'; fi
+  fi
   if [ "${WHOLE:-codecs}" = codecs ]; then adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
+  if [ "${WHOLE:-codecs}" = codecs ]; then
+    sleep 3
+    open_app
+    sleep 3
+    shot 0-first-page
+    tap 'Search your videos'
+    adb shell input text 'broadcast'
+    sleep 3
+    expect 'broadcast' 'The rarer files are not in the list'
+    shot 0-found
+    adb shell input keyevent BACK
+    sleep 1
+  fi
   for file in "$work"/videos/*; do opens "$(basename "$file")"; done
 }
 
@@ -879,11 +903,18 @@ check_more() {
   adb shell am start -n "$PLAYER" > /dev/null
   sleep 3
   tap 'Sound only. Tap for the picture'
-  sleep 3
+  sleep 2
+  shot 12-picture-after-two-seconds
+  sleep 1
   plays 'The picture is back' 12-picture-again
 
   # Louder than loud
-  adb shell media volume --stream 3 --set 15 > /dev/null 2>&1 || true
+  adb shell media volume --stream 3 --set 12 > /dev/null 2>&1 || true
+  (adb shell input swipe 2000 950 2000 150 3000 || true) &
+  sleep 2.6
+  shot 13-as-loud-as-the-phone
+  wait $! || true
+  sleep 1
   (adb shell input swipe 2000 900 2000 300 3000 || true) &
   sleep 2
   shot 13-louder
@@ -1761,10 +1792,16 @@ check_packed() {
   sleep 1
   shot 10-timing
   tap 'Too early'
-  tap 'Written in'
+  sleep 1
+  expect '4.3%' 'One can not say how fast subtitles drift'
+  tap 'Match two places'
+  sleep 1
+  shot 10-matching
+  expect 'They fit here too' 'Two places can not be matched'
+  tap 'Start over'
+  tap 'Text encoding'
   sleep 1
   shot 10-letters
-  # It opens at what is chosen, and may lie further down or up
   tap 'Greek.*'
   sleep 2
   tap 'Close'
@@ -1815,6 +1852,9 @@ check_packed() {
   tap '90°'
   sleep 4
   shot 27-turned
+  tap 'Close'
+  sleep 2
+  shot 27-turned-whole
   adb shell am force-stop "$PKG"
   put_data settings.json '{"picture":{"colour":-100}}'
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
@@ -1977,6 +2017,7 @@ check_many() {
     adb shell input swipe 540 1900 540 400 120
     sleep 0.4
   done
+  shot 4-the-runner
   sleep 3
   shot 4-far-below
   echo "Scrolling through 5000 videos:" >> "$OUT/positions.txt"
@@ -1996,6 +2037,26 @@ check_many() {
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
   sleep 2
   if ! reads 'A rather long name for a home video.*'; then fault 'The long list shows nothing after scrolling'; fi
+  # To the end at once, by its handle
+  adb shell input swipe 540 400 540 1900 80
+  sleep 0.3
+  adb shell input swipe 540 400 540 1900 80
+  sleep 0.2
+  shot 6-before-the-run
+  # Where the handle is, a few hundred videos from the top
+  (adb shell input swipe 1060 "$(python3 - "$OUT/6-before-the-run.png" <<'PY' || echo 300
+import subprocess, sys
+# The brightest place at the right edge
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', sys.argv[1], '-vf', 'crop=12:2000:1056:200,scale=1:2000,format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
+bright = [i for i, v in enumerate(raw) if v > 100]
+print(200 + (bright[len(bright) // 2] if bright else 100))
+PY
+)" 1060 2000 2500 || true) &
+  sleep 2
+  shot 6-running
+  wait $! || true
+  sleep 2
+  shot 6-at-the-end
   go_back
   tap 'Search your videos'
   adb shell input text 'video%s4321'
@@ -2040,7 +2101,7 @@ look_at() {
 }
 
 check_load() {
-  local web="$work/web" folder=/sdcard/Movies/Mira n
+  local web="$work/web" folder=/sdcard/Movies/Mira n seen
   bash "$(dirname "$0")/make_streams.sh" "$web"
   python3 "$(dirname "$0")/serve.py" "$web" 8000 > "$OUT/server.txt" 2>&1 &
   adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
@@ -2132,6 +2193,44 @@ check_load() {
   adb pull /sdcard/Music/Mira/tide.m4a "$work/tide.m4a" > /dev/null || fault 'The sound is not in Music/Mira'
   arrived 'Only the sound' "$work/tide.m4a" 'audio:eng' 20
   shot 21-all-saved
+
+  # Two at the same time, and not over mobile data by itself
+  adb shell svc wifi disable
+  sleep 8
+  for n in 1 2; do
+    look_at slow/Open.Sea.2021.1080p.mkv
+    tap 'Download, [^"]*'
+    sleep 1
+    expect 'Wait for Wi-Fi' 'It does not ask before it uses mobile data'
+    shot 22-mobile-data
+    tap 'Wait for Wi-Fi'
+    sleep 2
+  done
+  expect 'Waits for Wi-Fi' 'The download does not wait for Wi-Fi'
+  shot 23-waits
+  adb shell svc wifi enable
+  for n in $(seq 40); do
+    look
+    seen=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*/s[,"]' | wc -l)
+    if [ "$seen" -ge 2 ]; then break; fi
+    sleep 1
+  done
+  shot 24-two-at-once
+  if [ "${seen:-0}" -lt 2 ]; then fault "Only ${seen:-0} downloads at the same time"; fi
+  WHICH=head tap 'Stop'
+  sleep 1
+  tap 'Stop it'
+  sleep 2
+  WHICH=head tap 'Stop'
+  sleep 1
+  tap 'Stop it'
+  sleep 2
+  WHICH=head tap 'Clear from the list'
+  sleep 1
+  shot 25-clear
+  expect 'Only clear the list' 'Nobody says what happens to the file'
+  tap 'Clear'
+  sleep 1
 
   # What can't be had
   for n in films/live.m3u8 films/locked.m3u8 page.html nothing.mp4; do

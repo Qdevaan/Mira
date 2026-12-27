@@ -2,6 +2,12 @@ package com.mira.player.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +34,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -165,16 +169,16 @@ fun Choice(title: String, detail: String = "", chosen: Boolean, onChoose: () -> 
   }
 }
 
-/** Leads somewhere, or does something at once. */
+/** Leads somewhere, or does something at once. [open] is for what shows more below it. */
 @Composable
-fun Goes(title: String, detail: String = "", icon: ImageVector? = null, onClick: () -> Unit) {
+fun Goes(title: String, detail: String = "", icon: ImageVector? = null, open: Boolean = false, onClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).row(),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
   ) {
     if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
     Said(title, detail, Modifier.weight(1f))
-    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon), tint = colours.muted)
+    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon).rotate(if (open) 90f else 0f), tint = colours.muted)
   }
 }
 
@@ -237,18 +241,18 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
   }
 }
 
-/** One of many answers, in a list that opens. */
+/** One of many answers, in a list that opens below it. */
 @Composable
 fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
   var choosing by remember { mutableStateOf(false) }
-  Box {
-    Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty()) { choosing = true }
-    DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.high, tonalElevation = Dp.Hairline) {
+  Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty(), open = choosing) { choosing = !choosing }
+  AnimatedVisibility(choosing, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
+    Column(Modifier.background(colours.high)) {
       answers.forEach { (answer, text) ->
-        DropdownMenuItem({ Text(text, color = if (answer == chosen) colours.accent else colours.text) }, {
+        Choice(text, chosen = answer == chosen) {
           onChoose(answer)
           choosing = false
-        })
+        }
       }
     }
   }

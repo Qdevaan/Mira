@@ -72,14 +72,15 @@ class Loading : Service() {
     super.onDestroy()
   }
 
-  private fun notification(now: Downloads.Now?): Notification {
-    val one = App.app.downloads.all.value.firstOrNull { it.id == now?.id }
+  private fun notification(all: Map<String, Downloads.Now>): Notification {
+    val one = App.app.downloads.all.value.firstOrNull { it.id == all.keys.singleOrNull() }
+    val part = all.values.map { it.part }.average().takeIf { !it.isNaN() }?.toFloat()
     val pause = PendingIntent.getService(this, 0, Intent(this, Loading::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_download)
-      .setContentTitle(one?.name ?: "Downloading")
-      .setContentText(if (now == null) null else "${(now.part * 100).toInt()}%, ${size(now.speed)}/s")
-      .setProgress(1000, ((now?.part ?: 0f) * 1000).toInt(), now == null)
+      .setContentTitle(one?.name ?: if (all.size > 1) "${all.size} downloads" else "Downloading")
+      .setContentText(if (part == null) null else "${(part * 100).toInt()}%, ${size(all.values.sumOf { it.speed })}/s")
+      .setProgress(1000, ((part ?: 0f) * 1000).toInt(), part == null)
       .setContentIntent(open(this))
       .setOngoing(true)
       .setOnlyAlertOnce(true)

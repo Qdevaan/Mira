@@ -101,6 +101,54 @@
                 <data android:mimeType="application/x-mpegurl" />
                 <data android:mimeType="application/vnd.rn-realmedia" />
                 <data android:mimeType="application/vnd.rn-realmedia-vbr" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/x-ogg" />
+                <data android:mimeType="application/x-flac" />
+                <data android:mimeType="application/mxf" />
+                <data android:mimeType="application/vnd.ms-asf" />
+                <data android:mimeType="application/x-shockwave-flash-video" />
+                <data android:mimeType="application/x-quicktimeplayer" />
+                <data android:mimeType="application/mp4" />
+                <data android:mimeType="application/mpeg4-iod" />
+                <data android:mimeType="application/x-extension-mp4" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/dash+xml" />
+            </intent-filter>
+            <!-- Kinds that Android has no name for. Then only the end of the file's name tells -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.vob" />
+                <data android:pathPattern=".*\\.VOB" />
+                <data android:pathPattern=".*\\.mxf" />
+                <data android:pathPattern=".*\\.rm" />
+                <data android:pathPattern=".*\\.rmvb" />
+                <data android:pathPattern=".*\\.ogm" />
+                <data android:pathPattern=".*\\.mkv" />
+                <data android:pathPattern=".*\\.mk3d" />
+                <data android:pathPattern=".*\\.flv" />
+                <data android:pathPattern=".*\\.f4v" />
+                <data android:pathPattern=".*\\.ts" />
+                <data android:pathPattern=".*\\.m2ts" />
+                <data android:pathPattern=".*\\.mts" />
+                <data android:pathPattern=".*\\.evo" />
+                <data android:pathPattern=".*\\.dts" />
+                <data android:pathPattern=".*\\.thd" />
+                <data android:pathPattern=".*\\.mka" />
+                <data android:pathPattern=".*\\.ape" />
+                <data android:pathPattern=".*\\.wv" />
+                <data android:pathPattern=".*\\.tta" />
+                <data android:pathPattern=".*\\.tak" />
+                <data android:pathPattern=".*\\.dsf" />
+                <data android:pathPattern=".*\\.dff" />
+                <data android:pathPattern=".*\\.nut" />
+                <data android:pathPattern=".*\\.wtv" />
+                <data android:pathPattern=".*\\.divx" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -113,6 +161,7 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
             <!-- A link that another app shares, such as a browser -->
             <intent-filter android:label="@string/play_link">
