@@ -463,7 +463,13 @@ check_speed() {
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   plays 'Opened right after another' 0-one-after-another
   if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
-  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 3000 ]; then fault 'Videos take too long to start'; fi
+  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 8000 ]; then fault 'Videos take too long to start'; fi
+  # How long all of it takes depends on this computer, which has no graphics chip and is shared with others. What the app itself
+  # is to blame for doesn't: waiting although everything is ready, or being given another screen on the way
+  sed -n 's/.*engine \([0-9]*\), asked \([0-9]*\).*/\1 \2/p' "$OUT/starts.txt" | while read -r ready asked; do
+    if [ $((asked - ready)) -gt 1000 ]; then fault "The engine was ready after $ready ms, but the video was only asked for after $asked ms"; fi
+  done
+  if grep 'screen gone' "$OUT/starts.txt"; then fault 'A video lost its screen while it started'; fi
 }
 
 check_extras() {
@@ -638,7 +644,7 @@ adb logcat -d > "$OUT/log.txt"
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
 # Only what is about this app: the phone's own ones have their troubles too
-(grep -E "ANR in $PKG|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | while read -r line; do fault "$line"; done
+(grep -E "Mira *: the engine hangs|ANR in $PKG|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | while read -r line; do fault "$line"; done
 if [ -s "$wrong" ]; then
   echo '::error::The app does not work as it should:'
   cat "$wrong"

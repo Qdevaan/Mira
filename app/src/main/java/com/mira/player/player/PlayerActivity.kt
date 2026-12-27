@@ -266,7 +266,8 @@ class PlayerActivity : ComponentActivity(), Frame {
 
   override fun onStop() {
     super.onStop()
-    player.setPaused(true)
+    // Android tells it late, when another video may already play on another screen
+    if (player.isFor(this)) player.setPaused(true)
   }
 
   /** At once, and not when Android cleans up. By then the next video may be playing. */
