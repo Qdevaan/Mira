@@ -524,7 +524,10 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       locked = true
       look()
     },
-    rotate = frame::rotate,
+    rotate = {
+      panel = null
+      frame.rotate()
+    },
     float = frame.float?.let { float ->
       {
         panel = null
@@ -548,6 +551,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     }
 
     val showing = controls && !locked && panel == null
+    val onlyHeard = soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended
     val steering = (showing || target != null) && !locked && trouble == null
     val line = if (learning && paused && !locked && panel == null && !ended && target == null) player.lineAt(position.value) else null
     LaunchedEffect(line != null) { player.showSubtitles(line == null) }
@@ -559,8 +563,9 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
 
       // What belongs onto the picture stays there, wherever that is
       Box(if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()) {
-        if (paged && loaded && trouble == null && (pictureless || soundOnly)) video?.let { Thumb(it, Modifier.fillMaxSize().padding(Space.s).clip(Radius.control), large = true) }
+        if (paged && loaded && trouble == null && (pictureless || soundOnly)) video?.let { Thumb(it, Modifier.fillMaxSize(), large = true) }
         if (waiting || (!loaded && trouble == null)) Waiting(video, Modifier.align(Alignment.Center))
+        if (paged && onlyHeard && sign == null) OnlySound(Modifier.align(Alignment.TopCenter).padding(top = Space.l)) { player.setSoundOnly(false) }
         Signs(sign, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack, paged)
       }
 
@@ -679,11 +684,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
           Icon(Glyphs.Headphones, null, Modifier.size(Size.play), tint = Over.muted)
           Text(video?.title.orEmpty(), color = Over.text, style = Type.title, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-      } else if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
-        Brief(Modifier.align(Alignment.TopCenter).windowInsetsPadding(evenCutout()).padding(top = Size.play + Space.s), { player.setSoundOnly(false) }) {
-          Icon(Glyphs.Headphones, null, Modifier.size(Size.icon), tint = Over.text)
-          Text(tr("Sound only. Tap for the picture"), color = Over.text, style = Type.label.strong)
-        }
+      } else if (onlyHeard) {
+        OnlySound(Modifier.align(Alignment.TopCenter).windowInsetsPadding(evenCutout()).padding(top = Size.play + Space.s)) { player.setSoundOnly(false) }
       }
 
       trouble?.let { Trouble(video, it, barred, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
@@ -965,6 +967,12 @@ private fun Brief(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
       .heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) { content() }
+}
+
+@Composable
+private fun OnlySound(modifier: Modifier, onClick: () -> Unit) = Brief(modifier, onClick) {
+  Icon(Glyphs.Headphones, null, Modifier.size(Size.icon), tint = Over.text)
+  Text(tr("Sound only. Tap for the picture"), color = Over.text, style = Type.label.strong)
 }
 
 @Composable

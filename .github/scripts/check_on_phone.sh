@@ -405,7 +405,7 @@ check_show() {
   tap 'More'
   sleep 2
   shot 4-more
-  # And held upright
+  # And held upright. The panel makes room for the video by itself
   tap 'Rotate'
   sleep 3
   buttons 540 700
@@ -430,13 +430,11 @@ looks() {
   open_app
   sleep 3
   shot "$1-0-watch"
-  adb shell input swipe 900 700 200 700 250
-  sleep 2
-  shot "$1-0-watch-next"
   adb shell input swipe 540 1700 540 700 400
   sleep 1
   shot "$1-0-watch-below"
-  for one in All Films Shows Folders Personal Downloads Settings; do
+  # None of these is long enough for "Films"
+  for one in All Shows Folders Personal Downloads Settings; do
     tab "$one"
     shot "$1-$n-$(tr 'A-Z' 'a-z' <<< "$one")"
     n=$((n + 1))
@@ -459,7 +457,19 @@ put_videos() {
 
 # Prints the state and the position in ms, such as "PLAYING 5210"
 state() {
-  on_phone 'dumpsys media_session' | grep -A 12 "package=$PKG" | sed -n 's/.*state=PlaybackState {state=\([A-Z]*\)([0-9]), position=\([0-9]*\).*/\1 \2/p' | head -1 || true
+  # Where it was when Android was last told, and how long it has played since
+  on_phone 'cut -d " " -f 1 /proc/uptime; dumpsys media_session' | awk -v app="package=$PKG" '
+    NR == 1 { now = $1 * 1000 }
+    index($0, app) { near = NR }
+    near && NR <= near + 12 && match($0, /state=PlaybackState \{state=[A-Z]*/) {
+      name = substr($0, RSTART + 21 + 6, RLENGTH - 21 - 6)
+      at = $0; sub(/.*[)], position=/, "", at); sub(/,.*/, "", at)
+      speed = $0; sub(/.* speed=/, "", speed); sub(/,.*/, "", speed)
+      told = $0; sub(/.* updated=/, "", told); sub(/,.*/, "", told)
+      if (name == "PLAYING") at += (now - told) * speed
+      printf "%s %d\n", name, at
+      exit
+    }' || true
 }
 
 # Prints how colourful the middle of the screen is. A black picture has nearly nothing.
@@ -1471,7 +1481,8 @@ check_together() {
   curl -s "$address/now?me=one" > /dev/null
   expect 'One is watching with you' 'Nobody says that somebody is there'
   tap 'Stop'
-  sleep 1
+  sleep 2
+  shot 42-stopped
   if curl -s -m 5 "$address/now" | has path; then fault 'It still leads after one stopped it'; fi
   adb shell am force-stop "$PKG"
 
@@ -1654,6 +1665,8 @@ check_learn() {
   sleep 1
   shot 20-watch-later
   tab 'Watch'
+  adb shell input swipe 540 1700 540 900 400
+  sleep 1
   expect 'Watch later' 'The video for later is not on the first page'
   tab 'Folders'
   tap 'Movies'
@@ -3178,6 +3191,9 @@ at_rest() {
   if [ $(((after) - (before))) -gt $((seconds * 2)) ]; then
     fault "$1, the app works although nobody uses it: $(((after) - (before)))0 ms in $seconds s"
     on_phone "top -H -b -n 1 -p $pid | head -20" > "$OUT/busy-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
+    # And what it does
+    on_phone "simpleperf record -e cpu-clock -f 2000 -g -p $pid --duration 20 -o /data/local/tmp/perf.data" > /dev/null 2>&1 || true
+    on_phone 'simpleperf report -i /data/local/tmp/perf.data --children --percent-limit 2 2>/dev/null' | cut -c1-200 | head -150 > "$OUT/what-it-does.txt" || true
   fi
   if [ "$sockets" -gt "${OPEN:-0}" ]; then fault "$1, $sockets connections are open"; fi
   if [ "$services" != 0 ]; then fault "$1, a service is running"; fi
@@ -3407,6 +3423,8 @@ PY
     adb shell am unstick > /dev/null 2>&1 || true
     unpin
     adb shell am force-stop "$PKG"
+    # One of the swipes may have pulled down Android's own panel
+    adb shell cmd statusbar collapse
   done
   weighs 'At the end'
 

@@ -13,12 +13,15 @@ import kotlinx.coroutines.delay
 /** How much of a picture is black at each side, in parts of its size. */
 data class Bars(val left: Float, val top: Float, val right: Float, val bottom: Float) {
   /** The part that is a picture, in the pixels of the video, as mpv wants it. Null if there is nothing worth cutting off. */
-  fun crop(width: Int, height: Int): String? {
+  fun crop(width: Int, height: Int): String? = inside(width, height)?.let { (x, y, wide, high) -> "${wide}x$high+$x+$y" }
+
+  /** The same as numbers: where it begins, and how large it is. */
+  fun inside(width: Int, height: Int): List<Int>? {
     val sides = minOf(left, right)
     val ends = minOf(top, bottom)
     val x = if (sides > LEAST) even(sides * width) else 0
     val y = if (ends > LEAST) even(ends * height) else 0
-    return if (x == 0 && y == 0) null else "${width - 2 * x}x${height - 2 * y}+$x+$y"
+    return if (x == 0 && y == 0) null else listOf(x, y, width - 2 * x, height - 2 * y)
   }
 
   /** What is black in both. A dark scene has more black at its edges than the bars. */

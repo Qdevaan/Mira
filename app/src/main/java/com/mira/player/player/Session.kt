@@ -15,6 +15,7 @@ import android.os.Looper
 import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.tr
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,8 +85,23 @@ class Session(private val app: App, private val player: Player) {
         )
         .setState(if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING, position, if (paused) 0f else speed.toFloat())
         .build()
-    }.onEach { if (started) session.setPlaybackState(it) }.launchIn(scope)
+    }.onEach { if (started && isNews(it)) tell(it) }.launchIn(scope)
     player.paused.onEach { paused -> if (started && !paused) sound.requestAudioFocus(focus) }.launchIn(scope)
+  }
+
+  private var told: PlaybackState? = null
+
+  private fun tell(state: PlaybackState) {
+    told = state
+    session.setPlaybackState(state)
+  }
+
+  /** Android counts on by itself while it plays. To be told every step of it would only cost power, here and in everything that listens. */
+  private fun isNews(state: PlaybackState): Boolean {
+    val last = told ?: return true
+    if (last.state != state.state || last.playbackSpeed != state.playbackSpeed) return true
+    val expected = last.position + ((state.lastPositionUpdateTime - last.lastPositionUpdateTime) * last.playbackSpeed).toLong()
+    return abs(state.position - expected) > if (state.state == PlaybackState.STATE_PAUSED) 0 else OFF_BY_MS
   }
 
   fun start() {
@@ -112,6 +128,11 @@ class Session(private val app: App, private val player: Player) {
     sound.abandonAudioFocusRequest(focus)
     app.unregisterReceiver(unplugged)
     session.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build())
+    told = null
     session.isActive = false
+  }
+
+  private companion object {
+    const val OFF_BY_MS = 500L
   }
 }

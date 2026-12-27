@@ -1,12 +1,10 @@
 package com.mira.player.ui
 
-import android.util.Base64
-import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.runBlocking
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.util.Base64
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,8 +27,11 @@ import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.data.file
 import com.mira.player.data.forAndroid
+import com.mira.player.player.Bars
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /** A picture of each video, as Android keeps them. */
@@ -54,7 +55,7 @@ object Thumbs {
     kept.get(key)?.let { return it }
     // For one of these, half of it would have to be loaded first
     if (key in none || video.address.startsWith("http")) return null
-    val made = withContext(few) { runCatching { make(context, video, if (large) LARGE else SMALL) }.getOrNull() }
+    val made = withContext(few) { runCatching { make(context, video, if (large) LARGE else SMALL)?.let(::withoutBars) }.getOrNull() }
     if (made != null) kept.put(key, made) else none += key
     return made
   }
@@ -65,6 +66,13 @@ object Thumbs {
     val bytes = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     return """<img alt="" width="${picture.width}" height="${picture.height}" src="data:image/jpeg;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}">"""
   }
+
+  /** Many films have their black bars in the picture itself. In a small one they would only look like a mistake. */
+  private fun withoutBars(picture: Bitmap): Bitmap = runCatching {
+    val small = Bitmap.createScaledBitmap(picture, Bars.SIZE, Bars.SIZE, true)
+    val pixels = IntArray(Bars.SIZE * Bars.SIZE).also { small.getPixels(it, 0, Bars.SIZE, 0, 0, Bars.SIZE, Bars.SIZE) }
+    Bars.of(pixels)?.inside(picture.width, picture.height)?.let { (x, y, wide, high) -> Bitmap.createBitmap(picture, x, y, wide, high) }
+  }.getOrNull() ?: picture
 
   private val SMALL = Size(512, 320)
   private val LARGE = Size(1280, 800)

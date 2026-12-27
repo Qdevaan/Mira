@@ -49,7 +49,8 @@ fun TogetherPanel() {
       Column(wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Code(now.page, small = true)
         Text(if (now.others == 0) tr("Nobody is there yet.") else trn(now.others, "One is watching with you", "{0} are watching with you"), style = Type.label.strong)
-        if (now.others == 0) Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
+        // Always, so that the button below doesn't move away from the finger when somebody comes. And more than one may come
+        Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
       }
       Quiet(tr("Stop"), wide) { together.end() }
       SelectionContainer(wide) { Text(held(now.page), Modifier.fillMaxWidth(), style = Type.label.code, color = colours.muted, textAlign = TextAlign.Center) }
