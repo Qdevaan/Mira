@@ -12,3 +12,7 @@ A simple video player for Android that plays nearly everything.
 - Licensed under the GNU General Public License, version 3: see [LICENSE](LICENSE).
 
 How it looks is decided in one file, `ui/Tokens.kt`. `docs/ui-audit.md` says what was wrong before.
+
+New versions reach the phone by themselves: the app looks at the releases of this project (`Settings > New versions`). A release has the tag
+`v1.0.BUILD`, with the number of the run on GitHub that built it, and the file `Mira.apk` from that run. While the project is private, the app needs a key
+that may read its contents, once.

@@ -105,22 +105,9 @@ object Lines {
     return try {
       Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
     } catch (_: CharacterCodingException) {
-      String(bytes, Charset.forName(looksLike(bytes) ?: "windows-1252"))
+      String(bytes, Charset.forName(Encodings.guess(bytes)))
     }
   }
-
-  /** Which of the encodings from before UTF-8 it may be. Android knows the letters of many languages. */
-  private fun looksLike(bytes: ByteArray): String? = runCatching {
-    // Numbers, times and signs are the same in all of them, and only get in the way
-    val letters = bytes.filter { it < 0 || it.toInt().toChar().isLetter() || it == ' '.code.toByte() }.toByteArray()
-    android.icu.text.CharsetDetector().setText(letters).detect()?.name?.let { WINDOWS[it] ?: it }?.takeIf { Charset.isSupported(it) }
-  }.getOrNull()
-
-  /** Windows' own ones have some letters more. */
-  private val WINDOWS = mapOf(
-    "ISO-8859-1" to "windows-1252", "ISO-8859-2" to "windows-1250", "ISO-8859-5" to "windows-1251", "ISO-8859-6" to "windows-1256", "ISO-8859-7" to "windows-1253",
-    "ISO-8859-8" to "windows-1255", "ISO-8859-8-I" to "windows-1255", "ISO-8859-9" to "windows-1254",
-  )
 
   /** Whether the engine can read the letters by itself. It only knows UTF-8, and UTF-16 with its mark. */
   fun isPlain(bytes: ByteArray): Boolean {
