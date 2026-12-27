@@ -110,6 +110,7 @@ class Session(private val app: App, private val player: Player) {
     goOnAfterwards = false
     sound.abandonAudioFocusRequest(focus)
     app.unregisterReceiver(unplugged)
+    session.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build())
     session.isActive = false
   }
 }

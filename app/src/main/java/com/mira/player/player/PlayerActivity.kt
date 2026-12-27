@@ -207,6 +207,8 @@ class PlayerActivity : ComponentActivity(), Frame {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    // Too late for this screen, so on a new one
+    if (isFinishing) return startActivity(Intent(intent).setClass(this, PlayerActivity::class.java))
     setIntent(intent)
     open(intent)
   }

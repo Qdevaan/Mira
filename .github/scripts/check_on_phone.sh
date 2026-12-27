@@ -4,6 +4,7 @@
 # Usage: check_on_phone.sh <apk>
 # PART says what to do: "formats" plays videos of many kinds, "screens" uses the app and saves pictures of it,
 # "more" tries the picture, the sound without one, the timer and the repeating,
+# "learn" goes from line to line, and tries bookmarks, silence, links, collections and the lock,
 # "pc" plays videos from a PC that shares a folder,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
@@ -117,6 +118,8 @@ TXT
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x536:r=25:d=60,pad=1280:720:0:92' -f lavfi -i 'sine=f=330:d=60' -i "$work/words.srt" -i "$work/german.srt" \
       -map 0 -map 1 -map 2 -map 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac -c:s srt -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu \
       -t 60 "$work/videos/Two languages.mkv" < /dev/null
+  fi
+  if [ "$PART" = learn ]; then
     # Loud for five seconds, then silent for a long time
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=640x360:r=25:d=120' -f lavfi -i 'sine=f=330:d=120' -af "volume=0:enable='gt(t,5)'" \
       -map 0 -map 1 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/Silence.mp4" < /dev/null
@@ -203,10 +206,26 @@ check_formats() {
 }
 
 # Taps what has this text or description. The last one if there are several, or the first with WHICH=head.
+# Writes down what is on the screen. Afterwards Android's tool locks the phone the way it was turned just then, which in a video
+# is sideways. So back to upright, which a video doesn't care about
+look() {
+  adb shell 'uiautomator dump /data/local/tmp/ui.xml; settings put system user_rotation 0' > /dev/null 2>&1 || true
+}
+
+# Until the player has gone from the screen. Nobody can tap what isn't there yet
+closed() {
+  local try
+  for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if ! on_phone 'dumpsys window' | grep mCurrentFocus | grep -qE 'PlayerActivity|null'; then return 0; fi
+    sleep 0.2
+  done
+  fault 'The player does not close'
+}
+
 tap() {
   local bounds wanted="$1"
   adb shell rm -f /data/local/tmp/ui.xml
-  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1 || true
+  look
   bounds=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | "${WHICH:-tail}" -n 1 |
     grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   ') || true
   # Further down the page, or the panel at the side
@@ -395,7 +414,7 @@ unlock() {
 # Whether this text is on the screen. Private pages can't be photographed, but read by the tests.
 reads() {
   adb shell rm -f /data/local/tmp/ui.xml
-  adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1 || true
+  look
   on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -qE "(text|content-desc)=\"$1\""
 }
 
@@ -475,9 +494,11 @@ check_speed() {
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   sleep 1
   adb shell input keyevent BACK
+  closed
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   sleep 1
   adb shell input keyevent BACK
+  closed
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   plays 'Opened right after another' 0-one-after-another
   if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
@@ -712,6 +733,15 @@ check_more() {
   sleep 14
   shot 16-asleep
   if on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
+  adb shell am force-stop "$PKG"
+
+}
+
+# The other half of it, on a phone of its own
+check_learn() {
+  local at before
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
   adb shell am force-stop "$PKG"
 
   # Line by line
@@ -1034,7 +1064,7 @@ adb shell cmd uimode night yes > /dev/null
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
-case "$PART" in formats) check_formats ;; more) check_more ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; esac
+case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
