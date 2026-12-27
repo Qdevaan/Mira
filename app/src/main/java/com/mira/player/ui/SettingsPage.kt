@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import android.app.KeyguardManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +66,15 @@ fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Uni
     Goes("Private videos", "Behind your fingerprint", onClick = onPrivate)
     Goes("Clean up", "Watched, twice on the phone, or very large", onClick = onCleanUp)
 
+    OnOff("Lock Mira", "Your fingerprint opens it, once you were away for a minute", settings.lock) { on ->
+      if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+        tell("Your phone needs a screen lock first, such as a PIN or a fingerprint")
+      } else {
+        App.app.open.value = true
+        change { it.copy(lock = on) }
+      }
+    }
+
     Heading("Watching")
     OnOff("Play the next episode by itself", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
     OnOff("Small window when you leave", "The video goes on over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
@@ -98,7 +108,7 @@ fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Uni
     }
 
     Heading("Backup")
-    Goes("Save a backup", "Where you were in your videos, bookmarks and settings. Not the videos") { save.launch("Mira backup.json") }
+    Goes("Save a backup", "Where you were in your videos, bookmarks, collections and settings. Not the videos") { save.launch("Mira backup.json") }
     Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 
     Text(

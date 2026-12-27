@@ -261,7 +261,9 @@ class PlayerActivity : ComponentActivity(), Frame {
   override fun onStart() {
     super.onStart()
     // Whoever picks up the phone in the meantime sees nothing of it
-    if (player.video.value?.hidden == true && !App.app.unlocked.value) finish()
+    if (player.video.value?.hidden == true && !App.app.unlocked.value) return finish()
+    // What another app hands over may be seen, and what one only hears goes on
+    if (App.app.locked() && !player.soundOnly.value && intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) finish()
   }
 
   override fun onStop() {

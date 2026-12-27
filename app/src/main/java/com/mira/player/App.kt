@@ -2,7 +2,9 @@ package com.mira.player
 
 import android.app.Activity
 import android.app.Application
+import android.app.KeyguardManager
 import android.os.Bundle
+import android.os.SystemClock
 import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
@@ -24,7 +26,17 @@ class App : Application() {
   override fun onCreate() {
     super.onCreate()
     app = this
-    registerActivityLifecycleCallbacks(Leaving { unlocked.value = false })
+    registerActivityLifecycleCallbacks(Leaving(
+      left = {
+        unlocked.value = false
+        leftAt = SystemClock.elapsedRealtime()
+      },
+      // Back after a moment, one is still the same person
+      back = {
+        leftAt?.let { if (SystemClock.elapsedRealtime() - it > AWAY_MS) open.value = false }
+        leftAt = null
+      },
+    ))
   }
 
   private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -47,7 +59,12 @@ class App : Application() {
   /** The videos to watch later, the last one first. */
   val later by lazy { Kept(filesDir.resolve("later.json"), ListSerializer(String.serializer()), emptyList(), background) }
 
-  fun backup() = Backup(settings.now, seen.now, intros.now, marks.now, later.now)
+  /** By their names. */
+  val collections by lazy {
+    Kept(filesDir.resolve("collections.json"), MapSerializer(String.serializer(), ListSerializer(String.serializer())), emptyMap(), background)
+  }
+
+  fun backup() = Backup(settings.now, seen.now, intros.now, marks.now, later.now, collections.now)
 
   fun bringBack(old: Backup) {
     settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey) }
@@ -55,6 +72,7 @@ class App : Application() {
     intros.change { old.intros + it }
     marks.change { Backup.marks(it, old.marks) }
     later.change { (it + old.later).distinct() }
+    collections.change { Backup.collections(it, old.collections) }
   }
 
   val vault by lazy { Vault(this, library, background) }
@@ -62,21 +80,30 @@ class App : Application() {
   /** Whether the private videos may be seen. Only until one leaves the app. */
   val unlocked = MutableStateFlow(false)
 
+  /** Whether one has shown who one is, for those who lock the whole app. */
+  val open = MutableStateFlow(false)
+  /** Null while the app is on the screen, also when that is made anew. */
+  private var leftAt: Long? = null
+
+  /** A phone without a lock has nothing to ask for, and nobody should be shut out of the app because of that. */
+  fun locked(): Boolean = settings.now.lock && !open.value && getSystemService(KeyguardManager::class.java).isDeviceSecure
+
   /** Starting the engine takes a moment, so it is made when it is first needed and then kept. */
   val player by lazy { Player(this) }
 
   companion object {
     lateinit var app: App
       private set
+    private const val AWAY_MS = 60_000L
   }
 }
 
-/** Tells when none of the app's screens can be seen any more. */
-private class Leaving(private val left: () -> Unit) : Application.ActivityLifecycleCallbacks {
+/** Tells when none of the app's screens can be seen any more, and when one can again. */
+private class Leaving(private val left: () -> Unit, private val back: () -> Unit) : Application.ActivityLifecycleCallbacks {
   private var seen = 0
 
   override fun onActivityStarted(activity: Activity) {
-    seen++
+    if (seen++ == 0) back()
   }
 
   override fun onActivityStopped(activity: Activity) {

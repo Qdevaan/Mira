@@ -13,7 +13,7 @@ class KeepingTest {
   fun `a backup comes back as it was, without the key`() {
     val all = Backup(
       Settings(skipSeconds = 30, subtitleKey = "secret"), mapOf("a|1" to Seen(positionMs = 5, at = 9)), mapOf("show" to Intro(1, 2)),
-      mapOf("a|1" to listOf(Mark(7, "here"))), listOf("a|1"),
+      mapOf("a|1" to listOf(Mark(7, "here"))), listOf("a|1"), mapOf("Rainy days" to listOf("a|1")),
     )
     assertFalse("secret" in all.text())
     assertEquals(all.copy(settings = Settings(skipSeconds = 30), mira = 1), Backup.read(all.text()))
@@ -37,6 +37,15 @@ class KeepingTest {
     val marks = listOf(Mark(5), Mark(9)).with(Mark(7, "x")).with(Mark(5, "new"))
     assertEquals(listOf(Mark(5, "new"), Mark(7, "x"), Mark(9)), marks)
     assertEquals(listOf(Mark(1), Mark(2)), Backup.marks(mapOf("a" to listOf(Mark(2))), mapOf("a" to listOf(Mark(1))))["a"])
+  }
+
+  @Test
+  fun `a video goes into a collection and out of it again`() {
+    val one = emptyMap<String, List<String>>().turned("Rainy days", "a").turned("Rainy days", "b")
+    assertEquals(mapOf("Rainy days" to listOf("a", "b")), one)
+    assertEquals(mapOf("Rainy days" to listOf("b")), one.turned("Rainy days", "a"))
+    assertTrue(one.turned("Rainy days", "a").turned("Rainy days", "b").isEmpty())
+    assertEquals(listOf("a", "b", "c"), Backup.collections(one, mapOf("Rainy days" to listOf("b", "c")))["Rainy days"])
   }
 
   @Test

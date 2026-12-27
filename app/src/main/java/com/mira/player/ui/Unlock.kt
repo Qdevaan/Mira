@@ -38,25 +38,25 @@ import androidx.lifecycle.withResumed
 
 /** Fingerprint, face, or the way the phone itself is unlocked. Null if the phone has no lock at all. */
 @Composable
-private fun rememberUnlock(onOk: () -> Unit): (() -> Unit)? {
+private fun rememberUnlock(title: String, onOk: () -> Unit): (() -> Unit)? {
   val context = LocalContext.current
   val keyguard = context.getSystemService(KeyguardManager::class.java)
   val old = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) onOk() }
   if (!keyguard.isDeviceSecure) return null
   return {
     if (Build.VERSION.SDK_INT >= 30) {
-      prompt(context, onOk)
+      prompt(context, title, onOk)
     } else {
       @Suppress("DEPRECATION")
-      keyguard.createConfirmDeviceCredentialIntent("Private videos", null)?.let(old::launch)
+      keyguard.createConfirmDeviceCredentialIntent(title, null)?.let(old::launch)
     }
   }
 }
 
 @RequiresApi(30)
-private fun prompt(context: Context, onOk: () -> Unit) {
+private fun prompt(context: Context, title: String, onOk: () -> Unit) {
   BiometricPrompt.Builder(context)
-    .setTitle("Private videos")
+    .setTitle(title)
     .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
     .build()
     .authenticate(
@@ -67,11 +67,11 @@ private fun prompt(context: Context, onOk: () -> Unit) {
     )
 }
 
-/** Stands where the private videos are until one shows who one is. */
+/** Stands where the private videos are, or the whole app, until one shows who one is. */
 @Composable
-fun Locked(padding: PaddingValues, onBack: () -> Unit, onOk: () -> Unit) {
+fun Locked(title: String, padding: PaddingValues, onBack: (() -> Unit)?, onOk: () -> Unit) {
   val context = LocalContext.current
-  val unlock = rememberUnlock(onOk)
+  val unlock = rememberUnlock(title, onOk)
   val life = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(Unit) {
     // Android answers nobody who asks from behind another app
@@ -79,7 +79,7 @@ fun Locked(padding: PaddingValues, onBack: () -> Unit, onOk: () -> Unit) {
     unlock?.invoke()
   }
   Column(Modifier.fillMaxSize().padding(padding)) {
-    PageTitle("Private videos", onBack)
+    if (onBack != null) PageTitle(title, onBack)
     Column(
       Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),

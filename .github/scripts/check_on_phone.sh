@@ -772,11 +772,67 @@ check_more() {
   sleep 1
   shot 20-watch-later
   expect 'Watch later' 'The video for later is not on the first page'
+  tap 'Movies'
+  sleep 2
+  hold 'Inception .2010.'
+  sleep 2
+  tap 'Collections'
+  sleep 2
+  tap 'New collection'
+  adb shell input text 'Rainy%sdays'
+  sleep 1
+  shot 22-collections
+  tap 'Add'
+  sleep 2
+  adb shell input keyevent BACK
+  sleep 1
+  tap 'Rainy days'
+  sleep 2
+  shot 23-collection
+  expect 'Delete the collection' 'The collection does not open'
+  expect 'Inception .2010.' 'The video is not in its collection'
+  adb shell input keyevent BACK
+  sleep 1
+  adb shell input swipe 540 900 540 2000 300
+  sleep 1
   tap 'Settings'
   sleep 1
   adb shell input swipe 540 1900 540 500 500
   sleep 1
   shot 21-settings-below
+  adb shell am force-stop "$PKG"
+  check_lock
+}
+
+# The whole app behind the lock of the phone
+check_lock() {
+  adb shell locksettings set-pin 1111 > /dev/null
+  put_data settings.json '{"lock":true}'
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  if reads 'Search your videos'; then fault 'The app opens although it is locked'; fi
+  unlock
+  expect 'Search your videos' 'The app does not open after unlocking'
+  adb shell input keyevent HOME
+  sleep 3
+  adb shell am start -n "$PKG/.MainActivity" > /dev/null
+  expect 'Search your videos' 'The app locks although one was only away for a moment'
+  adb shell input keyevent HOME
+  sleep 65
+  adb shell am start -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  if reads 'Search your videos'; then fault 'The app stays open however long one is away'; fi
+  unlock
+  expect 'Search your videos' 'The app does not open again after unlocking'
+  adb shell am force-stop "$PKG"
+  # What another app hands over needs no lock
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 8
+  local at
+  at=$(state)
+  if [[ "$at" != PLAYING* ]]; then fault "A video from another app does not play while the app is locked (${at:-no player})"; fi
+  adb shell am force-stop "$PKG"
+  adb shell locksettings clear --old 1111 > /dev/null || true
 }
 
 put_intro_by_hand() {

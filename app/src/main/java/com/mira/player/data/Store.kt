@@ -92,6 +92,8 @@ data class Settings(
   val soundDelayMs: Int = 0,
   /** The same for Bluetooth, where sound arrives late. */
   val bluetoothDelayMs: Int = 0,
+  /** The whole app opens with a fingerprint only. */
+  val lock: Boolean = false,
 )
 
 /** A value kept in a small file. Reading never waits; writing happens in the background, whole or not at all. */

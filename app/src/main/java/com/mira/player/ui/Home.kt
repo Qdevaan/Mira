@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
+import com.mira.player.data.Folder
 import com.mira.player.data.Library
 import com.mira.player.data.Seen
 import com.mira.player.data.Show
@@ -98,6 +100,7 @@ private const val PRIVATE = "private"
 private const val CLEAN_UP = "clean up"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
+private const val COLLECTION = "collection:"
 
 /** The folders and shows of one page are asked for by name, so the page survives when Android makes the screen anew. */
 @Composable
@@ -131,12 +134,17 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
             val id = where.removePrefix(FOLDER).toLongOrNull()
             FolderPage(videos.filter { it.folderId == id }, seen, { page = HOME }, { held = it }, ::play)
           }
+          where.startsWith(COLLECTION) -> {
+            val name = where.removePrefix(COLLECTION)
+            val collections by App.app.collections.flow.collectAsState()
+            CollectionPage(name, inOrder(collections[name].orEmpty(), videos), seen, { page = HOME }, { held = it }, ::play)
+          }
           where.startsWith(SHOW) -> {
             val shows = remember(videos) { Shows.of(videos) }
             shows.firstOrNull { it.key == where.removePrefix(SHOW) }?.let { ShowPage(it, seen, { page = HOME }, { held = it }, ::play) }
           }
           else -> Start(
-            videos, seen, asked, { asked = it }, { page = SETTINGS }, { page = FOLDER + it }, { page = SHOW + it }, { held = it }, ::play,
+            videos, seen, asked, { asked = it }, { page = SETTINGS }, { page = FOLDER + it }, { page = SHOW + it }, { page = COLLECTION + it }, { held = it }, ::play,
           )
         }
       }
@@ -150,7 +158,7 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
 }
 
 @Composable
-private fun spacing(): PaddingValues {
+fun spacing(): PaddingValues {
   val bars = WindowInsets.safeDrawing.asPaddingValues()
   val direction = LocalLayoutDirection.current
   return PaddingValues(
@@ -170,7 +178,7 @@ private fun Section(text: String) {
 @Composable
 private fun Start(
   videos: List<Video>, seen: Map<String, Seen>, asked: String, onAsk: (String) -> Unit, onSettings: () -> Unit,
-  onFolder: (Long) -> Unit, onShow: (String) -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
+  onFolder: (Long) -> Unit, onShow: (String) -> Unit, onCollection: (String) -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
 ) {
   val shows = remember(videos) { Shows.of(videos) }
   val folders = remember(videos) { Library.folders(videos) }
@@ -178,9 +186,13 @@ private fun Start(
   val goOn = remember(videos, seen) {
     videos.distinctBy { it.key }.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
   }
+  val collections by App.app.collections.flow.collectAsState()
+  val gathered = remember(videos, collections) {
+    collections.map { (name, keys) -> Folder(0, name, inOrder(keys, videos)) }.filter { it.videos.isNotEmpty() }
+  }
   // Once begun, a video moves up to the ones to continue
   val wanted = remember(videos, seen, later) {
-    later.mapNotNull { key -> videos.firstOrNull { it.key == key } }.filter { seen[it.key]?.begun != true && seen[it.key]?.done != true }
+    inOrder(later, videos).filter { seen[it.key]?.begun != true && seen[it.key]?.done != true }
   }
   val found = remember(videos, asked) { Library.search(videos, asked) }
 
@@ -241,6 +253,8 @@ private fun Start(
         }
       }
     }
+    if (gathered.isNotEmpty()) whole("collections") { Section("Collections") }
+    items(gathered, { COLLECTION + it.name }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { one -> FolderRow(one) { onCollection(one.name) } }
     if (folders.isNotEmpty()) whole("folders") { Section("Folders") }
     items(folders, { it.id }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { folder -> FolderRow(folder) { onFolder(folder.id) } }
   }
@@ -335,6 +349,41 @@ private fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () 
   }
 }
 
+/** The videos with these keys, as far as they are still on the phone. */
+private fun inOrder(keys: List<String>, videos: List<Video>): List<Video> {
+  if (keys.isEmpty()) return emptyList()
+  val byKey = videos.associateBy { it.key }
+  return keys.mapNotNull(byKey::get)
+}
+
+@Composable
+private fun CollectionPage(name: String, videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
+  var asking by remember { mutableStateOf(false) }
+  LazyVerticalGrid(
+    GridCells.Adaptive(164.dp), Modifier.fillMaxSize(), contentPadding = spacing(),
+    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    whole("title") { PageTitle(name, onBack) { IconButton({ asking = true }) { Icon(Icons.Rounded.Delete, "Delete the collection") } } }
+    if (videos.isEmpty()) whole("nothing") { Nothing("There is nothing in here any more.") }
+    items(videos, { it.address }) { VideoCard(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
+  }
+  if (asking) {
+    AlertDialog(
+      { asking = false },
+      confirmButton = {
+        TextButton({
+          asking = false
+          App.app.collections.change { it - name }
+          onBack()
+        }) { Text("Delete") }
+      },
+      dismissButton = { TextButton({ asking = false }) { Text("Keep it") } },
+      title = { Text("Delete “$name”?") },
+      text = { Text("Only the collection goes. The videos stay on your phone.") },
+    )
+  }
+}
+
 @Composable
 private fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val next = Shows.upNext(show, seen)
@@ -363,6 +412,7 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
   val context = LocalContext.current
   val delete = rememberDelete { onClose() }
   var needsLeave by remember { mutableStateOf(false) }
+  var gathering by remember { mutableStateOf(false) }
 
   fun hide() {
     if (!Vault.mayMove(context)) {
@@ -388,6 +438,7 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
     )
     return
   }
+  if (gathering) return CollectionsOf(video, onClose)
   ModalBottomSheet(onClose) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
       Text(video.title, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -422,6 +473,7 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
         App.app.later.change { if (video.key in it) it - video.key else listOf(video.key) + it }
         onClose()
       }
+      Option("Collections") { gathering = true }
       Option("Make it private", ::hide)
       Option("Share") {
         val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, video.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -448,7 +500,7 @@ fun appPage(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DE
 @Composable
 private fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val unlocked by App.app.unlocked.collectAsState()
-  if (!unlocked) return Locked(spacing(), onBack) { App.app.unlocked.value = true }
+  if (!unlocked) return Locked("Private videos", spacing(), onBack) { App.app.unlocked.value = true }
 
   // Neither in pictures of the screen nor among the recent apps
   val window = LocalActivity.current?.window
