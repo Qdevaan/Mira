@@ -18,7 +18,7 @@ class PcFile(private val pcs: Pcs, private val place: Place) : Bits {
     try {
       fetch(from, into, length)
     } catch (e: Exception) {
-      Log.i("Mira", "the file on the PC is opened once more", e)
+      Log.i("Mira", "the file on the PC is opened once more: $e")
       runCatching { file.close() }
       file = pcs.open(place)
       fetch(from, into, length)

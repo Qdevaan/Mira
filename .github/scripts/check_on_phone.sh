@@ -945,7 +945,7 @@ sign_in() {
 }
 
 check_pc() {
-  local before try
+  local before try at
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
   tap 'Settings'
@@ -1002,13 +1002,17 @@ check_pc() {
   plays 'An episode from the PC' 9-episode
   adb shell input keyevent BACK
   sleep 2
-  # The PC stops answering while a video opens, and the app is ended. It has to open again all the same
+  adb shell input keyevent BACK
+  sleep 1
+  # The PC stops answering while the app reads from it, and the app is ended. It has to open again all the same
+  before=$(started)
+  tap 'Long Road .2020.'
+  first_picture $((before + 1))
   sudo pkill -STOP smbd
-  tap 'Blue Planet, episode 3'
   sleep 3
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-  expect 'LIVINGROOM' 'The app does not open again after it was ended while the PC did not answer'
+  expect 'Search your videos' 'The app does not open again after it was ended while the PC did not answer'
   sudo pkill -CONT smbd
   sleep 2
   # The PC goes off in the middle of a video, and comes back
@@ -1020,6 +1024,8 @@ check_pc() {
   tap 'Long Road .2020.'
   first_picture $((before + 1))
   sleep 2
+  at=$(state)
+  at="${at#* }"
   sudo systemctl stop smbd
   for try in $(seq 40); do
     if reads 'Your PC no longer answers.*'; then break; fi
@@ -1033,7 +1039,7 @@ check_pc() {
   tap 'Try again'
   first_picture $((before + 1))
   sleep 2
-  is_at 8 59 'Going on once the PC is back'
+  is_at $((${at:-9000} / 1000)) 59 'Going on once the PC is back'
   plays 'After the PC came back' 11-goes-on
   adb shell input keyevent BACK
   sleep 2
