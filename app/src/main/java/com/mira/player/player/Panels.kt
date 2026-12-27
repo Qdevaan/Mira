@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.mira.player.data.Comfort
 import com.mira.player.data.PictureLook
 import com.mira.player.data.Sharper
+import com.mira.player.held
 import com.mira.player.tr
 import com.mira.player.ui.Slide
 import com.mira.player.ui.SoundTaste
@@ -313,7 +314,7 @@ fun Details(player: Player) {
   details?.forEach { (name, value) ->
     Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
       Text(name, style = Type.caption, color = colours.muted)
-      Text(value)
+      Text(held(value))
     }
   }
 }

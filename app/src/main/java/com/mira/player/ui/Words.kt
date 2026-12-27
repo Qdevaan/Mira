@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import com.mira.player.held
 import com.mira.player.tr
 import com.mira.player.trn
 import java.util.Locale
@@ -21,15 +22,17 @@ fun left(ms: Long): String {
   return if (minutes < 60) tr("{0} min left", minutes) else tr("{0} h {1} min left", minutes / 60, minutes % 60)
 }
 
-fun size(bytes: Long): String = when {
-  bytes >= 1_000_000_000 -> String.format(Locale.ROOT, "%.1f GB", bytes / 1e9)
-  bytes >= 1_000_000 -> "${bytes / 1_000_000} MB"
-  else -> "${(bytes / 1_000).coerceAtLeast(1)} KB"
-}
+fun size(bytes: Long): String = held(
+  when {
+    bytes >= 1_000_000_000 -> String.format(Locale.ROOT, "%.1f GB", bytes / 1e9)
+    bytes >= 1_000_000 -> "${bytes / 1_000_000} MB"
+    else -> "${(bytes / 1_000).coerceAtLeast(1)} KB"
+  },
+)
 
 fun videos(count: Int): String = trn(count, "1 video", "{0} videos")
 
 fun episodes(count: Int): String = trn(count, "1 episode", "{0} episodes")
 
 /** 1.0 is "1×", 1.25 is "1.25×". */
-fun times(speed: Double): String = String.format(Locale.ROOT, "%.2f", speed).trimEnd('0').trimEnd('.') + "×"
+fun times(speed: Double): String = held(String.format(Locale.ROOT, "%.2f", speed).trimEnd('0').trimEnd('.') + "×")

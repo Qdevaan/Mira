@@ -43,6 +43,7 @@ import com.mira.player.data.Shows
 import com.mira.player.data.SortBy
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
+import com.mira.player.held
 import com.mira.player.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -223,7 +224,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
 private fun aboutFile(video: Video): String {
   if (video.id != null) return video.address
   val about = listOfNotNull(
-    clock(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size), "${video.width} × ${video.height}".takeIf { video.height > 0 }, "HDR".takeIf { video.hdr },
+    clock(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size), held("${video.width} × ${video.height}").takeIf { video.height > 0 }, "HDR".takeIf { video.hdr },
   )
   return video.name + "\n" + about.joinToString(", ")
 }

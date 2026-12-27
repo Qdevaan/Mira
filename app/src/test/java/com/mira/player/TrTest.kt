@@ -32,6 +32,17 @@ class TrTest {
   }
 
   @Test
+  fun `numbers stay whole between words read from the right`() {
+    assertEquals("39 MB", held("39 MB"))
+    Tongue.use("ur", mapOf("{0} of {1}" to "{1} میں سے {0}"))
+    assertEquals("\u206639 MB\u2069", held("39 MB"))
+    assertEquals(held("39 MB"), held(held("39 MB")))
+    // What is written from the right anyway, or has nothing that could fall apart
+    listOf("", "·", "ویڈیو 5").forEach { assertEquals(it, held(it)) }
+    assertEquals("${held("60 MB")} میں سے ${held("4 MB")}", tr("{0} of {1}", "4 MB", "60 MB"))
+  }
+
+  @Test
   fun `the language is the wanted one, the phone's or English`() {
     assertEquals("ur", Tongue.choose("ur", Locale.GERMANY))
     assertEquals("de", Tongue.choose("", Locale.GERMANY))

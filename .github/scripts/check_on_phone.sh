@@ -11,7 +11,7 @@
 # "many" fills the phone with 5000 videos,
 # "load" downloads files and streams from a server on this computer, and looks whether everything arrived,
 # "packed" tries the look of subtitles, the colours, the shape, old letters and all pages of the settings,
-# "words" goes through the main pages in four other languages, two of them written from the right,
+# "words" goes through the main pages in the six other languages, two of them written from the right,
 # "update" gets a new version from a server that behaves like GitHub, and installs it,
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
@@ -261,8 +261,7 @@ check_codecs() {
     sleep 5
     shot 0-allowed
     if ! on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after' > /dev/null; then fault 'After allowing it the video does not begin by itself'; fi
-    go_back
-    open_app
+    again
     sleep 3
     shot 0-first-page
     tap 'Search your videos'
@@ -438,7 +437,7 @@ tap() {
   bounds=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | "${WHICH:-tail}" -n 1 |
     grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   ') || true
   # Further down the page, or the panel at the side
-  if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt 3 ]; then
+  if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt "${DEEPEST:-3}" ]; then
     if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 900 2100 500 500; else adb shell input swipe 540 1700 540 1100 500; fi
     sleep 1
     DEEPER=$((${DEEPER:-0} + 1)) tap "$wanted"
@@ -1103,9 +1102,8 @@ check_lock() {
   adb shell am force-stop "$PKG"
   # What another app hands over needs no lock
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
-  sleep 8
   local at
-  at=$(state)
+  at=$(plays_soon)
   if [[ "$at" != PLAYING* ]]; then fault "A video from another app does not play while the app is locked (${at:-no player})"; fi
   adb shell am force-stop "$PKG"
   adb shell locksettings clear --old 1111 > /dev/null || true
@@ -1542,7 +1540,12 @@ check_posters() {
   on_phone "cat /data/data/$PKG/files/posters.json" > "$OUT/posters.json"
   echo "Found after $try s: $(grep -o '"[a-z]*:[^"]*"' "$OUT/posters.json" | tr '\n' ' ')" | tee -a "$OUT/positions.txt"
   expect 'Films' 'The films do not show'
+  # Below the videos that came lately
+  adb shell input swipe 540 1700 540 1100 500
+  sleep 1
   expect 'Night of the Living Dead' 'A film is missing'
+  adb shell input swipe 540 900 540 1900 300
+  sleep 1
   if [ "$(grep -o '"file":"' "$OUT/posters.json" | wc -l)" -lt 3 ]; then fault 'Not all posters were found'; fi
   if grep -qi 'holiday' "$OUT/posters.json"; then fault 'The name of an own video was asked about'; fi
   tap 'Breaking Bad'
@@ -1732,7 +1735,7 @@ check_look() {
   fingers 'Settings'
   tap 'Appearance'
   sleep 1
-  fingers 'Look'
+  fingers 'Appearance'
   tap 'Yellow'
   sleep 1
   shot 24-yellow
@@ -1885,7 +1888,7 @@ check_packed() {
   tap 'Text encoding'
   sleep 1
   shot 10-letters
-  tap 'Greek.*'
+  DEEPEST=10 tap 'Greek.*'
   sleep 2
   tap 'Close'
   sleep 1
@@ -1981,7 +1984,7 @@ check_packed() {
   adb shell input swipe 540 600 540 1900 300
   sleep 1
   n=41
-  for part in Look Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads 'New versions' Backup 'What Mira can play'; do
+  for part in Appearance Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads Updates Backup 'Supported formats'; do
     tap "$part"
     sleep 1
     shot "$n-$(echo "$part" | tr 'A-Z ' 'a-z-')"
@@ -2264,7 +2267,7 @@ check_load() {
   look_at films/break/index.m3u8
   shot 20-one-quality
   tap 'Download[^"]*'
-  wait_for 60 'Saved, As it is.*'
+  wait_for 60 'Saved, Original.*'
   shot 20-put-together
   adb pull "$folder/break.mp4" "$work/break.mp4" > /dev/null || fault 'The stream with a break is not in Movies/Mira'
   arrived 'With a break' "$work/break.mp4" 'audio:und video:und' 16
@@ -2361,7 +2364,7 @@ PY
 
 check_words() {
   local language try
-  for language in ur ar de hi; do
+  for language in ur ar de hi es fr; do
     adb shell am force-stop "$PKG"
     on_phone "rm -f /data/data/$PKG/files/seen.json"
     put_data settings.json "{\"language\":\"$language\"}"
@@ -2369,9 +2372,12 @@ check_words() {
     look
     expect "$(say 'Search your videos')" "The first page is not in $language"
     page "$language-1-home"
+    tap 'Movies'
+    sleep 1
     hold 'With intro'
     look
     page "$language-2-options"
+    go_back
     go_back
     tap "$(say 'Settings')"
     sleep 1

@@ -68,6 +68,20 @@ fun trn(count: Int, one: String, many: String, vararg with: Any?): String {
   return filled(text, arrayOf(count, *with))
 }
 
+/**
+ * Numbers with what they count, such as "39 MB", and names in Latin letters. Between words that are read from the right
+ * they would fall apart into "MB 39". The two marks that hold them together can't be seen.
+ */
+fun held(text: String): String {
+  if (!Tongue.fromRight || text.none { it.isDigit() || it in 'A'..'Z' || it in 'a'..'z' }) return text
+  if (text.first() == HOLD || text.any { Character.getDirectionality(it) in FROM_RIGHT }) return text
+  return "$HOLD$text$RELEASE"
+}
+
+private const val HOLD = '\u2066'
+private const val RELEASE = '\u2069'
+private val FROM_RIGHT = setOf(Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC)
+
 /** In one go, so that nothing is replaced in what was just put in. */
 private fun filled(text: String, with: Array<out Any?>): String {
   if (with.isEmpty()) return text
@@ -76,7 +90,7 @@ private fun filled(text: String, with: Array<out Any?>): String {
   while (at < text.length) {
     val n = if (text[at] == '{' && at + 2 < text.length && text[at + 2] == '}') text[at + 1] - '0' else -1
     if (n in with.indices) {
-      all.append(with[n])
+      all.append(with[n].let { if (it is String) held(it) else it })
       at += 3
     } else {
       all.append(text[at++])

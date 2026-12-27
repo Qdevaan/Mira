@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import com.mira.player.held
 import com.mira.player.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -195,7 +196,7 @@ fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> U
   Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f))
     Tap(Glyphs.Remove, tr("Less: {0}", title), onClick = onLess)
-    Text(value, Modifier.widthIn(min = Size.time), style = Type.label.strong, textAlign = TextAlign.Center)
+    Text(held(value), Modifier.widthIn(min = Size.time), style = Type.label.strong, textAlign = TextAlign.Center)
     Tap(Glyphs.Add, tr("More: {0}", title), onClick = onMore)
   }
 }
@@ -208,10 +209,12 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
   val now by rememberUpdatedState(value)
   val ink = if (value == rest) colours.muted else colours.accent
   val ground = colours.high
+  // More is where the reading goes to
+  val turned = LocalLayoutDirection.current == LayoutDirection.Rtl
   Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.s)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(title, Modifier.weight(1f))
-      Text(text, color = ink, style = Type.label.strong)
+      Text(held(text), color = ink, style = Type.label.strong)
     }
     Canvas(
       Modifier.fillMaxWidth().height(Size.touch).semantics {
@@ -222,10 +225,11 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
           onChange(it.roundToInt().coerceIn(range))
           true
         }
-      }.pointerInput(range, rest) {
+      }.pointerInput(range, rest, turned) {
         fun to(x: Float) {
           val whole = range.last - range.first
-          val at = (range.first + (x / size.width).coerceIn(0f, 1f) * whole).roundToInt()
+          val part = (x / size.width).coerceIn(0f, 1f)
+          val at = (range.first + (if (turned) 1 - part else part) * whole).roundToInt()
           val new = if (abs(at - rest) * 40 < whole) rest else at
           if (new == now) return
           if (new == rest) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -237,7 +241,7 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
         }
       },
     ) {
-      fun x(at: Int) = size.width * (at - range.first) / (range.last - range.first)
+      fun x(at: Int) = size.width * (if (turned) range.last - at else at - range.first) / (range.last - range.first)
       val line = Size.progress.toPx()
       val top = (size.height - line) / 2
       drawRect(ground, Offset(0f, top), GeometrySize(size.width, line))
@@ -287,7 +291,7 @@ private fun <T> Answers(answers: List<Pair<T, String>>, each: Int, chosen: T, on
       ) {
         Box(Modifier.heightIn(min = Size.touch - Size.progress).padding(horizontal = Space.xs), contentAlignment = Alignment.Center) {
           Text(
-            text, color = if (on) colours.accent else colours.muted, style = if (on) Type.label.strong else Type.label,
+            held(text), color = if (on) colours.accent else colours.muted, style = if (on) Type.label.strong else Type.label,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
           )
         }
