@@ -75,8 +75,8 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
     while (true) {
       if (take(place, small)) {
         small.getPixels(pixels, 0, WIDE, 0, 0, WIDE, HIGH)
-        // At once the first time, softly from then on
-        val change = soften(now, pixels, if (light == null) 1f else 0.18f)
+        // At once the first time and when it stands still, softly while it plays
+        val change = soften(now, pixels, if (light == null || !playing) 1f else 0.18f)
         val mixed = IntArray(pixels.size) { i ->
           (0xFF shl 24) or (now[i * 3].toInt() shl 16) or (now[i * 3 + 1].toInt() shl 8) or now[i * 3 + 2].toInt()
         }

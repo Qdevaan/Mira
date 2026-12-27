@@ -65,8 +65,15 @@ class Player(private val app: App) {
   private val engine = Executors.newSingleThreadExecutor { Thread(it, "engine") }
 
   private fun ask(what: MPV.() -> Unit) {
-    engine.execute { runCatching { mpv.what() }.onFailure { Log.w(TAG, "the engine was asked in vain", it) } }
+    engine.execute {
+      busySince = SystemClock.elapsedRealtime()
+      runCatching { mpv.what() }.onFailure { Log.w(TAG, "the engine was asked in vain", it) }
+      busySince = 0
+    }
   }
+
+  /** Since when the engine owes an answer. */
+  @Volatile private var busySince = 0L
 
   init {
     Utils.copyAssets(app)
@@ -171,6 +178,7 @@ class Player(private val app: App) {
 
   /** When the video was asked for, until its first picture is there. */
   private var askedAt = 0L
+  private var startMs = 0L
 
   /** What took how long until then, for the log. */
   private val steps = CopyOnWriteArrayList<String>()
@@ -257,7 +265,10 @@ class Player(private val app: App) {
         MPV.mpvEvent.MPV_EVENT_SEEK -> watchTheChip()
         MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
           chipWatch?.cancel()
-          if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms (${steps.joinToString()})")
+          if (askedAt > 0) {
+            startMs = SystemClock.elapsedRealtime() - askedAt
+            Log.i(TAG, "first picture after $startMs ms (${steps.joinToString()})")
+          }
           askedAt = 0
           _started.value = true
           // From now on the place is kept, so that the next video needn't make it again
@@ -284,6 +295,7 @@ class Player(private val app: App) {
     scope.launch {
       while (true) {
         delay(10_000)
+        if (busySince > 0 && SystemClock.elapsedRealtime() - busySince > 8_000) Log.e(TAG, "the engine hangs")
         if (!paused.value) remember()
       }
     }
@@ -420,7 +432,11 @@ class Player(private val app: App) {
     if (owner !== screen) return
     owner = null
     stop()
+    // The next video must not be drawn on a screen that is about to go
+    leave()
   }
+
+  fun isFor(screen: Any) = owner === screen
 
   fun stop() {
     remember()
@@ -448,7 +464,8 @@ class Player(private val app: App) {
     step("screen")
     val another = this.surface != null
     this.surface = surface
-    val again = _video.value != null && _loaded.value && !_soundOnly.value
+    // Also if it was left before the video was open
+    val again = _video.value != null && waitingForSurface == null && !_soundOnly.value
     ask {
       if (another) leaveSurface()
       attachSurface(surface)
@@ -483,20 +500,21 @@ class Player(private val app: App) {
     detachSurface()
   }
 
-  fun detach(old: Surface) {
-    val current = surface === old
-    if (current) {
-      step("screen gone")
-      surface = null
-    }
-    val loaded = _loaded.value
-    val done = CountDownLatch(1)
+  private fun leave() {
+    if (surface == null) return
+    step("screen gone")
+    surface = null
     ask {
       // Without a picture to show there is nothing to decode it for
-      if (current && loaded) setPropertyString("vid", "no")
-      if (current) leaveSurface()
-      done.countDown()
+      setPropertyString("vid", "no")
+      leaveSurface()
     }
+  }
+
+  fun detach(old: Surface) {
+    if (surface === old) leave()
+    val done = CountDownLatch(1)
+    ask { done.countDown() }
     // Android takes the surface away as soon as this returns. Mostly that is a moment, and never may it be long
     done.await(800, TimeUnit.MILLISECONDS)
   }
@@ -609,7 +627,8 @@ class Player(private val app: App) {
     if (_soundOnly.value == on) return
     _soundOnly.value = on
     chipWatch?.cancel()
-    ask { setPropertyString("vid", if (on) "no" else "auto") }
+    // Without a screen, the picture comes back with the next one
+    if (on || surface != null) ask { setPropertyString("vid", if (on) "no" else "auto") }
     Background.set(app, on)
   }
 
@@ -930,6 +949,7 @@ class Player(private val app: App) {
       mpv.getPropertyString("video-codec")?.let { "Picture" to it },
       mpv.getPropertyDouble("container-fps")?.let { "Pictures a second" to "%.2f".format(it) },
       mpv.getPropertyString("audio-codec")?.let { "Sound" to it },
+      (startMs / 1000.0).takeIf { it > 0 }?.let { "First picture after" to "%.2f s".format(it) },
       "Decoded by" to if (hardware != null) "the phone's video chip ($hardware)" else "software",
     )
   }
