@@ -1,5 +1,7 @@
 package com.mira.player.loading
 
+import android.net.ConnectivityManager
+import com.mira.player.App
 import com.mira.player.data.Refused
 import com.mira.player.data.Trouble
 import com.mira.player.data.Web
@@ -162,17 +164,15 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
 
   companion object {
     /** In words that help. */
-    fun why(broken: Throwable): String = when (broken) {
+    fun why(broken: Throwable, online: Boolean = isOnline()): String = when (broken) {
       is Trouble -> broken.message!!
       is Refused -> if (broken.status in setOf(401, 403)) tr("The server doesn't allow this. The link may have run out.") else tr("The server refuses ({0}). Try again later.", broken.status)
       is UnknownHostException -> tr("No connection. Try again when you are online.")
-      is IOException -> if (isOffline(broken)) tr("No connection. Try again when you are online.") else tr("The connection breaks off again and again. Try again later.")
+      is IOException -> if (online) tr("The connection breaks off again and again. Try again later.") else tr("No connection. Try again when you are online.")
       else -> tr("Something went wrong.")
     }
 
-    /** Android says it that way when there is no network at all. With a number as the address there is no name that isn't found. */
-    private fun isOffline(broken: Throwable) = generateSequence(broken) { it.cause }.take(DEEP).any { "ENETUNREACH" in it.message.orEmpty() }
-
-    private const val DEEP = 5
+    /** What breaks off says different things on different phones, so Android is asked. If it can't be asked, the connection isn't to blame. */
+    private fun isOnline() = runCatching { App.app.getSystemService(ConnectivityManager::class.java).activeNetwork != null }.getOrDefault(true)
   }
 }
