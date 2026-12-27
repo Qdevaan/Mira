@@ -2,8 +2,10 @@ package com.mira.player.ui
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -106,6 +108,13 @@ object Type {
   val caption = style(12, 16)
 
   val all = listOf(display, title, body, label, caption)
+}
+
+/** For the few words that stand side by side, and would be cut off if they grew without an end. */
+@Composable
+fun TextStyle.atMost(scale: Float): TextStyle {
+  val now = LocalDensity.current.fontScale
+  return if (now <= scale) this else copy(fontSize = fontSize * (scale / now), lineHeight = lineHeight * (scale / now))
 }
 
 val TextStyle.strong: TextStyle get() = copy(fontWeight = FontWeight.SemiBold)

@@ -112,9 +112,22 @@ fun Hero(video: Video, seen: Seen?, wide: Boolean, onHold: () -> Unit, onPlay: (
   val press = Modifier.combinedClickable(onLongClickLabel = "Options", onLongClick = onHold, onClick = onPlay)
   val words: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-      Text(video.title, style = Type.display, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(if (live) "Playing" else seen?.let { left(it.durationMs - it.positionMs) }.orEmpty(), style = Type.label, color = colours.muted)
+      val tidy = video.tidy
+      Text(if (tidy.isEpisode && tidy.title.isNotEmpty()) tidy.title else video.title, style = Type.display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      val rest = if (live) "Playing" else seen?.let { left(it.durationMs - it.positionMs) }.orEmpty()
+      Text(listOf(if (tidy.isEpisode && tidy.title.isNotEmpty()) tidy.number else "", rest).filter { it.isNotEmpty() }.joinToString(", "), style = Type.label, color = colours.muted)
     }
+  }
+  // There is no picture of what is on the internet, and an empty one says nothing
+  if (video.address.startsWith("http")) {
+    Column(Modifier.fillMaxWidth().then(press).padding(horizontal = Space.l, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+        words(Modifier.weight(1f))
+        PlayButton(Glyphs.Play, "Continue", onClick = onPlay)
+      }
+      if (seen != null) Progress(seen.part)
+    }
+    return
   }
   if (wide) {
     Row(Modifier.fillMaxWidth().then(press).padding(Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xl)) {

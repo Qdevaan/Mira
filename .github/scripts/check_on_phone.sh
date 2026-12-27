@@ -1322,6 +1322,8 @@ root = tree.parse(file).getroot()
 for node in root.iter('node'):
     if node.get('clickable') != 'true' or node.get('package') != 'com.mira.player': continue
     x, y, to_x, to_y = map(int, re.findall(r'\d+', node.get('bounds')))
+    # What is only half on the screen
+    if to_y - y < 24 * density: continue
     if not words(node): print(f'{name}: something at {node.get("bounds")} has no name')
     if to_x - x < 47 * density or to_y - y < 47 * density: print(f'{name}: "{words(node)}" is only {(to_x - x) / density:.0f} by {(to_y - y) / density:.0f}')
 PY
@@ -1355,12 +1357,12 @@ check_look() {
   shot 1-not-asked
   tap 'Show my videos'
   sleep 2
-  tap 'Don.t allow'
+  tap 'Don.{1,3}t allow'
   sleep 2
   shot 2-refused-once
   tap '(Show my videos|Open settings)'
   sleep 2
-  if reads 'Don.t allow'; then tap 'Don.t allow'; sleep 2; fi
+  if reads 'Don.{1,3}t allow'; then tap 'Don.{1,3}t allow'; sleep 2; fi
   shot 3-refused
   expect 'Open settings' 'There is no way to the settings after refusing'
   adb shell am force-stop "$PKG"

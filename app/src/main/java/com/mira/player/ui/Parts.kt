@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -169,7 +171,16 @@ fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> U
 /** A few short answers side by side. The chosen one is underlined. */
 @Composable
 fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
-  Row(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+  // Large letters need more than one line
+  val each = if (LocalDensity.current.fontScale > 1.3f && answers.size > 3) (answers.size + 1) / 2 else answers.size
+  Column(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+    answers.chunked(each).forEach { some -> Answers(some, each, chosen, onChoose) }
+  }
+}
+
+@Composable
+private fun <T> Answers(answers: List<Pair<T, String>>, each: Int, chosen: T, onChoose: (T) -> Unit) {
+  Row(Modifier.fillMaxWidth()) {
     answers.forEach { (answer, text) ->
       val on = answer == chosen
       Column(
@@ -187,6 +198,7 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
         }
       }
     }
+    repeat(each - answers.size) { Spacer(Modifier.weight(1f)) }
   }
 }
 
@@ -199,7 +211,7 @@ fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boo
   ) {
     val ink = if (on) colours.accent else colours.text
     Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Text(text, color = ink, style = if (on) Type.caption.strong else Type.caption, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+    Text(text, color = ink, style = (if (on) Type.caption.strong else Type.caption).atMost(1.3f), maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
   }
 }
 
