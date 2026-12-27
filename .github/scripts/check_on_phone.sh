@@ -1260,6 +1260,8 @@ check_heard() {
   adb shell input keyevent KEYCODE_0
   sleep 6
   shot 4-shown
+  # It writes from where one watches on. Here it is slower than the video, which would be over before
+  pause
   if ! written 240 '^00:01:0.*'; then fault 'It does not go on the next time'; fi
   lines | tee "$OUT/lines.srt"
   if lines | grep -E '^00:00:(0[2-9]|1[0-3])' | grep -c . > /dev/null; then :; else fault 'The lines come at another time than the words'; fi
