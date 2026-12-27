@@ -347,6 +347,8 @@ private fun rememberShelves(videos: List<Video>?, seen: Map<String, Seen>): Shel
   val later by App.app.later.flow.collectAsState()
   val collections by App.app.collections.flow.collectAsState()
   val hearts by App.app.hearts.flow.collectAsState()
+  // It only looks for them once somebody knows it, and that may be long before the page that shows them
+  LaunchedEffect(settings.posters) { if (settings.posters) withContext(Dispatchers.Default) { App.app.posters } }
   val shelves by produceState<Shelves?>(null, videos, seen, links, later, collections, hearts, settings.posters, settings.places) {
     if (videos != null) value = withContext(Dispatchers.Default) { Shelves.of(videos, seen, links, later, collections, settings.posters, hearts = hearts, places = settings.places) }
   }

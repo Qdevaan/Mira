@@ -1317,6 +1317,13 @@ got_it() {
   sleep 1.5
 }
 
+# Android keeps the pin for a moment after an app was ended, and opens nothing until then
+unpin() {
+  adb shell am task lock stop > /dev/null 2>&1 || true
+  adb shell am force-stop "$PKG"
+  sleep 3
+}
+
 check_kids() {
   put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30},\"lectures\":{\"Movies/Series\":1.5}}"
   open_app
@@ -1337,7 +1344,7 @@ check_kids() {
   if ! reads 'Play|Pause'; then adb shell input tap 1200 300; sleep 1; fi
   shot 53-kids-buttons
   if reads 'More' || reads 'Subtitles and sound'; then fault 'Children get at the settings of the player'; fi
-  adb shell am force-stop "$PKG"
+  unpin
   put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30,\"day\":$(($(on_phone 'date +%s') / 86400)),\"usedMs\":1790000}}"
   open_app
   sleep 3
@@ -1347,7 +1354,7 @@ check_kids() {
   shot 54-kids-over
   expect "That.s it for today." 'The time is over, but it goes on'
   if [[ "$(state)" == PLAYING* ]]; then fault 'It still plays after the time is over'; fi
-  adb shell am force-stop "$PKG"
+  unpin
   put_data settings.json '{"lectures":{"Movies/Series":1.5}}'
   open_app
   sleep 3
@@ -1356,7 +1363,7 @@ check_kids() {
   sleep 2
   shot 55-lectures
   expect '0 of 3 watched.*' 'Nobody says how much of the course is left'
-  adb shell am force-stop "$PKG"
+  unpin
 }
 
 # This computer follows the phone, and then the phone follows this computer
@@ -2964,7 +2971,12 @@ check_words() {
     page "$language-7-link"
     adb shell am force-stop "$PKG"
     open_video "$MOVIES/With intro.mkv"
-    sleep 6
+    # Whoever pauses before it begins pauses nothing
+    for try in $(seq 15); do
+      if [[ "$(state)" == PLAYING* ]]; then break; fi
+      sleep 1
+    done
+    sleep 1
     pause
     for try in 1 2 3; do
       if reads "$(say 'More')"; then break; fi
