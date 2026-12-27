@@ -122,6 +122,8 @@ enum class Shortcut { SPEED, FILL, LOCK, ROTATE, FLOAT, SNAPSHOT, SOUND_ONLY, SL
 
 @Serializable
 data class Settings(
+  /** The language of the app, such as "ur". Empty is the phone's. */
+  val language: String = "",
   val look: Look = Look.DARK,
   val tint: Tint = Tint.PLAIN,
   val decoding: Decoding = Decoding.AUTO,

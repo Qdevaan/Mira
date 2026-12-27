@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import com.mira.player.data.Line
+import com.mira.player.tr
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Over
 import com.mira.player.ui.Radius
@@ -101,9 +102,9 @@ fun LineCard(line: Line, player: Player, modifier: Modifier = Modifier) {
       }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-      Tap(Glyphs.Previous, "The line before", tint = Over.text) { player.line(-1) }
-      Tap(Glyphs.Repeat, "Repeat this line", tint = if (loop.toMs != null) colours.accent else Over.muted) { player.repeatLine() }
-      Tap(Glyphs.Next, "The next line", tint = Over.text) { player.line(1) }
+      Tap(Glyphs.Previous, tr("The line before"), tint = Over.text) { player.line(-1) }
+      Tap(Glyphs.Repeat, tr("Repeat this line"), tint = if (loop.toMs != null) colours.accent else Over.muted) { player.repeatLine() }
+      Tap(Glyphs.Next, tr("The next line"), tint = Over.text) { player.line(1) }
     }
   }
 }

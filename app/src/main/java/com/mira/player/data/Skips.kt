@@ -1,5 +1,7 @@
 package com.mira.player.data
 
+import com.mira.player.said
+import com.mira.player.tr
 import kotlinx.serialization.Serializable
 
 /** Where the intro of a show is. Marked in one episode, used in all of them. */
@@ -10,7 +12,7 @@ data class Intro(val startMs: Long? = null, val endMs: Long? = null) {
 
 /** A part that one may want to get past, and what to call the button. */
 data class Skip(val label: String, val startMs: Long, val endMs: Long) {
-  val isCredits: Boolean get() = label == "Skip the credits"
+  val isCredits: Boolean get() = label == tr("Skip the credits")
 }
 
 object Skips {
@@ -25,17 +27,17 @@ object Skips {
     val found = chapters.mapIndexedNotNull { index, (title, start) ->
       val end = chapters.getOrNull(index + 1)?.second ?: durationMs
       val label = when {
-        INTRO.matches(title.trim()) -> "Skip the intro"
-        RECAP.matches(title.trim()) -> "Skip the recap"
-        CREDITS.matches(title.trim()) -> "Skip the credits"
+        INTRO.matches(title.trim()) -> said("Skip the intro")
+        RECAP.matches(title.trim()) -> said("Skip the recap")
+        CREDITS.matches(title.trim()) -> said("Skip the credits")
         else -> return@mapIndexedNotNull null
       }
       Skip(label, start, end).takeIf { end - start in SENSIBLE }
     }
-    if (intro?.whole != true || found.any { it.label == "Skip the intro" }) return found
+    if (intro?.whole != true || found.any { it.label == tr("Skip the intro") }) return found
     val start = intro.startMs ?: return found
     val end = intro.endMs ?: return found
-    return if (durationMs in 1..end) found else found + Skip("Skip the intro", start, end)
+    return if (durationMs in 1..end) found else found + Skip(said("Skip the intro"), start, end)
   }
 
   /** The one at this moment. Not in its last two seconds, where it is no use any more. */

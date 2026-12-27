@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.util.Log
 import com.mira.player.App
 import com.mira.player.R
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +33,7 @@ class Background : Service() {
   override fun onCreate() {
     super.onCreate()
     getSystemService(NotificationManager::class.java)
-      .createNotificationChannel(NotificationChannel(CHANNEL, "Sound only", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+      .createNotificationChannel(NotificationChannel(CHANNEL, tr("Sound only"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
     if (Build.VERSION.SDK_INT >= 29) {
       startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
     } else {
@@ -73,13 +74,13 @@ class Background : Service() {
     val open = PendingIntent.getActivity(this, 0, Intent(this, PlayerActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_play)
-      .setContentTitle(if (video?.hidden == true) "Private video" else video?.title ?: "Mira")
+      .setContentTitle(if (video?.hidden == true) tr("Private video") else video?.title ?: "Mira")
       .setContentIntent(open)
       .setOngoing(!player.paused.value)
       .setVisibility(if (video?.hidden == true) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
-      .addAction(button(BACK, R.drawable.ic_back, "Back $skip seconds"))
-      .addAction(if (player.paused.value) button(TOGGLE, R.drawable.ic_play, "Play") else button(TOGGLE, R.drawable.ic_pause, "Pause"))
-      .addAction(button(ON, R.drawable.ic_on, "On $skip seconds"))
+      .addAction(button(BACK, R.drawable.ic_back, tr("Back {0} seconds", skip)))
+      .addAction(if (player.paused.value) button(TOGGLE, R.drawable.ic_play, tr("Play")) else button(TOGGLE, R.drawable.ic_pause, tr("Pause")))
+      .addAction(button(ON, R.drawable.ic_on, tr("On {0} seconds", skip)))
       .setStyle(Notification.MediaStyle().setMediaSession(player.sessionToken).setShowActionsInCompactView(0, 1, 2))
       .build()
   }

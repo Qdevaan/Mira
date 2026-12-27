@@ -3,6 +3,7 @@ package com.mira.player.loading
 import com.mira.player.data.Refused
 import com.mira.player.data.Trouble
 import com.mira.player.data.Web
+import com.mira.player.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -101,7 +102,7 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
           currentCoroutineContext().ensureActive()
           val tooMany = broken is ConnectException || broken is Refused && broken.status in setOf(403, 408, 429, 503, 509)
           if (tooMany && giveUp(part)) return
-          if (broken is Refused && broken.status in setOf(400, 404, 410)) throw Trouble("A part of this video isn't there any more (${broken.status}).")
+          if (broken is Refused && broken.status in setOf(400, 404, 410)) throw Trouble(tr("A part of this video isn't there any more ({0}).", broken.status))
           if (held > before) failed = 0
           before = held
           if (++failed > if (broken is Refused) minOf(patience, 4) else patience) throw broken
@@ -124,7 +125,7 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
       val asked = start > 0 || part.to >= 0
       // All of the file, though only a part was asked for
       var skip = if (asked && status != 206) start else 0L
-      if (asked && status != 206 && part.tag != null) throw Trouble("The file at this address has changed. Remove this download and begin anew.")
+      if (asked && status != 206 && part.tag != null) throw Trouble(tr("The file at this address has changed. Remove this download and begin anew."))
       var wanted = when {
         part.to >= 0 -> part.to - start + 1
         connection.contentLengthLong >= 0 -> connection.contentLengthLong - skip
@@ -136,7 +137,7 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
           currentCoroutineContext().ensureActive()
           val read = stream.read(buffer, 0, if (skip > 0) minOf(skip, buffer.size.toLong()).toInt() else if (wanted > 0) minOf(wanted, buffer.size.toLong()).toInt() else buffer.size)
           if (read < 0) {
-            if (wanted > 0 || skip > 0) throw IOException("It broke off.")
+            if (wanted > 0 || skip > 0) throw IOException(tr("It broke off."))
             break
           }
           if (skip > 0) {
@@ -163,10 +164,10 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
     /** In words that help. */
     fun why(broken: Throwable): String = when (broken) {
       is Trouble -> broken.message!!
-      is Refused -> if (broken.status in setOf(401, 403)) "The server doesn't allow this. The link may have run out." else "The server refuses (${broken.status}). Try again later."
-      is UnknownHostException -> "No connection. Try again when you are online."
-      is IOException -> "The connection breaks off again and again. Try again later."
-      else -> "Something went wrong."
+      is Refused -> if (broken.status in setOf(401, 403)) tr("The server doesn't allow this. The link may have run out.") else tr("The server refuses ({0}). Try again later.", broken.status)
+      is UnknownHostException -> tr("No connection. Try again when you are online.")
+      is IOException -> tr("The connection breaks off again and again. Try again later.")
+      else -> tr("Something went wrong.")
     }
   }
 }

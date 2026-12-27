@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import com.mira.player.tr
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -251,9 +252,9 @@ class Vault(private val context: Context, private val library: Library, private 
 
   fun hide(videos: List<Video>) = work {
     for (video in videos) {
-      val path = video.path ?: throw IOException("Android doesn't say where ${video.name} is")
+      val path = video.path ?: throw IOException(tr("Android doesn't say where {0} is", video.name))
       val folder = folderFor(path) ?: throw IOException("${video.name} is on a storage that can't be changed")
-      if (folder.shut) throw IOException("Enter your recovery code first, under “Private videos”.")
+      if (folder.shut) throw IOException(tr("Enter your recovery code first, under “Private videos”."))
       // On a memory card that had none yet
       if (folder.lock == null) folders().firstNotNullOfOrNull { it.lock?.takeIf { lock -> !lock.leaving && !it.shut } }?.let(folder::lock)
       folder.hide(
@@ -338,7 +339,7 @@ class Vault(private val context: Context, private val library: Library, private 
       val closing = folder.fileOf(one).exists()
       _working.value = Working(done.toFloat() / whole, closing)
       try {
-        if (folder.folder.usableSpace < one.size + SPARE) throw IOException("“${one.name}” needs ${one.size / 1_000_000 + SPARE / 1_000_000} MB of free space for a moment.")
+        if (folder.folder.usableSpace < one.size + SPARE) throw IOException(tr("“{0}” needs {1} MB of free space for a moment.", one.name, one.size / 1_000_000 + SPARE / 1_000_000))
         var said = done
         folder.copy(one) { bytes ->
           done += bytes
@@ -379,7 +380,7 @@ class Vault(private val context: Context, private val library: Library, private 
     }
   }
 
-  private fun sorry(why: Throwable) = "That didn't work. ${why.message.orEmpty()}"
+  private fun sorry(why: Throwable) = tr("That didn't work. {0}", why.message.orEmpty())
 
   private fun publish() = synchronized(this) {
     val folders = folders()

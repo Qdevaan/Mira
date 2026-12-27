@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.said
 import com.mira.player.data.Voices
 import kotlin.math.cbrt
 import kotlin.math.pow
@@ -24,8 +25,8 @@ object Sound {
 
   /** Names for settings of it that many want, in dB. */
   val PRESETS = listOf(
-    "Flat" to listOf(0, 0, 0, 0, 0), "Bass" to listOf(7, 4, 0, 0, 0), "Clear" to listOf(-2, -1, 1, 4, 5), "Speech" to listOf(-6, -2, 4, 5, 0), "Cinema" to listOf(5, 2, -1, 2, 4),
-    "Music" to listOf(4, 1, -1, 2, 4), "Night" to listOf(-7, -3, 2, 2, -3),
+    said("Flat") to listOf(0, 0, 0, 0, 0), said("Bass") to listOf(7, 4, 0, 0, 0), said("Crisp") to listOf(-2, -1, 1, 4, 5), said("Speech") to listOf(-6, -2, 4, 5, 0), said("Cinema") to listOf(5, 2, -1, 2, 4),
+    said("Music") to listOf(4, 1, -1, 2, 4), said("Night") to listOf(-7, -3, 2, 2, -3),
   )
 
   /** What the ear hears besides [voices]. */

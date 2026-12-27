@@ -1,5 +1,6 @@
 package com.mira.player.data
 
+import com.mira.player.tr
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -43,7 +44,7 @@ internal class Updates(private val from: String, private val key: String?) {
         in 200..299 -> Unit
         401 -> throw NoKey(refused = true)
         404 -> throw NoKey(refused = key != null)
-        403, 429 -> throw Trouble("GitHub wants a break. Try again in an hour.")
+        403, 429 -> throw Trouble(tr("GitHub wants a break. Try again in an hour."))
         else -> throw Refused(status)
       }
       return pick(connection.inputStream.use { it.readBytes().decodeToString() }, file)
@@ -79,8 +80,8 @@ internal class Updates(private val from: String, private val key: String?) {
           }
         }
       }
-      if (release.size > 0 && held != release.size) throw IOException("It broke off.")
-      if (release.sha256 != null && sum.digest().joinToString("") { "%02x".format(it) } != release.sha256) throw Trouble("The new version arrived damaged. Try again.")
+      if (release.size > 0 && held != release.size) throw IOException(tr("It broke off."))
+      if (release.sha256 != null && sum.digest().joinToString("") { "%02x".format(it) } != release.sha256) throw Trouble(tr("The new version arrived damaged. Try again."))
       if (!part.renameTo(into)) throw IOException("no place for the file")
     } finally {
       connection.disconnect()

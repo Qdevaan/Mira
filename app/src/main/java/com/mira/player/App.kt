@@ -3,6 +3,7 @@ package com.mira.player
 import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import com.mira.player.data.Backup
@@ -34,6 +35,7 @@ class App : Application() {
   override fun onCreate() {
     super.onCreate()
     app = this
+    speak()
     registerActivityLifecycleCallbacks(Leaving(
       left = {
         unlocked.value = false
@@ -45,6 +47,14 @@ class App : Application() {
         leftAt = null
       },
     ))
+  }
+
+  /** In the language that was chosen, or the phone's. */
+  fun speak() = Tongue.speak(this, settings.now.language)
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    speak()
   }
 
   private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,6 +93,7 @@ class App : Application() {
 
   fun bringBack(old: Backup) {
     settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey) }
+    speak()
     seen.change { Backup.together(it, old.seen) }
     intros.change { old.intros + it }
     marks.change { Backup.marks(it, old.marks) }

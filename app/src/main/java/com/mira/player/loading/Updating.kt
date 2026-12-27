@@ -18,6 +18,7 @@ import com.mira.player.data.Release
 import com.mira.player.data.Secret
 import com.mira.player.data.UpdateNotes
 import com.mira.player.data.Updates
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +106,7 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
     val inside = app.packageManager.getPackageArchiveInfo(file.path, 0)
     if (inside?.packageName != app.packageName) {
       file.delete()
-      return State.Failed("What GitHub sent isn't Mira.")
+      return State.Failed(tr("What GitHub sent isn't Mira."))
     }
     notes.change { it.copy(ready = release) }
     return State.Ready(release)
@@ -140,7 +141,7 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
         }
       }.onFailure {
         Log.w("Mira", "can't install the new version", it)
-        _state.value = State.Failed("The new version can't be installed.")
+        _state.value = State.Failed(tr("The new version can't be installed."))
       }
     }
   }
@@ -151,10 +152,10 @@ class Updating(private val app: Context, private val scope: CoroutineScope) {
     if (status == PackageInstaller.STATUS_SUCCESS || status == PackageInstaller.STATUS_FAILURE_ABORTED) return
     _state.value = State.Failed(
       when (status) {
-        PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space for the new version."
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Your phone blocks it. On a Samsung, turn off “Auto Blocker” in the phone's settings."
-        PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "The new version doesn't fit to this one."
-        else -> "Android didn't install the new version."
+        PackageInstaller.STATUS_FAILURE_STORAGE -> tr("There isn't enough space for the new version.")
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> tr("Your phone blocks it. On a Samsung, turn off “Auto Blocker” in the phone's settings.")
+        PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> tr("The new version doesn't fit to this one.")
+        else -> tr("Android didn't install the new version.")
       },
     )
   }

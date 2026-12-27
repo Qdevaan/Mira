@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.data.Poster
 import com.mira.player.data.Video
+import com.mira.player.tr
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +64,7 @@ fun PosterPicture(poster: Poster?, video: Video, modifier: Modifier = Modifier) 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(poster: Poster?, video: Video, title: String, detail: String, onHold: (() -> Unit)? = null, onOpen: () -> Unit) {
-  Column(Modifier.width(Size.poster).combinedClickable(onLongClickLabel = "Options".takeIf { onHold != null }, onLongClick = onHold, onClick = onOpen)) {
+  Column(Modifier.width(Size.poster).combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onOpen)) {
     PosterPicture(poster, video, Modifier.fillMaxWidth())
     Text(title, Modifier.padding(top = Space.s), style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(detail, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -86,8 +87,8 @@ fun AboutIt(poster: Poster, onWrong: () -> Unit, modifier: Modifier = Modifier) 
       style = Type.label, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-      Small("From ${poster.from}") { open(context, poster.page) }
-      Small("Wrong poster?", onWrong)
+      Small(tr("From {0}", poster.from)) { open(context, poster.page) }
+      Small(tr("Wrong poster?"), onWrong)
     }
   }
 }

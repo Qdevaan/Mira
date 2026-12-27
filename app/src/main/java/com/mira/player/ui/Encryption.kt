@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.mira.player.App
 import com.mira.player.data.Code
+import com.mira.player.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -43,39 +44,39 @@ internal fun Encryption() {
   Column {
     working?.let {
       Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text("${if (it.closing) "Encrypting" else "Decrypting"}: ${(it.part * 100).roundToInt()} %")
+        Text(if (it.closing) tr("Encrypting: {0} %", (it.part * 100).roundToInt()) else tr("Decrypting: {0} %", (it.part * 100).roundToInt()))
         Progress(it.part)
-        Text("You can keep watching. Leave Mira open until it is done.", style = Type.caption, color = colours.muted)
+        Text(tr("You can keep watching. Leave Mira open until it is done."), style = Type.caption, color = colours.muted)
       }
     }
-    OnOff("Encrypt private videos", "No other app and no PC can open them, even if somebody finds the files.", on) {
+    OnOff(tr("Encrypt private videos"), tr("No other app and no PC can open them, even if somebody finds the files."), on) {
       if (!it) stopping = true else fresh = vault.code() ?: Code.new()
     }
-    if (on) Goes("Show the recovery code", "For a new phone, or after installing Mira again") { showing = vault.code() }
-    Note(if (on) "Hidden from your gallery and other apps, and encrypted." else "Hidden from your gallery and other apps, but not encrypted.")
+    if (on) Goes(tr("Show the recovery code"), tr("For a new phone, or after installing Mira again")) { showing = vault.code() }
+    Note(if (on) tr("Hidden from your gallery and other apps, and encrypted.") else tr("Hidden from your gallery and other apps, but not encrypted."))
   }
 
   fresh?.let { code ->
     var typed by rememberSaveable { mutableStateOf("") }
     Question(
-      "Your recovery code", { fresh = null }, "Encrypt", {
+      tr("Your recovery code"), { fresh = null }, tr("Encrypt"), {
         fresh = null
         vault.encrypt(code)
-      }, "Not now", ready = Code.tidy(typed) == Code.last(code),
+      }, tr("Not now"), ready = Code.tidy(typed) == Code.last(code),
     ) {
       TheCode(code)
-      Text("Write it down and keep it safe. You need it after installing Mira again, or on another phone. Without it, nobody can open these videos again, not even you.")
-      Field(typed, "The last four characters", label = true, keyboard = PLAIN) { typed = it.take(8) }
+      Text(tr("Write it down and keep it safe. You need it after installing Mira again, or on another phone. Without it, nobody can open these videos again, not even you."))
+      Field(typed, tr("The last four characters"), label = true, keyboard = PLAIN) { typed = it.take(8) }
     }
   }
-  showing?.let { code -> Question("Your recovery code", { showing = null }, "Close", { showing = null }) { TheCode(code) } }
+  showing?.let { code -> Question(tr("Your recovery code"), { showing = null }, tr("Close"), { showing = null }) { TheCode(code) } }
   if (stopping) {
     Question(
-      "Stop encrypting?", { stopping = false }, "Decrypt", {
+      tr("Stop encrypting?"), { stopping = false }, tr("Decrypt"), {
         stopping = false
         vault.decrypt()
-      }, "Keep encrypted",
-    ) { Text("Your private videos are decrypted one after the other. They stay hidden from your gallery.") }
+      }, tr("Keep encrypted"),
+    ) { Text(tr("Your private videos are decrypted one after the other. They stay hidden from your gallery.")) }
   }
 }
 
@@ -86,7 +87,7 @@ private fun TheCode(code: String) {
   val context = LocalContext.current
   // Two lines of the same length are easier to write down
   Text(code.split('-').chunked(3).joinToString("\n") { it.joinToString("-") }, style = Type.title)
-  Quiet("Copy the code") { copy(context, code) }
+  Quiet(tr("Copy the code")) { copy(context, code) }
 }
 
 private fun copy(context: Context, code: String) {
@@ -115,23 +116,23 @@ internal fun NeedsCode() {
   }
 
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-    Instead(Glyphs.Lock, "Your private videos are encrypted.", detail = "Enter the recovery code that you wrote down when you turned this on.")
+    Instead(Glyphs.Lock, tr("Your private videos are encrypted."), detail = tr("Enter the recovery code that you wrote down when you turned this on."))
     Column(Modifier.padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
-      Field(typed, "Recovery code", keyboard = PLAIN, actions = KeyboardActions(onDone = { enter() })) {
+      Field(typed, tr("Recovery code"), keyboard = PLAIN, actions = KeyboardActions(onDone = { enter() })) {
         typed = it
         wrong = false
       }
-      if (wrong) Text("This isn't the right code.", style = Type.label, color = colours.text)
-      Solid("Open them", enabled = !busy && typed.isNotBlank(), onClick = ::enter)
-      Quiet("I don't have the code") { lost = true }
+      if (wrong) Text(tr("This isn't the right code."), style = Type.label, color = colours.text)
+      Solid(tr("Open them"), enabled = !busy && typed.isNotBlank(), onClick = ::enter)
+      Quiet(tr("I don't have the code")) { lost = true }
     }
   }
   if (lost) {
     Question(
-      "Start with a new private folder?", { lost = false }, "Start again", {
+      tr("Start with a new private folder?"), { lost = false }, tr("Start again"), {
         lost = false
         App.app.vault.putAside()
-      }, "Go back",
-    ) { Text("Without the code these videos can't be opened. Mira doesn't delete them, but puts them aside, in case you find it later.") }
+      }, tr("Go back"),
+    ) { Text(tr("Without the code these videos can't be opened. Mira doesn't delete them, but puts them aside, in case you find it later.")) }
   }
 }

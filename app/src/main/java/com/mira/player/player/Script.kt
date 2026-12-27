@@ -7,6 +7,7 @@ import com.mira.player.data.Inside
 import com.mira.player.data.Line
 import com.mira.player.data.Lines
 import com.mira.player.data.Video
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,7 +43,7 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
     val track = texts.firstOrNull { it.selected } ?: Track.helper(tracks.filter { it.kind != TrackKind.SUBTITLES || it.isText }, Locale.getDefault().language)
     if (track == null) {
       val pictures = tracks.any { it.kind == TrackKind.SUBTITLES && !it.isText }
-      _state.value = State.None(if (pictures) "The subtitles in this video are pictures, so they can't be searched." else "This video has no subtitles to search in.")
+      _state.value = State.None(if (pictures) tr("The subtitles in this video are pictures, so they can't be searched.") else tr("This video has no subtitles to search in."))
       return
     }
     // Whether it is chosen changes nothing about what is in it
@@ -54,7 +55,7 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
     job = scope.launch(Dispatchers.IO) {
       val lines = runCatching { if (track.file != null) fromFile(track.file, added) else fromVideo(video, track) { isActive } }.onFailure { Log.w("Mira", "can't read the subtitles", it) }.getOrNull()
       if (!isActive) return@launch
-      _state.value = if (lines.isNullOrEmpty()) State.None("The subtitles of this video can be shown, but not searched.") else State.Read(lines, track)
+      _state.value = if (lines.isNullOrEmpty()) State.None(tr("The subtitles of this video can be shown, but not searched.")) else State.Read(lines, track)
     }
   }
 

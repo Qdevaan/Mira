@@ -1,6 +1,9 @@
 package com.mira.player.player
 
+import com.mira.player.Tongue
+import com.mira.player.said
 import `is`.xyz.mpv.MPVNode
+import com.mira.player.tr
 import java.util.Locale
 
 enum class TrackKind { VIDEO, AUDIO, SUBTITLES }
@@ -25,27 +28,27 @@ data class Track(
 ) {
   val label: String
     get() {
-      val spoken = language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }?.takeIf { it.isNotBlank() }
+      val spoken = language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Tongue.locale) }?.takeIf { it.isNotBlank() }
       val name = file?.substringAfterLast('/')
       // The engine calls a file next to the video by the end of its name, such as "srt"
       val own = title?.takeIf { it.isNotBlank() && !it.equals(spoken, ignoreCase = true) && name?.endsWith(it, ignoreCase = true) != true }
-      return listOfNotNull(spoken, own).joinToString(" · ").ifEmpty { name ?: "Track $id" }
+      return listOfNotNull(spoken, own).joinToString(" · ").ifEmpty { name ?: tr("Track {0}", id) }
     }
 
   val detail: String
     get() = listOfNotNull(
-      codec?.uppercase()?.let { NAMES[it] ?: it },
+      codec?.uppercase()?.let { NAMES[it]?.let { name -> tr(name) } ?: it },
       channels?.let {
         when (it) {
-          1 -> "mono"
-          2 -> "stereo"
+          1 -> tr("mono")
+          2 -> tr("stereo")
           6 -> "5.1"
           8 -> "7.1"
-          else -> "$it channels"
+          else -> tr("{0} channels", it)
         }
       },
-      "only signs and foreign speech".takeIf { forced },
-      "from a file".takeIf { file != null },
+      tr("only signs and foreign speech").takeIf { forced },
+      tr("from a file").takeIf { file != null },
     ).joinToString(", ")
 
   /** Pictures of text can't be restyled or searched. */
@@ -61,8 +64,8 @@ data class Track(
     }
 
     private val NAMES = mapOf(
-      "SUBRIP" to "SRT", "HDMV_PGS_SUBTITLE" to "Blu-ray pictures", "DVD_SUBTITLE" to "DVD pictures",
-      "DVB_SUBTITLE" to "TV pictures", "MOV_TEXT" to "Text", "WEBVTT" to "VTT", "EAC3" to "E-AC-3", "AC3" to "AC-3",
+      "SUBRIP" to "SRT", "HDMV_PGS_SUBTITLE" to said("Blu-ray pictures"), "DVD_SUBTITLE" to said("DVD pictures"),
+      "DVB_SUBTITLE" to said("TV pictures"), "MOV_TEXT" to said("Text"), "WEBVTT" to "VTT", "EAC3" to "E-AC-3", "AC3" to "AC-3",
     )
 
     fun of(list: MPVNode?): List<Track> = list?.asArray().orEmpty().mapNotNull { node ->
@@ -110,7 +113,7 @@ data class Chapter(val title: String, val startMs: Long) {
   companion object {
     fun of(list: MPVNode?): List<Chapter> = list?.asArray().orEmpty().mapIndexed { index, node ->
       Chapter(
-        title = node["title"]?.asString()?.takeIf { it.isNotBlank() } ?: "Chapter ${index + 1}",
+        title = node["title"]?.asString()?.takeIf { it.isNotBlank() } ?: tr("Chapter {0}", index + 1),
         startMs = ((node["time"]?.asDouble() ?: 0.0) * 1000).toLong(),
       )
     }

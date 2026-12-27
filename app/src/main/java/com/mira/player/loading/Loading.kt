@@ -16,6 +16,7 @@ import android.util.Log
 import com.mira.player.App
 import com.mira.player.MainActivity
 import com.mira.player.R
+import com.mira.player.tr
 import com.mira.player.ui.size
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,7 @@ class Loading : Service() {
 
   /** Android gives downloads six hours a day while the app isn't open. */
   override fun onTimeout(startId: Int, fgsType: Int) {
-    App.app.downloads.pauseAll("Android paused this after six hours.")
+    App.app.downloads.pauseAll(tr("Android paused this after six hours."))
     stopSelf()
   }
 
@@ -78,13 +79,13 @@ class Loading : Service() {
     val pause = PendingIntent.getService(this, 0, Intent(this, Loading::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_download)
-      .setContentTitle(one?.name ?: if (all.size > 1) "${all.size} downloads" else "Downloading")
+      .setContentTitle(one?.name ?: if (all.size > 1) tr("{0} downloads running", all.size) else tr("Downloading"))
       .setContentText(if (part == null) null else "${(part * 100).toInt()}%, ${size(all.values.sumOf { it.speed })}/s")
       .setProgress(1000, ((part ?: 0f) * 1000).toInt(), part == null)
       .setContentIntent(open(this))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), "Pause", pause).build())
+      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), tr("Pause"), pause).build())
       .build()
   }
 
@@ -95,7 +96,7 @@ class Loading : Service() {
     private const val MOST_MS = 6 * 60 * 60 * 1000L
 
     private fun channel(context: Context) = context.getSystemService(NotificationManager::class.java)
-      .createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+      .createNotificationChannel(NotificationChannel(CHANNEL, tr("Downloads"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
 
     private fun open(context: Context) =
       PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java).putExtra(MainActivity.LINKS, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -105,7 +106,7 @@ class Loading : Service() {
       channel(context)
       context.getSystemService(NotificationManager::class.java).notify(
         one.id.hashCode(),
-        Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_download).setContentTitle(one.name).setContentText("Saved on your phone").setContentIntent(open(context)).setAutoCancel(true).build(),
+        Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_download).setContentTitle(one.name).setContentText(tr("Saved on your phone")).setContentIntent(open(context)).setAutoCancel(true).build(),
       )
     }
 

@@ -17,6 +17,7 @@ import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.hierynomus.smbj.share.PipeShare
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -228,14 +229,14 @@ class Pcs(context: Context, scope: CoroutineScope) {
     private fun answered(e: Throwable): Boolean = status(e).let { it != null && it != NtStatus.STATUS_USER_SESSION_DELETED && it != NtStatus.STATUS_NETWORK_NAME_DELETED && it != NtStatus.STATUS_FILE_CLOSED }
 
     /** In words for the one who sees it. */
-    const val PASSWORD = "The PC doesn't accept this name or password."
+    val PASSWORD get() = tr("The PC doesn't accept this name or password.")
 
     fun why(e: Throwable): String {
       Log.w("Mira", "trouble with the PC", e)
       return when (status(e)) {
-        null -> "The PC can't be reached. Is it on, and on the same Wi-Fi?"
-        NtStatus.STATUS_ACCESS_DENIED -> "The PC doesn't let you in here."
-        NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND, NtStatus.STATUS_BAD_NETWORK_NAME -> "This folder isn't there any more."
+        null -> tr("The PC can't be reached. Is it on, and on the same Wi-Fi?")
+        NtStatus.STATUS_ACCESS_DENIED -> tr("The PC doesn't let you in here.")
+        NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND, NtStatus.STATUS_BAD_NETWORK_NAME -> tr("This folder isn't there any more.")
         else -> PASSWORD
       }
     }

@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.tr
 import com.mira.player.ui.DecodingSettings
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Pick
@@ -56,46 +57,46 @@ fun LooksPanel(player: Player) {
   // Only where there is something to choose
   if (hdr && player.canShine) {
     val resting = settings.comfort != Comfort.OFF
-    OnOff("HDR brightness", if (resting) "Paused while “Eye comfort” is on" else "Shows bright scenes at full brightness. Uses more battery", settings.hdr && !resting) { on ->
+    OnOff(tr("HDR brightness"), if (resting) tr("Paused while “Eye comfort” is on") else tr("Shows bright scenes at full brightness. Uses more battery"), settings.hdr && !resting) { on ->
       player.settings { it.copy(hdr = on, comfort = if (on) Comfort.OFF else it.comfort) }
     }
   }
   PictureTaste()
   DecodingSettings()
-  Note(if (decoder.isNullOrEmpty() || decoder == "no") "Now this video is decoded in software." else "Now this video is decoded by the phone's video chip.")
+  Note(if (decoder.isNullOrEmpty() || decoder == "no") tr("Now this video is decoded in software.") else tr("Now this video is decoded by the phone's video chip."))
 }
 
 /** For this video only. */
 @Composable
 fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
   val shape by player.shape.collectAsState()
-  Heading("Picture size")
-  OneOf(listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch"), if (shape.stretched) "stretch" else if (filled) "fill" else "fit") { how ->
+  Heading(tr("Picture size"))
+  OneOf(listOf("fit" to tr("Fit"), "fill" to tr("Fill"), "stretch" to tr("Stretch")), if (shape.stretched) "stretch" else if (filled) "fill" else "fit") { how ->
     if (shape.stretched != (how == "stretch")) player.shape { it.copy(stretched = how == "stretch") }
     if (filled != (how == "fill")) onFill()
   }
   Note(
     when {
-      shape.stretched -> "Fills the screen, but distorts the picture."
-      filled -> "Fills the screen and crops what doesn't fit."
-      else -> "Shows the whole picture."
+      shape.stretched -> tr("Fills the screen, but distorts the picture.")
+      filled -> tr("Fills the screen and crops what doesn't fit.")
+      else -> tr("Shows the whole picture.")
     },
   )
-  Heading("Aspect ratio")
-  listOf(listOf(null to "Original", "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
+  Heading(tr("Aspect ratio"))
+  listOf(listOf(null to tr("Original"), "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
     OneOf(row, shape.aspect) { aspect -> player.shape { it.copy(aspect = aspect) } }
   }
-  Note("For videos that look squeezed.")
-  Heading("Rotate the picture")
-  OneOf(listOf(0 to "Original", 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
-  OnOff("Mirror", "Swaps left and right, to follow a dance or a workout", shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
-  if (shape != Player.Shape()) Quiet("Reset") { player.shape { Player.Shape() } }
+  Note(tr("For videos that look squeezed."))
+  Heading(tr("Rotate the picture"))
+  OneOf(listOf(0 to tr("Original"), 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
+  OnOff(tr("Mirror"), tr("Swaps left and right, to follow a dance or a workout"), shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
+  if (shape != Player.Shape()) Quiet(tr("Reset")) { player.shape { Player.Shape() } }
 }
 
 private val LETTERS = listOf(
-  null to "Automatic", "windows-1256" to "Arabic, Urdu", "windows-1257" to "Baltic", "windows-1250" to "Central European", "GB18030" to "Chinese, simplified", "Big5" to "Chinese, traditional",
-  "windows-1251" to "Cyrillic", "KOI8-R" to "Cyrillic, older", "windows-1253" to "Greek", "windows-1255" to "Hebrew", "Shift_JIS" to "Japanese", "EUC-KR" to "Korean", "windows-874" to "Thai",
-  "windows-1254" to "Turkish", "windows-1258" to "Vietnamese", "windows-1252" to "Western European",
+  null to tr("Automatic"), "windows-1256" to tr("Arabic, Urdu"), "windows-1257" to tr("Baltic"), "windows-1250" to tr("Central European"), "GB18030" to tr("Chinese, simplified"), tr("Big5") to tr("Chinese, traditional"),
+  "windows-1251" to tr("Cyrillic"), "KOI8-R" to tr("Cyrillic, older"), "windows-1253" to tr("Greek"), "windows-1255" to tr("Hebrew"), "Shift_JIS" to tr("Japanese"), "EUC-KR" to tr("Korean"), "windows-874" to tr("Thai"),
+  "windows-1254" to tr("Turkish"), "windows-1258" to tr("Vietnamese"), "windows-1252" to tr("Western European"),
 )
 
 @Composable
@@ -104,40 +105,40 @@ fun TimingPanel(player: Player) {
   val drift by player.subtitleSpeed.collectAsState()
   val tracks by player.tracks.collectAsState()
   val letters by player.letters.collectAsState()
-  Slide("Subtitles appear", (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) "In time" else String.format(Locale.ROOT, "%.1f s %s", abs(delay), if (delay > 0) "later" else "earlier")) {
+  Slide(tr("Subtitles appear"), (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) tr("In time") else String.format(Locale.ROOT, "%.1f s", abs(delay)).let { if (delay > 0) tr("{0} later", it) else tr("{0} earlier", it) }) {
     player.setSubtitleDelay(it / 10.0)
   }
   MoreOrLess(
-    "Fine adjustment", String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
+    tr("Fine adjustment"), String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
     { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
     { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
   )
-  Heading("Drifting out of sync?")
+  Heading(tr("Drifting out of sync?"))
   val way = if (drift > 1.0002) 1 else if (drift < 0.9998) -1 else 0
-  OneOf(listOf(0 to "No", 1 to "Too early", -1 to "Too late"), way) { how ->
+  OneOf(listOf(0 to tr("No"), 1 to tr("Too early"), -1 to tr("Too late")), way) { how ->
     player.setSubtitleSpeed(if (how == 0) 1.0 else Drift.COMMON.last().first.let { if (how > 0) it else 1 / it })
   }
   if (way != 0) OneOf(Drift.COMMON, Drift.common(drift)) { speed -> speed?.let { player.setSubtitleSpeed(if (way > 0) it else 1 / it) } }
   Note(
-    if (way == 0) "For subtitles that fit at the start but not later. They were made for a slightly faster or slower version."
-    else "If this doesn't fit, try another number, or match two places.",
+    if (way == 0) tr("For subtitles that fit at the start but not later. They were made for a slightly faster or slower version.")
+    else tr("If this doesn't fit, try another number, or match two places."),
   )
   val anchor by player.anchor.collectAsState()
   val context = LocalContext.current
   val first = anchor
   Goes(
-    if (first == null) "Match two places" else "They fit here too",
-    if (first == null) "Near the beginning, move them until they fit, then tap here" else "They fit at ${clock((first.at * 1000).toLong())}. Go near the end, move them until they fit again, then tap here",
+    if (first == null) tr("Match two places") else tr("They fit here too"),
+    if (first == null) tr("Near the beginning, move them until they fit, then tap here") else tr("They fit at {0}. Go near the end, move them until they fit again, then tap here", clock((first.at * 1000).toLong())),
   ) {
     val fine = player.fitsHere()
-    Toast.makeText(context, if (!fine) "That is too close to the first place" else if (first == null) "Now go near the end" else "Matched", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, if (!fine) tr("That is too close to the first place") else if (first == null) tr("Now go near the end") else tr("Matched"), Toast.LENGTH_SHORT).show()
   }
-  if (first != null) Quiet("Start over", onClick = player::forgetAnchor)
+  if (first != null) Quiet(tr("Start over"), onClick = player::forgetAnchor)
   // Those inside of a video say what they are
   if (tracks.any { it.kind == TrackKind.SUBTITLES && it.selected && it.isText && it.file != null }) {
-    Heading("Unreadable characters")
-    Pick("Text encoding", LETTERS, letters) { player.setLetters(it) }
-    Note("For older files that show symbols instead of letters.")
+    Heading(tr("Unreadable characters"))
+    Pick(tr("Text encoding"), LETTERS, letters) { player.setLetters(it) }
+    Note(tr("For older files that show symbols instead of letters."))
   }
 }
 
@@ -145,20 +146,20 @@ fun TimingPanel(player: Player) {
 fun SleepPanel(player: Player, onDone: () -> Unit) {
   val sleep by player.sleep.collectAsState()
   Note(
-    sleep?.atMs?.let { "The video stops in ${((it - SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)} min." }
-      ?: "The sound gets quieter at the end, and the screen goes off.",
+    sleep?.atMs?.let { tr("The video stops in {0} min.", ((it - SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)) }
+      ?: tr("The sound gets quieter at the end, and the screen goes off."),
   )
-  Choice("Off", chosen = sleep == null) {
+  Choice(tr("Off"), chosen = sleep == null) {
     player.sleepIn(null)
     onDone()
   }
   listOf(15, 30, 45, 60, 90).forEach { minutes ->
-    Choice("In $minutes minutes", chosen = false) {
+    Choice(tr("In {0} minutes", minutes), chosen = false) {
       player.sleepIn(minutes)
       onDone()
     }
   }
-  Choice("When this video ends", chosen = sleep != null && sleep?.atMs == null) {
+  Choice(tr("When this video ends"), chosen = sleep != null && sleep?.atMs == null) {
     player.sleepAtTheEnd()
     onDone()
   }
@@ -174,28 +175,28 @@ fun RepeatPanel(player: Player) {
   val from = loop.fromMs
   val to = loop.toMs
   when {
-    from == null -> Goes("Start the part here, at ${clock(position)}", "Repeats a part of the video", onClick = player::markLoop)
-    to == null -> Goes("End the part here, at ${clock(position)}", "Starts at ${clock(from)}", onClick = player::markLoop)
+    from == null -> Goes(tr("Start the part here, at {0}", clock(position)), tr("Repeats a part of the video"), onClick = player::markLoop)
+    to == null -> Goes(tr("End the part here, at {0}", clock(position)), tr("Starts at {0}", clock(from)), onClick = player::markLoop)
     else -> {
-      Goes("Stop repeating", "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
+      Goes(tr("Stop repeating"), "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
       if (video?.hidden != true && video?.uri?.scheme in setOf("content", "file")) {
-        Goes(if (cutting) "Saving the clip" else "Save this part as a clip", "In “Movies”, folder “Mira”. The quality stays the same") {
+        Goes(if (cutting) tr("Saving the clip") else tr("Save this part as a clip"), tr("In “Movies”, folder “Mira”. The quality stays the same")) {
           if (!cutting) {
             cutting = true
             player.cutClip { fine ->
               cutting = false
-              Toast.makeText(context, if (fine) "Saved" else "This kind of video can't be cut yet", Toast.LENGTH_SHORT).show()
+              Toast.makeText(context, if (fine) tr("Saved") else tr("This kind of video can't be cut yet"), Toast.LENGTH_SHORT).show()
             }
           }
         }
       }
     }
   }
-  OnOff("Repeat the whole video", on = loop.whole, onChange = player::loopWhole)
-  Heading("Frame by frame")
+  OnOff(tr("Repeat the whole video"), on = loop.whole, onChange = player::loopWhole)
+  Heading(tr("Frame by frame"))
   Row(Modifier.padding(horizontal = Space.s)) {
-    Tile(Glyphs.Previous, "Back", Modifier.weight(1f)) { player.nudge(false) }
-    Tile(Glyphs.Next, "Forward", Modifier.weight(1f)) { player.nudge(true) }
+    Tile(Glyphs.Previous, tr("Previous frame"), Modifier.weight(1f)) { player.nudge(false) }
+    Tile(Glyphs.Next, tr("Next frame"), Modifier.weight(1f)) { player.nudge(true) }
   }
 }
 
@@ -205,10 +206,10 @@ fun SecondPanel(player: Player) {
   val tracks by player.tracks.collectAsState()
   val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText }
   val second = subtitles.firstOrNull { it.second }
-  OnOff("Line by line", "Swipe to move between lines. Pause and tap a word to look it up", settings.learn) { on -> player.settings { it.copy(learn = on) } }
+  OnOff(tr("Line by line"), tr("Swipe to move between lines. Pause and tap a word to look it up"), settings.learn) { on -> player.settings { it.copy(learn = on) } }
   if (subtitles.size < 2) return
-  Heading("A second language at the top")
-  Choice("Off", chosen = second == null) { player.chooseSecond(null) }
+  Heading(tr("A second language at the top"))
+  Choice(tr("Off"), chosen = second == null) { player.chooseSecond(null) }
   subtitles.filter { !it.selected }.forEach { track -> Choice(track.label, track.detail, track == second) { player.chooseSecond(track.id) } }
 }
 
@@ -219,12 +220,12 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
   val position by player.positionMs.collectAsState()
   var note by remember { mutableStateOf("") }
   val marks = all[video?.key].orEmpty()
-  Field(note, "Note (optional)", Modifier.padding(horizontal = Space.l)) { note = it }
-  Solid("Mark ${clock(position)}", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
+  Field(note, tr("Note (optional)"), Modifier.padding(horizontal = Space.l)) { note = it }
+  Solid(tr("Mark {0}", clock(position)), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
     player.mark(position, note.trim())
     note = ""
   }
-  if (marks.isEmpty()) Note("No bookmarks in this video yet.")
+  if (marks.isEmpty()) Note(tr("No bookmarks in this video yet."))
   marks.forEach { mark ->
     Row(
       Modifier.fillMaxWidth().clickable {
@@ -234,8 +235,8 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
       Text(clock(mark.atMs), Modifier.widthIn(min = Size.time), color = colours.muted, style = Type.label)
-      Text(mark.note.ifEmpty { "Unnamed bookmark" }, Modifier.weight(1f))
-      Tap(Glyphs.Close, "Remove ${clock(mark.atMs)}") { player.unmark(mark) }
+      Text(mark.note.ifEmpty { tr("Unnamed bookmark") }, Modifier.weight(1f))
+      Tap(Glyphs.Close, tr("Remove {0}", clock(mark.atMs))) { player.unmark(mark) }
     }
   }
 }

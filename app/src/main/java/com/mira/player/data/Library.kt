@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -91,7 +92,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
           name = row.getString(1) ?: path?.substringAfterLast('/') ?: continue,
           path = path,
           folderId = row.getLong(3),
-          folder = row.getString(4) ?: "Phone",
+          folder = row.getString(4) ?: tr("Phone"),
           durationMs = row.getLong(5),
           size = row.getLong(6),
           width = row.getInt(if (turned) 8 else 7),
@@ -124,7 +125,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
         if ("/Android/" in path || "/." in path) continue
         found += Video(
           address = ContentUris.withAppendedId(collection, row.getLong(0)).toString(), name = row.getString(1) ?: path.substringAfterLast('/'), path = path,
-          folderId = row.getLong(3), folder = row.getString(4) ?: "Phone", size = row.getLong(5), added = row.getLong(6),
+          folderId = row.getLong(3), folder = row.getString(4) ?: tr("Phone"), size = row.getLong(5), added = row.getLong(6),
         )
       }
     }

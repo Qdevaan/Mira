@@ -30,12 +30,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.data.CleanUp
+import com.mira.player.said
 import com.mira.player.data.Seen
 import com.mira.player.data.Video
+import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Kind(val text: String) { WATCHED("Watched"), COPIES("Duplicates"), LARGE("Large") }
+private enum class Kind(private val english: String) {
+  WATCHED(said("Watched")), COPIES(said("Duplicates")), LARGE(said("Large"));
+
+  val text: String get() = tr(english)
+}
 
 /** What takes up room and may not be needed. Only what one picks goes. */
 @Composable
@@ -58,11 +64,11 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
 
   Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f), contentPadding = spacing()) {
-      item("title") { PageTitle("Clean up", onBack) }
+      item("title") { PageTitle(tr("Clean up"), onBack) }
       item("kinds") { OneOf(Kind.entries.map { it to it.text }, kind, Modifier.padding(vertical = Space.s)) { kind = it } }
       if (kind == Kind.COPIES && copies == null) {
         item("comparing") {
-          Note("Comparing your videos")
+          Note(tr("Comparing your videos"))
           RowBones(4)
         }
       } else if (shown.isEmpty()) {
@@ -70,15 +76,15 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
           Instead(
             Glyphs.Check,
             when (kind) {
-              Kind.WATCHED -> "You haven't finished any videos yet."
-              Kind.COPIES -> "There are no duplicate videos."
-              Kind.LARGE -> "No video is larger than 1 GB."
+              Kind.WATCHED -> tr("You haven't finished any videos yet.")
+              Kind.COPIES -> tr("There are no duplicate videos.")
+              Kind.LARGE -> tr("No video is larger than 1 GB.")
             },
-            action = "Go back", onAction = onBack,
+            action = tr("Go back"), onAction = onBack,
           )
         }
       } else if (kind == Kind.COPIES) {
-        item("pick") { Quiet("Select all but one of each") { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
+        item("pick") { Quiet(tr("Select all but one of each")) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
       }
       items(shown, { it.address }) { video -> PickRow(video, video.address in picked) { on -> picked = if (on) picked + video.address else picked - video.address } }
     }
@@ -86,7 +92,7 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
       // Every copy of the same one may be picked by hand. That is worth a word
       val all = kind == Kind.COPIES && copies.orEmpty().any { same -> same.all { it.address in picked } }
       Solid(
-        "Delete ${videos(going.size)}, ${size(going.sumOf { it.size })}" + if (all) " (every copy)" else "",
+        tr("Delete {0}, {1}", videos(going.size), size(going.sumOf { it.size })) + if (all) " " + tr("(every copy)") else "",
         Modifier.fillMaxWidth().aboveTheEdge().padding(Space.l), Glyphs.Delete,
       ) { delete(going) }
     }

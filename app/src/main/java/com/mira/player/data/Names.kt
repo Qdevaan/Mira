@@ -1,5 +1,7 @@
 package com.mira.player.data
 
+import com.mira.player.Tongue
+import com.mira.player.tr
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -14,11 +16,14 @@ data class Tidy(val title: String, val season: Int? = null, val episode: Int? = 
     get() = when {
       episode == null -> if (year != null) "$title ($year)" else title
       title.isEmpty() -> number
-      else -> "$title, ${number.lowercase()}"
+      else -> "$title, $inside"
     }
 
+  /** Within a sentence. */
+  val inside: String get() = if (season != null && season != 1) tr("season {0}, episode {1}", season, episode) else tr("episode {0}", episode)
+
   /** Only the episode, for a list that already says which show it is. */
-  val number: String get() = if (season != null && season != 1) "Season $season, episode $episode" else "Episode $episode"
+  val number: String get() = if (season != null && season != 1) tr("Season {0}, episode {1}", season, episode) else tr("Episode {0}", episode)
 }
 
 /** Makes readable titles of file names. The files keep their names. */
@@ -92,12 +97,12 @@ object Names {
   private fun filmed(name: String): String? = runCatching {
     WHATSAPP.find(name)?.let {
       val (y, m, d) = it.destructured
-      return "WhatsApp, " + LocalDate.of(y.toInt(), m.toInt(), d.toInt()).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+      return "WhatsApp, " + LocalDate.of(y.toInt(), m.toInt(), d.toInt()).format(DateTimeFormatter.ofPattern("d MMM yyyy", Tongue.locale))
     }
     CAMERA.find(name)?.let {
       val (y, m, d, h, min) = it.destructured
       return LocalDateTime.of(y.toInt(), m.toInt(), d.toInt(), h.toInt(), min.toInt())
-        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH))
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Tongue.locale))
     }
     null
   }.getOrNull()

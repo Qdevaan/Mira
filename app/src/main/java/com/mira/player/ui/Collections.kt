@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.data.turned
+import com.mira.player.tr
 
 /** Which collections a video is in, and the way to make a new one. */
 @Composable
@@ -28,11 +29,11 @@ fun CollectionsOf(video: Video, onClose: () -> Unit) {
     onClose()
   }
 
-  Question("Collections", onClose, if (name.isBlank()) "Done" else "Add", ::finish) {
-    if (all.isEmpty()) Text("Group videos that belong together. This is your first collection.")
+  Question(tr("Collections"), onClose, if (name.isBlank()) tr("Done") else tr("Add"), ::finish) {
+    if (all.isEmpty()) Text(tr("Group videos that belong together. This is your first collection."))
     Column { all.forEach { (title, inside) -> OnOff(title, on = video.key in inside) { App.app.collections.change { it.turned(title, video.key) } } } }
     Field(
-      name, "New collection", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+      name, tr("New collection"), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
       actions = KeyboardActions { finish() },
     ) { name = it.take(60) }
   }

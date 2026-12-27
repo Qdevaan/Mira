@@ -55,6 +55,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import com.mira.player.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -125,9 +128,10 @@ fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, 
 @Composable
 private fun Switch(on: Boolean) {
   val place by animateFloatAsState(if (on) 1f else 0f, tween(Motion.QUICK), label = "switch")
+  val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
   Box(Modifier.size(Size.switchWidth, Size.switchHeight).clip(Radius.play).background(if (on) colours.accent else colours.high).padding(Space.xs)) {
     Box(
-      Modifier.size(Size.knob).graphicsLayer { translationX = place * (Size.switchWidth - Size.knob - Space.s).toPx() }
+      Modifier.size(Size.knob).graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.knob - Space.s).toPx() }
         .background(if (on) colours.onAccent else colours.muted, Radius.play),
     )
   }
@@ -181,7 +185,7 @@ private fun Goes(title: String, detail: String, icon: ImageVector?, open: Boolea
   ) {
     if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
     Said(title, detail, Modifier.weight(1f))
-    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon).rotate(if (open) 90f else 0f), tint = colours.muted)
+    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon).rotate(if (!open) 0f else if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f), tint = colours.muted)
   }
 }
 
@@ -189,9 +193,9 @@ private fun Goes(title: String, detail: String, icon: ImageVector?, open: Boolea
 fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f))
-    Tap(Glyphs.Remove, "Less: $title", onClick = onLess)
+    Tap(Glyphs.Remove, tr("Less: {0}", title), onClick = onLess)
     Text(value, Modifier.widthIn(min = Size.time), style = Type.label.strong, textAlign = TextAlign.Center)
-    Tap(Glyphs.Add, "More: $title", onClick = onMore)
+    Tap(Glyphs.Add, tr("More: {0}", title), onClick = onMore)
   }
 }
 
@@ -335,7 +339,7 @@ fun Note(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun PageTitle(text: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
   Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-    Tap(Glyphs.Back, "Back", onClick = onBack)
+    Tap(Glyphs.Back, tr("Back"), onClick = onBack)
     Text(text, Modifier.weight(1f).padding(horizontal = Space.xs).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     end()
   }
@@ -372,7 +376,7 @@ fun Field(
           visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         )
       }
-      if (text.isNotEmpty()) Tap(Glyphs.Close, "Clear", tint = colours.muted) { onChange("") } else Box(Modifier.width(Space.xs))
+      if (text.isNotEmpty()) Tap(Glyphs.Close, tr("Clear"), tint = colours.muted) { onChange("") } else Box(Modifier.width(Space.xs))
     }
   }
 }
@@ -419,7 +423,7 @@ private fun BoneLine(part: Float, modifier: Modifier = Modifier) = Bone(modifier
 /** Like [VideoRow]. */
 @Composable
 fun RowBones(count: Int, picture: Boolean = true) {
-  Column(Modifier.semantics { contentDescription = "Loading" }) {
+  Column(Modifier.semantics { contentDescription = tr("Loading") }) {
     repeat(count) { n ->
       Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         if (picture) Bone(Modifier.width(Size.thumb).height(Size.thumb * 9 / 16)) else Bone(Modifier.size(Size.icon))

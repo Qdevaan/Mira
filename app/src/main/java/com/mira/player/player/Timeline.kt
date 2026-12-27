@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.mira.player.tr
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Over
 import com.mira.player.ui.Radius
@@ -78,7 +79,7 @@ fun Timeline(
   Canvas(
     modifier.fillMaxWidth().height(Sizes.touch)
       .semantics {
-        contentDescription = "Timeline"
+        contentDescription = tr("Timeline")
         stateDescription = "${clock(positionMs)} of ${clock(durationMs)}"
         progressBarRangeInfo = ProgressBarRangeInfo(positionMs.toFloat(), 0f..durationMs.coerceAtLeast(1).toFloat())
         setProgress {

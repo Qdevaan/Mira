@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
+import com.mira.player.tr
 
 /** Fingerprint, face, or the way the phone itself is unlocked. Null if the phone has no lock at all. */
 @Composable
@@ -71,9 +72,9 @@ fun Locked(title: String, padding: PaddingValues, onBack: (() -> Unit)?, onOk: (
     if (onBack != null) PageTitle(title, onBack)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
       if (unlock != null) {
-        Instead(Glyphs.Lock, "$title is locked.".takeIf { onBack == null } ?: "These videos are locked.", action = "Unlock", onAction = unlock)
+        Instead(Glyphs.Lock, tr("{0} is locked.", title).takeIf { onBack == null } ?: tr("These videos are locked."), action = tr("Unlock"), onAction = unlock)
       } else {
-        Instead(Glyphs.Lock, "Your phone has no screen lock.", detail = "Set one first, such as a PIN or a fingerprint. Without it, anyone could look in here.", action = "Open settings") {
+        Instead(Glyphs.Lock, tr("Your phone has no screen lock."), detail = tr("Set one first, such as a PIN or a fingerprint. Without it, anyone could look in here."), action = tr("Open settings")) {
           runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         }
       }

@@ -1,5 +1,6 @@
 package com.mira.player.player
 
+import com.mira.player.tr
 import com.mira.player.ui.Known
 import java.util.Locale
 
@@ -50,7 +51,7 @@ internal object Called {
     6 -> "5.1"
     7 -> "6.1"
     8 -> "7.1"
-    else -> "$count channels"
+    else -> tr("{0} channels", count)
   }
 
   fun rate(pictures: Double): String = String.format(Locale.ROOT, "%.3f", pictures).trimEnd('0').trimEnd('.') + " fps"

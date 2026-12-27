@@ -1,5 +1,7 @@
 package com.mira.player.player
 
+import com.mira.player.tr
+import com.mira.player.trn
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import com.mira.player.data.Lines
 import com.mira.player.data.Names
 import com.mira.player.data.Offer
 import com.mira.player.data.Online
+import com.mira.player.data.Trouble
 import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
@@ -65,7 +68,7 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
   Column {
     when (val now = state) {
       null, Script.State.Reading -> {
-        Note("Reading the subtitles")
+        Note(tr("Reading the subtitles"))
         RowBones(4, picture = false)
       }
       is Script.State.None -> Note(now.why)
@@ -76,8 +79,8 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
         val here = remember(now) { Lines.at(now.lines, player.positionMs.value - later) }
         val list = rememberLazyListState((here - 2).coerceAtLeast(0))
         LaunchedEffect(asked) { if (asked.isNotBlank()) list.scrollToItem(0) else list.scrollToItem((here - 2).coerceAtLeast(0)) }
-        Field(asked, "Search for a word", Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
-        if (found.isEmpty()) Note("No match in this video.")
+        Field(asked, tr("Search for a word"), Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
+        if (found.isEmpty()) Note(tr("No match in this video."))
         LazyColumn(state = list) {
           itemsIndexed(found) { _, line ->
             val current = now.lines.getOrNull(here) === line
@@ -126,9 +129,9 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
       } catch (stopped: CancellationException) {
         throw stopped
       } catch (failed: IOException) {
-        trouble = failed.message?.takeIf { it.startsWith("OpenSubtitles") || it.startsWith("That is") || it.startsWith("Too many") } ?: "No connection to OpenSubtitles.com."
+        trouble = failed.takeIf { it is Trouble }?.message ?: tr("No connection to OpenSubtitles.com.")
       } catch (_: RuntimeException) {
-        trouble = "OpenSubtitles.com sent something that can't be read."
+        trouble = tr("OpenSubtitles.com sent something that can't be read.")
       } finally {
         busy = false
       }
@@ -136,12 +139,12 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   }
 
   SubtitleLanguage()
-  Field(title, "Title of the film or show", Modifier.padding(horizontal = Space.l), Glyphs.Search) {
+  Field(title, tr("Title of the film or show"), Modifier.padding(horizontal = Space.l), Glyphs.Search) {
     title = it
     offers = null
   }
   if (offers == null) {
-    Solid("Look for subtitles", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = !busy && title.isNotBlank()) {
+    Solid(tr("Look for subtitles"), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = !busy && title.isNotBlank()) {
       ask {
         val now = video ?: return@ask
         // Whoever writes another title doesn't want what fits to the file
@@ -149,21 +152,21 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
         offers = withContext(Dispatchers.IO) { Online(key).search(if (own) now.tidy else Names.of(title), if (own) now.bits(context)?.use { Online.hash(it) } else null, language) }
       }
     }
-    Note("Only the title and a number made from the file are sent.")
+    Note(tr("Only the title and a number made from the file are sent."))
   }
   if (busy) RowBones(3, picture = false)
   trouble?.let {
     Note(it)
-    if (settings.subtitleKey.isNotEmpty()) Quiet("Use another key") { player.settings { all -> all.copy(subtitleKey = "") } }
+    if (settings.subtitleKey.isNotEmpty()) Quiet(tr("Use another key")) { player.settings { all -> all.copy(subtitleKey = "") } }
   }
-  if (offers?.isEmpty() == true) Note("There are none in ${languageName(language)} for this video.")
+  if (offers?.isEmpty() == true) Note(tr("There are none in {0} for this video.", languageName(language)))
   offers?.forEach { offer ->
-    val about = listOfNotNull("Made for this file".takeIf { offer.exact }, "${offer.downloads} downloads", "for the hearing impaired".takeIf { offer.forDeaf }).joinToString(", ")
+    val about = listOfNotNull(tr("Made for this file").takeIf { offer.exact }, trn(offer.downloads, "1 download", "{0} downloads"), tr("for the hearing impaired").takeIf { offer.forDeaf }).joinToString(", ")
     Goes(offer.release, about) {
       ask {
         val file = withContext(Dispatchers.IO) {
           val bytes = Online(key).get(offer)
-          if (Lines.read(bytes).isEmpty()) throw IOException("OpenSubtitles.com sent an empty file.")
+          if (Lines.read(bytes).isEmpty()) throw Trouble(tr("OpenSubtitles.com sent an empty file."))
           val name = (languageName(offer.language) + " " + offer.file).filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
           App.app.filesDir.resolve("subtitles").apply { mkdirs() }.resolve("$name.srt").apply { writeBytes(bytes) }
         }
@@ -184,14 +187,14 @@ fun IntroPanel(player: Player) {
   val tidy = video?.tidy ?: return
   val intro = intros[com.mira.player.data.Show.keyOf(tidy.title)]
 
-  Note("Go to where the intro begins and tap the first one. Do the same where it ends. Every episode of ${tidy.title} then gets a button to skip it.")
-  Goes("The intro starts here, at ${clock(position)}", intro?.startMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
+  Note(tr("Go to where the intro begins and tap the first one. Do the same where it ends. Every episode of {0} then gets a button to skip it.", tidy.title))
+  Goes(tr("The intro starts here, at {0}", clock(position)), intro?.startMs?.let { tr("Marked at {0}", clock(it)) } ?: tr("Not marked yet")) {
     player.markIntro { it.copy(startMs = position) }
   }
-  Goes("The intro ends here, at ${clock(position)}", intro?.endMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
+  Goes(tr("The intro ends here, at {0}", clock(position)), intro?.endMs?.let { tr("Marked at {0}", clock(it)) } ?: tr("Not marked yet")) {
     player.markIntro { it.copy(endMs = position) }
   }
-  if (intro?.startMs != null && intro.endMs != null && !intro.whole) Note("The end has to come after the beginning, by no more than ten minutes.")
-  OnOff("Skip intros automatically", on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
-  if (intro != null) Quiet("Remove the marks") { player.markIntro { null } }
+  if (intro?.startMs != null && intro.endMs != null && !intro.whole) Note(tr("The end has to come after the beginning, by no more than ten minutes."))
+  OnOff(tr("Skip intros automatically"), on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
+  if (intro != null) Quiet(tr("Remove the marks")) { player.markIntro { null } }
 }

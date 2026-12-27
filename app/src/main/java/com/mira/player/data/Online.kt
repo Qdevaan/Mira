@@ -1,6 +1,7 @@
 package com.mira.player.data
 
 import com.mira.player.BuildConfig
+import com.mira.player.tr
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -38,8 +39,8 @@ class Online(private val key: String) {
   /** The text of the file. */
   fun get(offer: Offer): ByteArray {
     val answer = ask("download", """{"file_id":${offer.file}}""")
-    val link = Json.parseToJsonElement(answer).jsonObject["link"]?.jsonPrimitive?.contentOrNull ?: throw IOException("OpenSubtitles.com sent no file.")
-    if (!link.startsWith("https://")) throw IOException("OpenSubtitles.com sent no file.")
+    val link = Json.parseToJsonElement(answer).jsonObject["link"]?.jsonPrimitive?.contentOrNull ?: throw Trouble(tr("OpenSubtitles.com sent no file."))
+    if (!link.startsWith("https://")) throw Trouble(tr("OpenSubtitles.com sent no file."))
     val connection = URL(link).openConnection() as HttpURLConnection
     connection.connectTimeout = WAIT
     connection.readTimeout = WAIT
@@ -66,10 +67,10 @@ class Online(private val key: String) {
       }
       when (val code = connection.responseCode) {
         in 200..299 -> connection.inputStream.use { it.readBytes().decodeToString() }
-        401, 403 -> throw IOException("OpenSubtitles.com doesn't accept the key.")
-        406 -> throw IOException("That is all for today: OpenSubtitles.com allows only so many downloads a day.")
-        429 -> throw IOException("Too many questions at once. Try again in a moment.")
-        else -> throw IOException("OpenSubtitles.com doesn't work right now ($code).")
+        401, 403 -> throw Trouble(tr("OpenSubtitles.com doesn't accept the key."))
+        406 -> throw Trouble(tr("That is all for today: OpenSubtitles.com allows only so many downloads a day."))
+        429 -> throw Trouble(tr("Too many questions at once. Try again in a moment."))
+        else -> throw Trouble(tr("OpenSubtitles.com doesn't work right now ({0}).", code))
       }
     } finally {
       connection.disconnect()
@@ -96,7 +97,7 @@ class Online(private val key: String) {
         Offer(
           file = file["file_id"]!!.jsonPrimitive.longOrNull!!,
           language = about["language"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-          release = about["release"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: file["file_name"]?.jsonPrimitive?.contentOrNull ?: "Subtitles",
+          release = about["release"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: file["file_name"]?.jsonPrimitive?.contentOrNull ?: tr("Subtitles"),
           downloads = about["download_count"]?.jsonPrimitive?.intOrNull ?: 0,
           exact = about["moviehash_match"]?.jsonPrimitive?.booleanOrNull == true,
           forDeaf = about["hearing_impaired"]?.jsonPrimitive?.booleanOrNull == true,

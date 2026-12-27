@@ -53,6 +53,7 @@ import com.mira.player.R
 import com.mira.player.data.Library
 import com.mira.player.data.Links
 import com.mira.player.data.Turning
+import com.mira.player.tr
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.rememberPalette
 import kotlin.coroutines.resume
@@ -211,7 +212,7 @@ class PlayerActivity : ComponentActivity(), Frame {
       else -> null
     }
     if (uri != null) player.play(if (uri.scheme == "content" || uri.scheme == "file") App.app.library.outside(uri) else App.app.link(uri.toString()))
-    if (uri == null && intent.action == Intent.ACTION_SEND) Toast.makeText(this, "There is no link in what you shared", Toast.LENGTH_LONG).show()
+    if (uri == null && intent.action == Intent.ACTION_SEND) Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -233,9 +234,9 @@ class PlayerActivity : ComponentActivity(), Frame {
       .setAspectRatio(Rational((aspect * 1000).roundToInt(), 1000))
       .setActions(
         listOf(
-          button("back", R.drawable.ic_back, "Back $skip seconds"),
-          if (player.paused.value) button("toggle", R.drawable.ic_play, "Play") else button("toggle", R.drawable.ic_pause, "Pause"),
-          button("on", R.drawable.ic_on, "On $skip seconds"),
+          button("back", R.drawable.ic_back, tr("Back {0} seconds", skip)),
+          if (player.paused.value) button("toggle", R.drawable.ic_play, tr("Play")) else button("toggle", R.drawable.ic_pause, tr("Pause")),
+          button("on", R.drawable.ic_on, tr("On {0} seconds", skip)),
         ),
       )
       .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(floatsBySelf()) }

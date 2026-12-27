@@ -1,5 +1,7 @@
 package com.mira.player.data
 
+import com.mira.player.said
+import com.mira.player.tr
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -41,15 +43,15 @@ object Links {
   fun trouble(address: String, status: Int, type: String?): String? {
     val path = address.substringBefore('?').substringBefore('#')
     return when {
-      status == 404 || status == 410 -> "There is nothing at this address any more."
-      status == 401 || status == 403 -> "This address wants you to sign in, which Mira can't do."
-      status >= 500 -> "The server has a problem. Try again later."
+      status == 404 || status == 410 -> tr("There is nothing at this address any more.")
+      status == 401 || status == 403 -> tr("This address wants you to sign in, which Mira can't do.")
+      status >= 500 -> tr("The server has a problem. Try again later.")
       type?.startsWith("text/html", ignoreCase = true) == true && !MEDIA.containsMatchIn(path) -> PAGE
       else -> null
     }
   }
 
-  const val PAGE = "This is a web page, not a video. Mira needs the address of the video file or stream itself."
+  val PAGE = said("This is a web page, not a video. Mira needs the address of the video file or stream itself.")
 
   /** Asks the server for as little as possible. Null if nothing speaks against playing it. */
   fun check(address: String): String? {
@@ -60,16 +62,16 @@ object Links {
       connection = Web.open(address, 0, 1)
       trouble(address, connection.responseCode, connection.contentType)
     } catch (_: UnknownHostException) {
-      "This address can't be found. Check it, and your connection."
+      tr("This address can't be found. Check it, and your connection.")
     } catch (_: SocketTimeoutException) {
-      "The server doesn't answer."
+      tr("The server doesn't answer.")
     } catch (told: Trouble) {
       told.message
     } catch (_: IOException) {
       // It may still talk to the engine
       null
     } catch (_: IllegalArgumentException) {
-      "This isn't a whole address."
+      tr("This isn't a whole address.")
     } finally {
       connection?.disconnect()
     }

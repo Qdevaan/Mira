@@ -29,6 +29,7 @@ import com.mira.player.App
 import com.mira.player.data.Seen
 import com.mira.player.data.Show
 import com.mira.player.data.Video
+import com.mira.player.tr
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val WIDE_PICTURE = 16f / 9f
@@ -47,10 +48,10 @@ fun playing(): Video? {
 private fun roomForTimes(): Boolean = LocalDensity.current.fontScale < 1.3f
 
 private fun about(video: Video, seen: Seen?, playing: Boolean, upNext: Boolean): String = when {
-  playing -> "Playing"
+  playing -> tr("Playing")
   seen?.begun == true -> left(seen.durationMs - seen.positionMs)
-  seen?.done == true -> "Watched"
-  upNext -> "Up next"
+  seen?.done == true -> tr("Watched")
+  upNext -> tr("Up next")
   video.size > 0 -> size(video.size)
   else -> ""
 }
@@ -63,7 +64,7 @@ fun VideoRow(video: Video, seen: Seen?, title: String = video.title, upNext: Boo
   val room = roomForTimes()
   val duration = video.durationMs.takeIf { it > 0 } ?: seen?.durationMs ?: 0
   Row(
-    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Options".takeIf { onHold != null }, onLongClick = onHold, onClick = onPlay)
+    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onPlay)
       .padding(horizontal = Space.l, vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
@@ -90,7 +91,7 @@ fun VideoRow(video: Video, seen: Seen?, title: String = video.title, upNext: Boo
 fun VideoCard(video: Video, seen: Seen?, title: String = video.title, detail: String? = null, width: Dp = Size.card, onHold: (() -> Unit)? = null, onPlay: () -> Unit) {
   val now = playing()?.address == video.address
   Column(
-    Modifier.width(width).combinedClickable(onLongClickLabel = "Options".takeIf { onHold != null }, onLongClick = onHold, onClick = onPlay),
+    Modifier.width(width).combinedClickable(onLongClickLabel = tr("Options").takeIf { onHold != null }, onLongClick = onHold, onClick = onPlay),
     verticalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
     Thumb(video, Modifier.fillMaxWidth().aspectRatio(WIDE_PICTURE).clip(Radius.art))
@@ -102,19 +103,19 @@ fun VideoCard(video: Video, seen: Seen?, title: String = video.title, detail: St
 
 @Composable
 fun ShowCard(show: Show, next: Video, onOpen: () -> Unit) =
-  VideoCard(next, null, show.title, "${episodes(show.episodes.size)}, next is ${next.tidy.number.lowercase()}", onPlay = onOpen)
+  VideoCard(next, null, show.title, tr("{0}, next is {1}", episodes(show.episodes.size), next.tidy.inside), onPlay = onOpen)
 
 /** What one was watching last, as large as the screen is wide. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Hero(video: Video, seen: Seen?, wide: Boolean, onHold: () -> Unit, onPlay: () -> Unit) {
   val live = playing()?.address == video.address
-  val press = Modifier.combinedClickable(onLongClickLabel = "Options", onLongClick = onHold, onClick = onPlay)
+  val press = Modifier.combinedClickable(onLongClickLabel = tr("Options"), onLongClick = onHold, onClick = onPlay)
   val words: @Composable (Modifier) -> Unit = { modifier ->
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       val tidy = video.tidy
       Text(if (tidy.isEpisode && tidy.title.isNotEmpty()) tidy.title else video.title, style = Type.display, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      val rest = if (live) "Playing" else seen?.let { left(it.durationMs - it.positionMs) }.orEmpty()
+      val rest = if (live) tr("Playing") else seen?.let { left(it.durationMs - it.positionMs) }.orEmpty()
       Text(listOf(if (tidy.isEpisode && tidy.title.isNotEmpty()) tidy.number else "", rest).filter { it.isNotEmpty() }.joinToString(", "), style = Type.label, color = colours.muted)
     }
   }
@@ -123,7 +124,7 @@ fun Hero(video: Video, seen: Seen?, wide: Boolean, onHold: () -> Unit, onPlay: (
     Column(Modifier.fillMaxWidth().then(press).padding(horizontal = Space.l, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         words(Modifier.weight(1f))
-        PlayButton(Glyphs.Play, "Continue", onClick = onPlay)
+        PlayButton(Glyphs.Play, tr("Continue"), onClick = onPlay)
       }
       if (seen != null) Progress(seen.part)
     }
@@ -137,7 +138,7 @@ fun Hero(video: Video, seen: Seen?, wide: Boolean, onHold: () -> Unit, onPlay: (
       }
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.l)) {
         words(Modifier)
-        PlayButton(Glyphs.Play, "Continue", onClick = onPlay)
+        PlayButton(Glyphs.Play, tr("Continue"), onClick = onPlay)
       }
     }
     return
@@ -149,7 +150,7 @@ fun Hero(video: Video, seen: Seen?, wide: Boolean, onHold: () -> Unit, onPlay: (
         if (seen != null) Progress(seen.part)
       }
       // Half on the picture, half below
-      PlayButton(Glyphs.Play, "Continue", Modifier.align(Alignment.BottomEnd).padding(end = Space.l).offset(y = Size.play / 2), onClick = onPlay)
+      PlayButton(Glyphs.Play, tr("Continue"), Modifier.align(Alignment.BottomEnd).padding(end = Space.l).offset(y = Size.play / 2), onClick = onPlay)
     }
     words(Modifier.fillMaxWidth().padding(start = Space.l, top = Space.l, end = Size.play + Space.xxl))
   }

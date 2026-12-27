@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import com.mira.player.App
 import com.mira.player.data.Video
+import com.mira.player.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -98,7 +99,7 @@ class Session(private val app: App, private val player: Player) {
   fun show(video: Video) {
     session.setMetadata(
       MediaMetadata.Builder()
-        .putString(MediaMetadata.METADATA_KEY_TITLE, if (video.hidden) "Private video" else video.title)
+        .putString(MediaMetadata.METADATA_KEY_TITLE, if (video.hidden) tr("Private video") else video.title)
         .putLong(MediaMetadata.METADATA_KEY_DURATION, player.durationMs.value)
         .build(),
     )

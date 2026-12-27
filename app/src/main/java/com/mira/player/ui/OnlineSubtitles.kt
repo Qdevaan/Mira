@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import com.mira.player.Tongue
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.mira.player.App
 import com.mira.player.data.Settings
+import com.mira.player.tr
 import java.util.Locale
 
 internal val LANGUAGES = listOf(
@@ -27,7 +29,7 @@ internal val LANGUAGES = listOf(
   "uk", "ur", "vi",
 )
 
-fun languageName(language: String): String = Locale.forLanguageTag(language).getDisplayName(Locale.ENGLISH).ifEmpty { language }
+fun languageName(language: String): String = Locale.forLanguageTag(language).getDisplayName(Tongue.locale).ifEmpty { language }
 
 /** The one to look for: what one chose, else the phone's. */
 fun subtitleLanguage(settings: Settings): String = settings.subtitleLanguage ?: Locale.getDefault().language.takeIf { it in LANGUAGES } ?: "en"
@@ -38,7 +40,7 @@ fun SubtitleLanguage() {
   val settings by App.app.settings.flow.collectAsState()
   var choosing by remember { mutableStateOf(false) }
   Box {
-    Goes("Language", languageName(subtitleLanguage(settings))) { choosing = true }
+    Goes(tr("Language"), languageName(subtitleLanguage(settings))) { choosing = true }
     DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.high, tonalElevation = Dp.Hairline) {
       LANGUAGES.forEach { one ->
         DropdownMenuItem({ Text(languageName(one)) }, {
@@ -56,10 +58,10 @@ fun SubtitleKey(onDone: () -> Unit = {}) {
   val context = LocalContext.current
   var typed by remember { mutableStateOf("") }
   Column {
-    Note("OpenSubtitles.com asks every app for a key. It is free: make an account there, then a “consumer”, and paste its key here. Only once.")
-    Quiet("Get a key") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.opensubtitles.com/en/consumers"))) } }
-    Field(typed, "Paste the key here", Modifier.padding(horizontal = Space.l)) { typed = it }
-    Solid("Save key", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = typed.isNotBlank()) {
+    Note(tr("OpenSubtitles.com asks every app for a key. It is free: make an account there, then a “consumer”, and paste its key here. Only once."))
+    Quiet(tr("Get a key")) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.opensubtitles.com/en/consumers"))) } }
+    Field(typed, tr("Paste the key here"), Modifier.padding(horizontal = Space.l)) { typed = it }
+    Solid(tr("Save key"), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = typed.isNotBlank()) {
       App.app.settings.change { it.copy(subtitleKey = typed.trim()) }
       onDone()
     }

@@ -1,5 +1,7 @@
 package com.mira.player.player
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import android.graphics.Rect
 import android.os.BatteryManager
 import android.text.format.DateFormat
@@ -72,6 +74,7 @@ import com.mira.player.data.Shortcut
 import com.mira.player.data.Skip
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
+import com.mira.player.tr
 import com.mira.player.ui.EqualizerSettings
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.MOST_SHORTCUTS
@@ -127,7 +130,12 @@ private sealed interface Sign {
 }
 
 @Composable
-fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) {
+fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) =
+  // Time runs to the right in every language, and so do the buttons around it
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Player(player, frame, picture) }
+
+@Composable
+private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit) {
   val video by player.video.collectAsState()
   val loaded by player.loaded.collectAsState()
   val paused by player.paused.collectAsState()
@@ -499,7 +507,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     } else if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
       Brief(Modifier.align(Alignment.Center), { player.setSoundOnly(false) }) {
         Icon(Glyphs.Headphones, null, Modifier.size(Size.icon), tint = Over.text)
-        Text("Sound only. Tap for the picture", color = Over.text, style = Type.label.strong)
+        Text(tr("Sound only. Tap for the picture"), color = Over.text, style = Type.label.strong)
       }
     }
 
@@ -566,7 +574,7 @@ private fun Waiting(video: Video?, modifier: Modifier) {
   if (!long) return
   Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
     CircularProgressIndicator(Modifier.size(Size.touch), color = Over.text, trackColor = Over.rest, strokeWidth = Size.progress)
-    if (video?.streamed == true) Text("Loading", Modifier.background(Over.bar, Radius.art).padding(horizontal = Space.s, vertical = Space.xs), color = Over.text, style = Type.label)
+    if (video?.streamed == true) Text(tr("Loading"), Modifier.background(Over.bar, Radius.art).padding(horizontal = Space.s, vertical = Space.xs), color = Over.text, style = Type.label)
   }
 }
 
@@ -595,14 +603,14 @@ private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapt
     Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(Space.xs),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
-    Tap(Glyphs.Back, "Back", tint = Over.text, onClick = onClose)
+    Tap(Glyphs.Back, tr("Back"), tint = Over.text, onClick = onClose)
     Column(Modifier.weight(1f)) {
       Text((if (episode) tidy?.title else video?.title).orEmpty(), color = Over.text, style = Type.body.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (episode) Text(tidy?.number.orEmpty(), color = Over.muted, style = Type.caption, maxLines = 1)
     }
     if (chapter != null) {
       Box(
-        Modifier.widthIn(max = Size.level).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = "All chapters", role = Role.Button, onClick = onChapter)
+        Modifier.widthIn(max = Size.level).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = tr("All chapters"), role = Role.Button, onClick = onChapter)
           .padding(horizontal = Space.m),
         contentAlignment = Alignment.CenterEnd,
       ) { Text(chapter, color = Over.muted, style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -620,25 +628,25 @@ private fun Controls(
 ) {
   Column(Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(top = Space.xs, bottom = Space.xs)) {
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.xs)) {
-      Tap(Glyphs.Subtitles, "Subtitles and sound", Modifier.align(Alignment.CenterStart), Over.text, onSubtitles)
+      Tap(Glyphs.Subtitles, tr("Subtitles and sound"), Modifier.align(Alignment.CenterStart), Over.text, onSubtitles)
       Row(Modifier.align(Alignment.Center).heightIn(min = Size.play), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
-        if (hasPrevious || hasNext) Beside(Glyphs.Previous, "Previous video", hasPrevious, onPrevious)
+        if (hasPrevious || hasNext) Beside(Glyphs.Previous, tr("Previous video"), hasPrevious, onPrevious)
         if (loaded) {
           PlayButton(
-            if (ended) Glyphs.Replay else if (paused) Glyphs.Play else Glyphs.Pause, if (ended) "Play again" else if (paused) "Play" else "Pause", onClick = onToggle,
+            if (ended) Glyphs.Replay else if (paused) Glyphs.Play else Glyphs.Pause, if (ended) tr("Play again") else if (paused) tr("Play") else tr("Pause"), onClick = onToggle,
           )
         } else {
           Spacer(Modifier.size(Size.play))
         }
-        if (hasPrevious || hasNext) Beside(Glyphs.Next, "Next video", hasNext, onNext)
+        if (hasPrevious || hasNext) Beside(Glyphs.Next, tr("Next video"), hasNext, onNext)
       }
-      Tap(Glyphs.More, "More", Modifier.align(Alignment.CenterEnd), Over.text, onMore)
+      Tap(Glyphs.More, tr("More"), Modifier.align(Alignment.CenterEnd), Over.text, onMore)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
       Text(now, Modifier.widthIn(min = Size.time), color = Over.text, style = Type.label)
       timeline(Modifier.weight(1f))
       Box(
-        Modifier.widthIn(min = Size.time).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = "Switch between remaining time and length", role = Role.Button, onClick = onWhole),
+        Modifier.widthIn(min = Size.time).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = tr("Switch between remaining time and length"), role = Role.Button, onClick = onWhole),
         contentAlignment = Alignment.CenterEnd,
       ) { Text(whole, color = Over.muted, style = Type.label, textAlign = TextAlign.End, maxLines = 1) }
     }
@@ -681,7 +689,7 @@ private fun BoxScope.Signs(sign: Sign?, faster: Double?, helping: Boolean) {
     null -> if (faster != null || helping) {
       Brief(above) {
         Icon(if (faster != null) Glyphs.Forward else Glyphs.Subtitles, null, Modifier.size(Size.icon), tint = Over.text)
-        Text(if (faster != null) "${times(faster)} while you hold" else "Subtitles for this part", color = Over.text, style = Type.label.strong)
+        Text(if (faster != null) tr("{0} while you hold", times(faster)) else tr("Subtitles for this part"), color = Over.text, style = Type.label.strong)
       }
     }
   }
@@ -693,9 +701,9 @@ private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, 
   val fresh by remember(skippable) { derivedStateOf { skippable != null && position.value - skippable.startMs < 10_000 } }
   val skip = skippable?.takeIf { raised || fresh }
   val text = when {
-    recap != null -> "Back to where I was"
-    away != null -> "${away.days} days ago. Where was I?"
-    skip != null -> skip.label
+    recap != null -> tr("Back to where I was")
+    away != null -> trn(away.days, "Yesterday. Where was I?", "{0} days ago. Where was I?")
+    skip != null -> tr(skip.label)
     else -> return
   }
   Solid(
@@ -711,11 +719,11 @@ private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, 
 private fun Unlock(onUnlock: () -> Unit) {
   Row(
     Modifier.padding(bottom = Space.xxl).clip(Radius.control).background(Over.bar)
-      .combinedClickable(onLongClickLabel = "Unlock the screen", onLongClick = onUnlock, onClick = {}).heightIn(min = Size.touch).padding(horizontal = Space.l),
+      .combinedClickable(onLongClickLabel = tr("Unlock the screen"), onLongClick = onUnlock, onClick = {}).heightIn(min = Size.touch).padding(horizontal = Space.l),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
     Icon(Glyphs.Lock, null, Modifier.size(Size.icon), tint = Over.text)
-    Text("Hold to unlock", color = Over.text, style = Type.label.strong)
+    Text(tr("Hold to unlock"), color = Over.text, style = Type.label.strong)
   }
 }
 
@@ -728,17 +736,17 @@ private fun BoxScope.Trouble(video: Video?, text: String, hidden: Boolean, onAga
   Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
     if (hidden) {
       Instead(
-        Glyphs.Lock, "Android hides this file from Mira.", detail = "Apps only get to see the kinds of video that Android knows itself. Allow “access to all files” once, and Mira plays this one too.",
-        action = "Allow it",
+        Glyphs.Lock, tr("Android hides this file from Mira."), detail = tr("Apps only get to see the kinds of video that Android knows itself. Allow “access to all files” once, and Mira plays this one too."),
+        action = tr("Allow it"),
       ) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
     } else if (barred) {
-      Instead(Glyphs.Lock, "Mira isn't allowed to see your videos.", detail = "In the settings, open “Permissions” and allow “Photos and videos”.", action = "Open settings") {
+      Instead(Glyphs.Lock, tr("Mira isn't allowed to see your videos."), detail = tr("In the settings, open “Permissions” and allow “Photos and videos”."), action = tr("Open settings")) {
         runCatching { context.startActivity(appPage(context.packageName)) }
       }
     } else {
-      Instead(Glyphs.Error, text, action = if (onAgain != null) "Try again" else "Go back", onAction = onAgain ?: onClose)
+      Instead(Glyphs.Error, text, action = if (onAgain != null) tr("Try again") else tr("Go back"), onAction = onAgain ?: onClose)
     }
-    if (onAgain != null || barred || hidden) Quiet("Go back", onClick = onClose) else if (next != null) Quiet("Play the next one", onClick = onNext)
+    if (onAgain != null || barred || hidden) Quiet(tr("Go back"), onClick = onClose) else if (next != null) Quiet(tr("Play the next one"), onClick = onNext)
   }
 }
 
@@ -761,12 +769,12 @@ private fun BoxScope.UpNext(next: Video, onPlay: () -> Unit, onClose: () -> Unit
       .widthIn(max = Size.panel).clip(Radius.control).background(colours.raised).padding(Space.l),
     verticalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
-    Text("Next in $left", color = colours.muted, style = Type.label)
+    Text(tr("Next in {0}", left), color = colours.muted, style = Type.label)
     Text(next.title, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
     FlowRow(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-      Solid("Play now", icon = Glyphs.Play, plays = true, onClick = onPlay)
-      Quiet("Stay here") { wait = false }
-      Quiet("Go back", onClick = onClose)
+      Solid(tr("Play now"), icon = Glyphs.Play, plays = true, onClick = onPlay)
+      Quiet(tr("Stay here")) { wait = false }
+      Quiet(tr("Go back"), onClick = onClose)
     }
   }
 }
@@ -790,12 +798,12 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
     Modifier.align(Alignment.TopCenter).fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(horizontal = Space.l, vertical = Space.xs),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
   ) {
-    Text("Drag them up or down. Pinch to resize.", Modifier.weight(1f), color = Over.text, style = Type.label)
-    Quiet("Reset") {
+    Text(tr("Drag them up or down. Pinch to resize."), Modifier.weight(1f), color = Over.text, style = Type.label)
+    Quiet(tr("Reset")) {
       place = 100f
       onChange(look.copy(position = 100, scale = 1.0))
     }
-    Solid("Done", onClick = onDone)
+    Solid(tr("Done"), onClick = onDone)
   }
 }
 

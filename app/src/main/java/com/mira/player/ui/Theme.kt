@@ -1,5 +1,8 @@
 package com.mira.player.ui
 
+import com.mira.player.Tongue
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -59,9 +62,12 @@ fun MiraTheme(palette: Palette, content: @Composable () -> Unit) {
     )
   }
   MaterialTheme(scheme, shapes = SHAPES, typography = TYPE) {
-    CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
+    CompositionLocalProvider(LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
   }
 }
+
+/** Where a line begins in the language of the app. */
+fun reading(): LayoutDirection = if (Tongue.fromRight) LayoutDirection.Rtl else LayoutDirection.Ltr
 
 private val SHAPES = Shapes(extraSmall = Radius.control, small = Radius.control, medium = Radius.control, large = Radius.control, extraLarge = Radius.control)
 

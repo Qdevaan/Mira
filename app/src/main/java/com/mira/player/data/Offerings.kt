@@ -1,5 +1,8 @@
 package com.mira.player.data
 
+import com.mira.player.Tongue
+import com.mira.player.said
+import com.mira.player.tr
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -76,9 +79,9 @@ object Offerings {
         else -> file(address, connection, status, type)
       }
     } catch (_: UnknownHostException) {
-      throw Trouble("This address can't be found. Check it, and your connection.")
+      throw Trouble(tr("This address can't be found. Check it, and your connection."))
     } catch (_: SocketTimeoutException) {
-      throw Trouble("The server doesn't answer.")
+      throw Trouble(tr("The server doesn't answer."))
     } finally {
       connection?.disconnect()
     }
@@ -91,7 +94,7 @@ object Offerings {
     val given = given(connection.getHeaderField("Content-Disposition")) ?: Links.nameOf(connection.url.toString())
     val ending = given.substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
       ?: Links.nameOf(address).substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
-    val extension = ending ?: EXTENSIONS[type] ?: if (type.startsWith("text/") || type.startsWith("image/") || type.endsWith("json")) throw Trouble("This is no video.") else "mp4"
+    val extension = ending ?: EXTENSIONS[type] ?: if (type.startsWith("text/") || type.startsWith("image/") || type.endsWith("json")) throw Trouble(tr("This is no video.")) else "mp4"
     val name = if (ending != null) given.substringBeforeLast('.') else given
     return Offering(address, clean(decoded(name)), WebFile(about.size, about.parts, about.tag, extension, extension in SOUND || type.startsWith("audio/")))
   }
@@ -113,7 +116,7 @@ object Offerings {
   private fun decoded(name: String) = runCatching { URLDecoder.decode(name.replace("+", "%2B"), "UTF-8") }.getOrDefault(name)
 
   /** Fit for a file. */
-  fun clean(name: String): String = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').take(120).trim().ifEmpty { "Video" }
+  fun clean(name: String): String = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').take(120).trim().ifEmpty { tr("Video") }
 
   // Streams
 
@@ -127,26 +130,26 @@ object Offerings {
     return clean(name ?: Links.nameOf(address))
   }
 
-  private const val LIVE = "This is live. It can be played, but there is no end to download to."
-  private const val LOCKED = "This stream is locked by its makers. It can't be downloaded."
+  private val LIVE = said("This is live. It can be played, but there is no end to download to.")
+  private val LOCKED = said("This stream is locked by its makers. It can't be downloaded.")
 
   private fun hls(address: String, newPhone: Boolean): Offering {
     val (text, base) = Web.text(address).let { (at, text) -> text to at }
-    if (!Hls.isOne(text)) throw Trouble("This is a list of something else, not a stream.")
+    if (!Hls.isOne(text)) throw Trouble(tr("This is a list of something else, not a stream."))
     fun look(at: String): Hls.Playlist = Web.text(at).let { (place, list) -> Hls.playlist(list, place) }.also {
-      if (it.locked) throw Trouble(LOCKED)
-      if (!it.ended) throw Trouble(LIVE)
+      if (it.locked) throw Trouble(tr(LOCKED))
+      if (!it.ended) throw Trouble(tr(LIVE))
     }
     if (!Hls.isMaster(text)) {
       val only = Hls.playlist(text, base)
-      if (only.locked) throw Trouble(LOCKED)
-      if (!only.ended) throw Trouble(LIVE)
-      return Offering(address, nameOf(address), pictures = listOf(Rendition("only", "Original") { only.pieces }), seconds = only.seconds)
+      if (only.locked) throw Trouble(tr(LOCKED))
+      if (!only.ended) throw Trouble(tr(LIVE))
+      return Offering(address, nameOf(address), pictures = listOf(Rendition("only", tr("Original")) { only.pieces }), seconds = only.seconds)
     }
     val master = Hls.master(text, base)
-    if (master.locked) throw Trouble(LOCKED)
+    if (master.locked) throw Trouble(tr(LOCKED))
     val offering = offer(address, master, newPhone) { look(it).pieces }
-    val first = master.variants.firstOrNull() ?: throw Trouble("There is no video in this stream.")
+    val first = master.variants.firstOrNull() ?: throw Trouble(tr("There is no video in this stream."))
     return Offering(address, offering.name, null, offering.pictures, offering.sounds, offering.subtitles, look(first.address).seconds)
   }
 
@@ -171,7 +174,7 @@ object Offerings {
         Rendition("${one.group}|${one.name}|${one.language}", named(one.language, one.name), one.language, sounds = one.group, standard = one.standard, pieces = one.address?.let { at -> { pieces(at) } })
       }.ifEmpty {
         // A quality that is only sound
-        listOfNotNull(heard?.let { Rendition(ONLY_SOUND, "Sound", bitrate = it.bitrate, codecs = it.codecs, sounds = ONLY_SOUND) { pieces(it.address) } })
+        listOfNotNull(heard?.let { Rendition(ONLY_SOUND, tr("Sound"), bitrate = it.bitrate, codecs = it.codecs, sounds = ONLY_SOUND) { pieces(it.address) } })
       },
       subtitles = master.media.filter { it.type == "SUBTITLES" && it.address != null }.distinctBy { listOf(it.group, it.name, it.language) }.map { one ->
         Rendition("${one.group}|${one.name}|${one.language}", named(one.language, one.name), one.language, subtitles = one.group, standard = one.standard) { pieces(one.address!!) }
@@ -187,11 +190,11 @@ object Offerings {
     val list = try {
       Dash.read(text, at)
     } catch (failed: org.xml.sax.SAXException) {
-      throw Trouble("This is a list of something else, not a stream.")
+      throw Trouble(tr("This is a list of something else, not a stream."))
     }
-    if (list.locked) throw Trouble(LOCKED)
-    if (list.live) throw Trouble(LIVE)
-    return offer(address, list, newPhone).also { if (it.pictures.isEmpty() && it.sounds.isEmpty()) throw Trouble("There is no video in this stream.") }
+    if (list.locked) throw Trouble(tr(LOCKED))
+    if (list.live) throw Trouble(tr(LIVE))
+    return offer(address, list, newPhone).also { if (it.pictures.isEmpty() && it.sounds.isEmpty()) throw Trouble(tr("There is no video in this stream.")) }
   }
 
   internal fun offer(address: String, list: Dash.Manifest, newPhone: Boolean = true): Offering {
@@ -219,13 +222,13 @@ object Offerings {
   private fun quality(height: Int, rate: Double, bitrate: Long): String = when {
     height > 0 -> "${height}p" + if (rate > 31) " ${rate.roundToInt()}" else ""
     bitrate > 0 -> "${bitrate / 1000} kbit/s"
-    else -> "Original"
+    else -> tr("Original")
   }
 
   fun named(language: String?, name: String?): String {
-    val said = language?.let { Locale.forLanguageTag(it).getDisplayName(Locale.ENGLISH) }?.takeIf { it.isNotEmpty() }
+    val said = language?.let { Locale.forLanguageTag(it).getDisplayName(Tongue.locale) }?.takeIf { it.isNotEmpty() }
     return when {
-      said == null -> name?.takeIf { it.isNotBlank() } ?: "Sound"
+      said == null -> name?.takeIf { it.isNotBlank() } ?: tr("Sound")
       name.isNullOrBlank() || name.equals(said, ignoreCase = true) || name.equals(language, ignoreCase = true) -> said
       // Most call a language in the language itself. That is no news
       name.equals(Locale.forLanguageTag(language).let { it.getDisplayName(it) }, ignoreCase = true) -> said

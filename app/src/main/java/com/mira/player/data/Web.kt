@@ -1,5 +1,6 @@
 package com.mira.player.data
 
+import com.mira.player.tr
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -8,7 +9,7 @@ import java.net.URL
 class Trouble(message: String) : IOException(message)
 
 /** The server said no. */
-class Refused(val status: Int) : IOException("The server refuses ($status).")
+class Refused(val status: Int) : IOException(tr("The server refuses ({0}).", status))
 
 internal object Web {
   const val AGENT = "Mira (Android video player)"
@@ -27,7 +28,7 @@ internal object Web {
   fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null, extra: Map<String, String> = emptyMap()): HttpURLConnection {
     var at = address
     repeat(8) { step ->
-      if (!isWeb(at)) throw Trouble("Only links that begin with http:// or https:// can be downloaded.")
+      if (!isWeb(at)) throw Trouble(tr("Only links that begin with http:// or https:// can be downloaded."))
       val connection = URL(at).openConnection() as HttpURLConnection
       connection.connectTimeout = WAIT
       connection.readTimeout = WAIT
@@ -45,7 +46,7 @@ internal object Web {
       connection.disconnect()
       at = resolve(at, next)
     }
-    throw Trouble("This address leads round in circles.")
+    throw Trouble(tr("This address leads round in circles."))
   }
 
   /** A small file, and where it really is. */
@@ -60,7 +61,7 @@ internal object Web {
           val read = stream.read(buffer)
           if (read < 0) break
           into.write(buffer, 0, read)
-          if (into.size() > MOST_TEXT) throw Trouble("This isn't a stream.")
+          if (into.size() > MOST_TEXT) throw Trouble(tr("This isn't a stream."))
         }
       }
       return connection.url.toString() to into.toByteArray().decodeToString()

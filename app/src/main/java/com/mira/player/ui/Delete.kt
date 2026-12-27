@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Video
+import com.mira.player.tr
+import com.mira.player.trn
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,12 +40,12 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
   asking?.let { videos ->
     val one = videos.size == 1
     Question(
-      if (one) "Delete this video?" else "Delete ${videos.size} videos?",
+      trn(videos.size, "Delete this video?", "Delete {0} videos?"),
       {
         asking = null
         onDone(false)
       },
-      "Delete",
+      tr("Delete"),
       {
         asking = null
         scope.launch {
@@ -57,12 +59,12 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
           if (loose.isNotEmpty()) MediaScannerConnection.scanFile(context, loose.toTypedArray(), null) { _, _ -> App.app.library.refresh() }
           App.app.library.refresh()
           App.app.vault.refresh()
-          if (left > 0) Toast.makeText(context, "$left of them can’t be deleted. Android doesn’t let Mira change this place.", Toast.LENGTH_LONG).show()
+          if (left > 0) Toast.makeText(context, trn(left, "One video can’t be deleted. Android doesn’t let Mira change this folder.", "{0} videos can’t be deleted. Android doesn’t let Mira change this folder."), Toast.LENGTH_LONG).show()
           onDone(left == 0)
         }
       },
-      if (one) "Keep it" else "Keep them",
-    ) { Text(if (one) "“${videos[0].title}” is removed from the phone for good." else "They are removed from the phone for good.") }
+      if (one) tr("Keep it") else tr("Keep them"),
+    ) { Text(if (one) tr("“{0}” is removed from the phone for good.", videos[0].title) else tr("They are removed from the phone for good.")) }
   }
 
   return { videos ->

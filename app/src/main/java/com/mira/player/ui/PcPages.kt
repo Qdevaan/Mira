@@ -26,6 +26,7 @@ import com.mira.player.data.Pcs
 import com.mira.player.data.Secret
 import com.mira.player.data.Seen
 import com.mira.player.data.Video
+import com.mira.player.tr
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,9 +43,9 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
   }
   var adding by remember { mutableStateOf<FoundPc?>(null) }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = spacing()) {
-    item("title") { PageTitle("Videos on your PC", onBack) }
-    items(own, { it.id }) { pc -> Goes(pc.name, "Signed in", Glyphs.Computer) { onOpen(pc) } }
-    item("near") { Heading("On your Wi-Fi") }
+    item("title") { PageTitle(tr("Videos on your PC"), onBack) }
+    items(own, { it.id }) { pc -> Goes(pc.name, tr("Signed in"), Glyphs.Computer) { onOpen(pc) } }
+    item("near") { Heading(tr("On your Wi-Fi")) }
     val all = found
     if (all == null) {
       item("looking") { RowBones(2, picture = false) }
@@ -52,12 +53,12 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
       items(all.filter { there -> own.none { it.host == there.host } }, { "near " + it.host }) { pc ->
         Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc }
       }
-      item("again") { Goes("Search again", if (all.isEmpty()) "No PC was found that shares a folder" else "", Glyphs.Search) { again++ } }
+      item("again") { Goes(tr("Search again"), if (all.isEmpty()) tr("No PC was found that shares a folder") else "", Glyphs.Search) { again++ } }
     }
-    item("other") { Goes("Enter the address", "If your PC doesn't show up", Glyphs.Add) { adding = FoundPc("", "") } }
+    item("other") { Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") } }
     item("how") {
       Note(
-        "To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN.",
+        tr("To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN."),
         Modifier.padding(top = Space.l),
       )
     }
@@ -93,10 +94,10 @@ private fun SignIn(there: FoundPc, old: Pc?, onClose: () -> Unit, onDone: (Pc) -
     }
   }
 
-  Question(there.name.ifEmpty { "Your PC" }, onClose, if (busy) "Signing in" else "Sign in", ::signIn, "Not now", busy, host.isNotBlank()) {
-    if (there.host.isEmpty()) Field(host, "Address, such as 192.168.1.5", label = true) { host = it }
-    Field(user, "User name on the PC", label = true, keyboard = KeyboardOptions(autoCorrectEnabled = false)) { user = it }
-    Field(password, "Password", label = true, secret = true, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { password = it }
+  Question(there.name.ifEmpty { tr("Your PC") }, onClose, if (busy) tr("Signing in") else tr("Sign in"), ::signIn, tr("Not now"), busy, host.isNotBlank()) {
+    if (there.host.isEmpty()) Field(host, tr("Address, such as 192.168.1.5"), label = true) { host = it }
+    Field(user, tr("User name on the PC"), label = true, keyboard = KeyboardOptions(autoCorrectEnabled = false)) { user = it }
+    Field(password, tr("Password"), label = true, secret = true, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { password = it }
     trouble?.let { Text(it, color = colours.error, style = Type.label) }
   }
 }
@@ -117,19 +118,19 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
   Rows {
     whole("title") {
       PageTitle(path.substringAfterLast('/').ifEmpty { pc.name }, onBack) {
-        if (path.isEmpty()) Tap(Glyphs.Delete, "Forget this PC") { asking = true }
+        if (path.isEmpty()) Tap(Glyphs.Delete, tr("Forget this PC")) { asking = true }
       }
     }
     val trouble = look.trouble
     if (trouble != null) {
       val password = trouble == Pcs.PASSWORD
-      whole("trouble") { Instead(if (password) Glyphs.Lock else Glyphs.Computer, trouble, action = if (password) "Sign in again" else "Try again") { if (password) signing = true else again++ } }
+      whole("trouble") { Instead(if (password) Glyphs.Lock else Glyphs.Computer, trouble, action = if (password) tr("Sign in again") else tr("Try again")) { if (password) signing = true else again++ } }
     } else if (listing == null) {
       whole("looking") { RowBones(5, picture = path.isNotEmpty()) }
     } else {
       if (listing.folders.isEmpty() && listing.videos.isEmpty()) {
         whole("nothing") {
-          Instead(Glyphs.Folder, if (path.isEmpty()) "This PC shares no folders with you." else "There are no videos in this folder.", action = "Search again") { again++ }
+          Instead(Glyphs.Folder, if (path.isEmpty()) tr("This PC shares no folders with you.") else tr("There are no videos in this folder."), action = tr("Search again")) { again++ }
         }
       }
       items(listing.folders, { "folder $it" }) { name -> PlaceRow(name) { onFolder(if (path.isEmpty()) name else "$path/$name") } }
@@ -138,10 +139,10 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
   }
   if (signing) SignIn(FoundPc(pc.host, pc.name), pc, { signing = false }) { signing = false }
   if (asking) {
-    Question("Forget “${pc.name}”?", { asking = false }, "Forget", {
+    Question(tr("Forget “{0}”?", pc.name), { asking = false }, tr("Forget"), {
       asking = false
       App.app.pcs.forget(pc)
       onGone()
-    }, "Keep it") { Text("Mira forgets the password. Nothing on the PC changes.") }
+    }, tr("Keep it")) { Text(tr("Mira forgets the password. Nothing on the PC changes.")) }
   }
 }

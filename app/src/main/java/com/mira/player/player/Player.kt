@@ -26,6 +26,7 @@ import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.data.with
+import com.mira.player.tr
 import com.mira.player.ui.size
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
@@ -568,9 +569,9 @@ class Player(private val app: App) {
     }
     _barred.value = video != null && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
     _trouble.value = when {
-      _video.value?.far == true -> "This video can't be read from your PC. Is it on, and on the same Wi-Fi?"
-      _video.value?.uri?.scheme?.startsWith("http") == true -> "This link can't be played. Check the address and the connection."
-      else -> "This file can't be played. It may be damaged, protected or no video at all."
+      _video.value?.far == true -> tr("This video can't be read from your PC. Is it on, and on the same Wi-Fi?")
+      _video.value?.uri?.scheme?.startsWith("http") == true -> tr("This link can't be played. Check the address and the connection.")
+      else -> tr("This file can't be played. It may be damaged, protected or no video at all.")
     }
   }
 
@@ -593,7 +594,7 @@ class Player(private val app: App) {
     remember()
     _loaded.value = false
     ask { command("stop") }
-    _trouble.value = if (video.far) "Your PC no longer answers. Is it on, and on the same Wi-Fi?" else "The connection was lost."
+    _trouble.value = if (video.far) tr("Your PC no longer answers. Is it on, and on the same Wi-Fi?") else tr("The connection was lost.")
   }
 
   /** Once more, from where it was. */
@@ -1410,20 +1411,20 @@ class Player(private val app: App) {
     val video = _video.value ?: return@withContext emptyList()
     val hardware = decoder.value?.takeIf { it != "no" && it.isNotEmpty() }
     listOfNotNull(
-      "File" to video.name,
-      video.path?.takeIf { !video.hidden }?.let { "Folder" to it.substringBeforeLast('/') },
-      Called.file(mpv.getPropertyString("file-format"), video.name)?.let { "Type" to it },
-      video.size.takeIf { it > 0 }?.let { "Size" to size(it) },
-      mpv.getPropertyInt("video-params/w")?.let { "Resolution" to "$it × ${mpv.getPropertyInt("video-params/h")}" },
-      mpv.getPropertyDouble("container-fps")?.let { "Frame rate" to Called.rate(it) },
-      Called.codec(mpv.getPropertyString("current-tracks/video/codec"))?.let { "Video" to it },
-      if (hdr.value) "Brightness" to (if (_shines.value) "HDR, up to $peak nits" else "HDR, adjusted to a normal screen") else null,
+      tr("File") to video.name,
+      video.path?.takeIf { !video.hidden }?.let { tr("Folder") to it.substringBeforeLast('/') },
+      Called.file(mpv.getPropertyString("file-format"), video.name)?.let { tr("Type") to it },
+      video.size.takeIf { it > 0 }?.let { tr("Size") to size(it) },
+      mpv.getPropertyInt("video-params/w")?.let { tr("Resolution") to "$it × ${mpv.getPropertyInt("video-params/h")}" },
+      mpv.getPropertyDouble("container-fps")?.let { tr("Frame rate") to Called.rate(it) },
+      Called.codec(mpv.getPropertyString("current-tracks/video/codec"))?.let { tr("Video") to it },
+      if (hdr.value) tr("Brightness") to (if (_shines.value) tr("HDR, up to {0} nits", peak) else tr("HDR, adjusted to a normal screen")) else null,
       Called.codec(mpv.getPropertyString("current-tracks/audio/codec"))?.let { codec ->
         val channels = Called.channels(mpv.getPropertyInt("audio-params/channel-count"))
-        "Sound" to listOfNotNull(codec, channels, mpv.getPropertyInt("audio-params/samplerate")?.let(Called::pitch)).joinToString(", ")
+        tr("Sound") to listOfNotNull(codec, channels, mpv.getPropertyInt("audio-params/samplerate")?.let(Called::pitch)).joinToString(", ")
       },
-      if (pictureless.value) null else "Decoded by" to if (hardware != null) "Your phone's video chip" else "Software",
-      (startMs / 1000.0).takeIf { it > 0 }?.let { "Opened in" to "%.2f s".format(it) },
+      if (pictureless.value) null else tr("Decoded by") to if (hardware != null) tr("Your phone's video chip") else tr("Software"),
+      (startMs / 1000.0).takeIf { it > 0 }?.let { tr("Opened in") to "%.2f s".format(it) },
     )
   }
 

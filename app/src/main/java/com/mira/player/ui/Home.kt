@@ -96,6 +96,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import com.mira.player.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.mira.player.App
@@ -208,7 +209,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
           }
           allowed != Allowed.YES -> Ask(allowed, onAllow)
           trouble && all == null -> Instead(
-            Glyphs.Error, "Android didn't send the list of videos.", Modifier.padding(spacing()), "This usually goes away by itself.", "Try again",
+            Glyphs.Error, tr("Android didn't send the list of videos."), Modifier.padding(spacing()), tr("This usually goes away by itself."), tr("Try again"),
           ) { library.refresh() }
           where == HOME -> {
             if (all == null || shelves == null) {
@@ -238,8 +239,8 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
               ShowPage(show, seen, { page = HOME }, { held = it }, ::play)
             } else {
               Column(Modifier.padding(spacing())) {
-                PageTitle("Show", { page = HOME })
-                if (shelves == null) RowBones(6) else Instead(Glyphs.Videos, "This show is no longer on your phone.", action = "Go back") { page = HOME }
+                PageTitle(tr("Show"), { page = HOME })
+                if (shelves == null) RowBones(6) else Instead(Glyphs.Videos, tr("This show is no longer on your phone."), action = tr("Go back")) { page = HOME }
               }
             }
           }
@@ -408,35 +409,35 @@ private fun Start(
       }
     }
     if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
-    if (Library.mayReadSome(context)) whole("some") { Goes("Mira only sees the videos you selected", "Tap to select more, or to allow all", onClick = onAllow) }
+    if (Library.mayReadSome(context)) whole("some") { Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), onClick = onAllow) }
     if (Build.VERSION.SDK_INT >= 30 && settings.tipFiles && !Library.mayReadAllFiles() && !Library.mayReadSome(context)) {
       whole("files") {
         Row(Modifier.padding(end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) {
-            Goes("Is a video missing?", "Android hides some types, such as VOB and RMVB, until you allow it") { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+            Goes(tr("Is a video missing?"), tr("Android hides some types, such as VOB and RMVB, until you allow it")) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
           }
-          Tap(Glyphs.Close, "Don't show this again", tint = colours.muted) { App.app.settings.change { it.copy(tipFiles = false) } }
+          Tap(Glyphs.Close, tr("Don't show this again"), tint = colours.muted) { App.app.settings.change { it.copy(tipFiles = false) } }
         }
       }
     }
-    if (shelves.empty) whole("empty") { Instead(Glyphs.Videos, "There are no videos on this phone yet.", action = "Play a link", onAction = onLink) }
+    if (shelves.empty) whole("empty") { Instead(Glyphs.Videos, tr("There are no videos on this phone yet."), action = tr("Play a link"), onAction = onLink) }
     if (others.isNotEmpty()) {
-      shelf("Continue watching") {
+      shelf(tr("Continue watching")) {
         items(others, { it.address }) { video -> VideoCard(video, seen[video.key], onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
       }
     }
     if (shelves.wanted.isNotEmpty()) {
-      shelf("Watch later") {
+      shelf(tr("Watch later")) {
         items(shelves.wanted, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
       }
     }
     if (shelves.fresh.isNotEmpty()) {
-      shelf("Recently added") {
+      shelf(tr("Recently added")) {
         items(shelves.fresh, { it.address }) { video -> VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, shelves.queueOf(video)) } }
       }
     }
     if (shelves.shows.isNotEmpty()) {
-      shelf("Shows", shelves.shows.size) {
+      shelf(tr("Shows"), shelves.shows.size) {
         items(shelves.shows, { it.key }) { show ->
           val next = Shows.upNext(show, seen)
           if (settings.posters) {
@@ -448,18 +449,18 @@ private fun Start(
       }
     }
     if (shelves.films.isNotEmpty()) {
-      shelf("Films", shelves.films.size) {
+      shelf(tr("Films"), shelves.films.size) {
         items(shelves.films, { it.address }) { film ->
           val about = listOfNotNull(film.tidy.year, clock(film.durationMs)).joinToString(", ")
           PosterCard(known[Posters.keyOf(film)], film, film.tidy.title, about, { onHold(film) }) { onPlay(film, listOf(film)) }
         }
       }
     }
-    if (shelves.gathered.isNotEmpty()) whole("collections") { Section("Collections", shelves.gathered.size) }
+    if (shelves.gathered.isNotEmpty()) whole("collections") { Section(tr("Collections"), shelves.gathered.size) }
     items(shelves.gathered, { COLLECTION + it.name }) { one -> PlaceRow(one.name, one.videos.size, one.videos.first()) { onCollection(one.name) } }
-    if (shelves.folders.isNotEmpty()) whole("folders") { Section("Folders", shelves.folders.size) }
+    if (shelves.folders.isNotEmpty()) whole("folders") { Section(tr("Folders"), shelves.folders.size) }
     items(shelves.folders, { it.id }) { folder -> PlaceRow(folder.name, folder.videos.size, folder.videos.first()) { onFolder(folder.id) } }
-    if (pcs.isNotEmpty()) whole("pcs") { Section("On your PC") }
+    if (pcs.isNotEmpty()) whole("pcs") { Section(tr("On your PC")) }
     items(pcs, { it.id }) { pc -> PlaceRow(pc.name, icon = Glyphs.Computer) { onPc(pc) } }
   }
 }
@@ -473,9 +474,9 @@ private fun Found(
   Rows {
     // An address instead of a name
     if (address != null) {
-      whole("link") { Solid("Play this link", Modifier.fillMaxWidth().padding(Space.l), Glyphs.Play, plays = true) { onLink(address) } }
+      whole("link") { Solid(tr("Play this link"), Modifier.fillMaxWidth().padding(Space.l), Glyphs.Play, plays = true) { onLink(address) } }
     } else if (found.isEmpty()) {
-      whole("nothing") { Instead(Glyphs.Search, "Nothing found for “${asked.trim()}”.", action = "Clear the search", onAction = onClear) }
+      whole("nothing") { Instead(Glyphs.Search, tr("Nothing found for “{0}”.", asked.trim()), action = tr("Clear the search"), onAction = onClear) }
     }
     items(found, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, shelves.queueOf(it)) } }
   }
@@ -509,14 +510,14 @@ private fun BottomBar(asked: String, searches: Boolean, onAsk: (String) -> Unit,
   ) {
     if (searches) {
       Field(
-        asked, "Search your videos", Modifier.weight(1f), Glyphs.Search, keyboard = KeyboardOptions(imeAction = ImeAction.Search),
+        asked, tr("Search your videos"), Modifier.weight(1f), Glyphs.Search, keyboard = KeyboardOptions(imeAction = ImeAction.Search),
         inner = Modifier.focusProperties { canFocus = touch || settled }, onChange = onAsk,
       )
     } else {
       Spacer(Modifier.weight(1f))
     }
-    Tap(Glyphs.Link, "Play a link", Modifier.padding(start = Space.xs), onClick = onLink)
-    Tap(Glyphs.Settings, "Settings", onClick = onSettings)
+    Tap(Glyphs.Link, tr("Play a link"), Modifier.padding(start = Space.xs), onClick = onLink)
+    Tap(Glyphs.Settings, tr("Settings"), onClick = onSettings)
   }
 }
 
@@ -537,7 +538,7 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
   Column(Modifier.fillMaxWidth().background(colours.raised).onGloballyPositioned { place = it.boundsInWindow() }) {
     Progress(part)
     Row(
-      Modifier.fillMaxWidth().clickable(onClickLabel = "Open the player") { onOpen(place) }
+      Modifier.fillMaxWidth().clickable(onClickLabel = tr("Open the player")) { onOpen(place) }
         .windowInsetsPadding(WindowInsets.safeDrawing.only(if (lowest) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
         .heightIn(min = Size.play).padding(start = Space.l, end = Space.s),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
@@ -551,10 +552,10 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
         )
       }
       if (live) {
-        Tap(if (paused) Glyphs.Play else Glyphs.Pause, if (paused) "Play" else "Pause") { player?.toggle() }
-        Tap(Glyphs.Close, "Stop") { player?.stop() }
+        Tap(if (paused) Glyphs.Play else Glyphs.Pause, if (paused) tr("Play") else tr("Pause")) { player?.toggle() }
+        Tap(Glyphs.Close, tr("Stop")) { player?.stop() }
       } else {
-        Tap(Glyphs.Play, "Continue") { onOpen(place) }
+        Tap(Glyphs.Play, tr("Continue")) { onOpen(place) }
       }
     }
   }
@@ -566,11 +567,11 @@ private fun Ask(allowed: Allowed, onAllow: () -> Unit) {
   Box(Modifier.fillMaxSize().padding(spacing()), contentAlignment = Alignment.Center) {
     if (allowed == Allowed.REFUSED) {
       Instead(
-        Glyphs.Lock, "Mira isn't allowed to see your videos.", detail = "Android no longer asks. In the settings, open “Permissions” and allow “Photos and videos”.",
-        action = "Open settings", onAction = onAllow,
+        Glyphs.Lock, tr("Mira isn't allowed to see your videos."), detail = tr("Android no longer asks. In the settings, open “Permissions” and allow “Photos and videos”."),
+        action = tr("Open settings"), onAction = onAllow,
       )
     } else {
-      Instead(Glyphs.Videos, "Mira needs to see your videos to show them.", detail = "They stay on this phone.", action = "Show my videos", onAction = onAllow)
+      Instead(Glyphs.Videos, tr("Mira needs to see your videos to show them."), detail = tr("They stay on this phone."), action = tr("Show my videos"), onAction = onAllow)
     }
   }
 }

@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import com.mira.player.Tongue
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -42,11 +43,11 @@ import com.mira.player.data.Shows
 import com.mira.player.data.SortBy
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
+import com.mira.player.tr
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
-private val SORTS = listOf(SortBy.NEWEST to "Newest first", SortBy.NAME to "By name", SortBy.LONGEST to "Longest first", SortBy.LARGEST to "Largest first")
+private val SORTS get() = listOf(SortBy.NEWEST to tr("Newest first"), SortBy.NAME to tr("By name"), SortBy.LONGEST to tr("Longest first"), SortBy.LARGEST to tr("Largest first"))
 
 @Composable
 internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
@@ -56,9 +57,9 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
   // The title is the first thing in the list
   Rows(says = { n -> sorted.getOrNull((n - 1).coerceAtLeast(0))?.let { placeOf(it, settings.sortBy) } }) {
     whole("title") {
-      PageTitle(videos.firstOrNull()?.folder ?: "Folder", onBack) {
+      PageTitle(videos.firstOrNull()?.folder ?: tr("Folder"), onBack) {
         Box {
-          Tap(Glyphs.Sort, "Sort") { choosing = true }
+          Tap(Glyphs.Sort, tr("Sort")) { choosing = true }
           DropdownMenu(choosing, { choosing = false }, shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline) {
             SORTS.forEach { (by, text) ->
               val chosen = by == settings.sortBy
@@ -74,14 +75,14 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
         }
       }
     }
-    if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "This is empty now.", action = "Go back", onAction = onBack) }
+    if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) }
     items(sorted, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, sorted) } }
   }
 }
 
 /** What one looks for while one runs through a long list. */
 private fun placeOf(video: Video, by: SortBy): String = when (by) {
-  SortBy.NEWEST -> SimpleDateFormat("LLL yyyy", Locale.getDefault()).format(Date(video.added * 1000))
+  SortBy.NEWEST -> SimpleDateFormat("LLL yyyy", Tongue.locale).format(Date(video.added * 1000))
   SortBy.NAME -> video.title.trim().take(1).uppercase()
   SortBy.LONGEST -> clock(video.durationMs)
   SortBy.LARGEST -> size(video.size)
@@ -91,16 +92,16 @@ private fun placeOf(video: Video, by: SortBy): String = when (by) {
 internal fun CollectionPage(name: String, videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   var asking by remember { mutableStateOf(false) }
   Rows {
-    whole("title") { PageTitle(name, onBack) { Tap(Glyphs.Delete, "Delete the collection") { asking = true } } }
-    if (videos.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "This is empty now.", action = "Go back", onAction = onBack) }
+    whole("title") { PageTitle(name, onBack) { Tap(Glyphs.Delete, tr("Delete the collection")) { asking = true } } }
+    if (videos.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) }
     items(videos, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
   }
   if (asking) {
-    Question("Delete “$name”?", { asking = false }, "Delete", {
+    Question(tr("Delete “{0}”?", name), { asking = false }, tr("Delete"), {
       asking = false
       App.app.collections.change { it - name }
       onBack()
-    }, "Keep it") { Text("Only the collection goes. The videos stay on your phone.") }
+    }, tr("Keep it")) { Text(tr("Only the collection goes. The videos stay on your phone.")) }
   }
 }
 
@@ -116,13 +117,13 @@ internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, o
     if (poster != null) whole("about") { ShowHeader(poster, next) { App.app.posters.wrong(Posters.keyOf(show)) } }
     whole("go on") {
       Solid(
-        (if (seen[next.key]?.begun == true) "Continue " else "Play ") + next.tidy.number.lowercase(),
+        if (seen[next.key]?.begun == true) tr("Continue {0}", next.tidy.inside) else tr("Play {0}", next.tidy.inside),
         Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), Glyphs.Play, plays = true,
       ) { onPlay(next, show.episodes) }
     }
     seasons.forEach { (season, inside) ->
-      if (seasons.size > 1) whole("season $season") { Section("Season $season", inside.size) }
-      items(inside, { it.address }) { VideoRow(it, seen[it.key], "Episode ${it.tidy.episode}", it.address == next.address, { onHold(it) }) { onPlay(it, show.episodes) } }
+      if (seasons.size > 1) whole("season $season") { Section(tr("Season {0}", season), inside.size) }
+      items(inside, { it.address }) { VideoRow(it, seen[it.key], tr("Episode {0}", it.tidy.episode), it.address == next.address, { onHold(it) }) { onPlay(it, show.episodes) } }
     }
   }
 }
@@ -146,10 +147,10 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
   }
 
   if (needsLeave) {
-    Question("Android has to allow this", { needsLeave = false }, "Allow it", {
+    Question(tr("Android has to allow this"), { needsLeave = false }, tr("Allow it"), {
       needsLeave = false
       runCatching { context.startActivity(if (Build.VERSION.SDK_INT >= 30) allFilesPage(context.packageName) else appPage(context.packageName)) }
-    }, "Not now") { Text("To put videos out of sight, Mira needs access to your files. Come back here afterwards and try again.") }
+    }, tr("Not now")) { Text(tr("To put videos out of sight, Mira needs access to your files. Come back here afterwards and try again.")) }
     return
   }
   if (gathering) return CollectionsOf(video, onClose)
@@ -165,11 +166,11 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
         val key = Posters.keyOf(video)
         known[key]?.takeIf { it.file != null }?.let { poster -> AboutIt(poster, { App.app.posters.wrong(key) }, Modifier.padding(horizontal = Space.l)) }
       }
-      Option("Play from the start") {
+      Option(tr("Play from the start")) {
         onClose()
         onFromStart()
       }
-      Option(if (seen?.done == true) "Mark as not watched" else "Mark as watched") {
+      Option(if (seen?.done == true) tr("Mark as not watched") else tr("Mark as watched")) {
         App.app.seen.change { all ->
           if (seen?.done == true) {
             all - video.key
@@ -180,41 +181,41 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
         onClose()
       }
       if (video.address.startsWith("http")) {
-        Option("Share") {
+        Option(tr("Share")) {
           context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, video.address), null))
           onClose()
         }
-        Option("Download") {
+        Option(tr("Download")) {
           App.app.wanted.value = video.address
           onClose()
         }
-        Option("Remove from recent links") {
+        Option(tr("Remove from recent links")) {
           App.app.links.change { all -> all.filter { it.address != video.address } }
           onClose()
         }
       }
       if (video.far || video.id != null) return@Column
       if (video.hidden) {
-        Option("Move back to its folder") {
+        Option(tr("Move back to its folder")) {
           App.app.vault.giveBack(video)
           onClose()
         }
-        Option("Delete") { delete(listOf(video)) }
+        Option(tr("Delete")) { delete(listOf(video)) }
         return@Column
       }
       val later by App.app.later.flow.collectAsState()
-      Option(if (video.key in later) "Remove from “Watch later”" else "Watch later") {
+      Option(if (video.key in later) tr("Remove from “Watch later”") else tr("Watch later")) {
         App.app.later.change { if (video.key in it) it - video.key else listOf(video.key) + it }
         onClose()
       }
-      Option("Collections") { gathering = true }
-      Option("Make it private", ::hide)
-      Option("Share") {
+      Option(tr("Collections")) { gathering = true }
+      Option(tr("Make it private"), ::hide)
+      Option(tr("Share")) {
         val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, video.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, null))
         onClose()
       }
-      Option("Delete") { delete(listOf(video)) }
+      Option(tr("Delete")) { delete(listOf(video)) }
     }
   }
 }
@@ -245,7 +246,7 @@ fun appPage(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DE
 @Composable
 internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val unlocked by App.app.unlocked.collectAsState()
-  if (!unlocked) return Locked("Private videos", spacing(), onBack) { App.app.unlocked.value = true }
+  if (!unlocked) return Locked(tr("Private videos"), spacing(), onBack) { App.app.unlocked.value = true }
 
   // Neither in pictures of the screen nor among the recent apps
   val window = LocalActivity.current?.window
@@ -259,17 +260,17 @@ internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (V
   val videos by App.app.vault.videos.collectAsState()
   val shut by App.app.vault.shut.collectAsState()
   Rows {
-    whole("title") { PageTitle("Private videos", onBack) }
+    whole("title") { PageTitle(tr("Private videos"), onBack) }
     if (shut) whole("code") { NeedsCode() }
     if (videos.isEmpty() && !shut) {
       whole("nothing") {
         when {
           !looked -> RowBones(3)
           !Vault.mayMove(context) -> Instead(
-            Glyphs.Lock, "Mira isn't allowed to open the private folder.", detail = "Android calls it “access to all files”. Without it, videos can't be put out of sight.",
-            action = "Open settings",
+            Glyphs.Lock, tr("Mira isn't allowed to open the private folder."), detail = tr("Android calls it “access to all files”. Without it, videos can't be put out of sight."),
+            action = tr("Open settings"),
           ) { runCatching { context.startActivity(if (Build.VERSION.SDK_INT >= 30) allFilesPage(context.packageName) else appPage(context.packageName)) } }
-          else -> Instead(Glyphs.Lock, "Nothing is private yet.", detail = "Hold a video and choose “Make it private”. It then only shows up here.", action = "Go back", onAction = onBack)
+          else -> Instead(Glyphs.Lock, tr("Nothing is private yet."), detail = tr("Hold a video and choose “Make it private”. It then only shows up here."), action = tr("Go back"), onAction = onBack)
         }
       }
     }

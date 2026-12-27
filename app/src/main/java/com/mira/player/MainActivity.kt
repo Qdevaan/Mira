@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
     if (intent.getBooleanExtra(LINKS, false)) App.app.wanted.value = ""
     if (intent.action != Intent.ACTION_SEND) return
     val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)
-    if (link != null) App.app.wanted.value = link else Toast.makeText(this, "There is no link in what you shared", Toast.LENGTH_LONG).show()
+    if (link != null) App.app.wanted.value = link else Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
   }
 
   override fun onStart() {

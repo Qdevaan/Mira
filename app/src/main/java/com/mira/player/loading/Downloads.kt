@@ -25,6 +25,7 @@ import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Trouble
 import com.mira.player.data.bits
+import com.mira.player.tr
 import com.mira.player.ui.size
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -184,7 +185,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     val at = System.currentTimeMillis()
     val one = Download(
       id = at.toString(36), address = offering.address, name = Offerings.clean(name), at = at, picture = picture?.id, sounds = sounds.map { it.id }, subtitles = subtitles.map { it.id },
-      online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: "Sound", size = offering.size(picture, sounds).coerceAtLeast(0),
+      online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: tr("Sound"), size = offering.size(picture, sounds).coerceAtLeast(0),
       single = offering.file != null, sound = offering.file?.sound ?: (picture == null), anywhere = anywhere,
     )
     kept.change { listOf(one) + it }
@@ -241,7 +242,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     // What the others still need isn't free either
     val others = kept.now.filter { it.id != id && it.id in running }.sumOf { (it.size - it.held).coerceAtLeast(0) }
     val free = (StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes - others).coerceAtLeast(0)
-    if (wanted + SPARE > free) throw Trouble("There isn't enough room on your phone. This needs ${size(wanted + SPARE)}, and ${size(free)} are free.")
+    if (wanted + SPARE > free) throw Trouble(tr("There isn't enough room on your phone. This needs {0}, and {1} are free.", size(wanted + SPARE), size(free)))
   }
 
   /** Tells twice a second how far it is, until it is stopped. Remembers it every few seconds, too. */
@@ -340,9 +341,9 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
 
   private suspend fun stream(one: Download): Pair<Uri, String> {
     val offering = Offerings.of(one.address, Build.VERSION.SDK_INT >= 34)
-    val picture = one.picture?.let { id -> offering.pictures.firstOrNull { it.id == id } ?: offering.pictures.firstOrNull { it.label == one.label } ?: throw Trouble("This quality isn't there any more.") }
+    val picture = one.picture?.let { id -> offering.pictures.firstOrNull { it.id == id } ?: offering.pictures.firstOrNull { it.label == one.label } ?: throw Trouble(tr("This quality isn't there any more.")) }
     val sounds = offering.sounds.filter { it.id in one.sounds }
-    if (picture == null && sounds.isEmpty()) throw Trouble("This sound isn't there any more.")
+    if (picture == null && sounds.isEmpty()) throw Trouble(tr("This sound isn't there any more."))
     val subtitles = offering.subtitles.filter { it.id in one.subtitles }
     val folder = folder(one.id).apply { mkdirs() }
 
@@ -354,7 +355,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
         val file = Offerings.sizeOf(piece.address)
         if (file.parts && file.size > Offerings.PIECE) Offerings.split(piece, file.size) else listOf(piece)
       }
-      if (pieces.isEmpty()) throw Trouble("This stream is empty.")
+      if (pieces.isEmpty()) throw Trouble(tr("This stream is empty."))
       val name = "$kind${names.count { it.startsWith(kind) }}"
       names += name
       // Other pieces than the last time would not fit to those that are here
@@ -412,7 +413,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       Log.w("Mira", "the pieces can't be put together", failed)
       if (failed is Trouble) throw failed
       // One after the other they are a video too, only not in every player
-      if (reels.size > 1 || picture == null) throw Trouble("Your phone can't put this picture and this sound together. Try another quality.")
+      if (reels.size > 1 || picture == null) throw Trouble(tr("Your phone can't put this picture and this sound together. Try another quality."))
       asItIs(one, reels.single()) to emptyList<Double>()
     }
     val name = Saving.finish(context, place)
@@ -501,12 +502,12 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     return try {
       val hash = if (one.single) runCatching { ParcelFileDescriptor.AutoCloseInputStream(Saving.open(context, video)).channel.bits().use { Online.hash(it) } }.getOrNull() else null
       val online = Online(key)
-      val found = online.search(Names.of(name), hash, language).firstOrNull() ?: return "The video is there. OpenSubtitles.com has no subtitles for it."
+      val found = online.search(Names.of(name), hash, language).firstOrNull() ?: return tr("The video is there. OpenSubtitles.com has no subtitles for it.")
       save(one, video, name, language, Lines.read(online.get(found)))
       null
     } catch (failed: Exception) {
       Log.w("Mira", "no subtitles from the internet", failed)
-      "The video is there, but not the subtitles. You can look for them while you watch it."
+      tr("The video is there, but not the subtitles. You can look for them while you watch it.")
     }
   }
 

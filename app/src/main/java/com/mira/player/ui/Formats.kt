@@ -9,6 +9,7 @@ import androidx.compose.runtime.produceState
 import com.mira.player.App
 import com.mira.player.data.Library
 import androidx.compose.ui.platform.LocalContext
+import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -56,26 +57,26 @@ internal fun Formats() {
   val all by produceState<Pair<List<String>, List<String>>?>(null) { value = App.app.player.abilities() }
   val chip by produceState<List<String>?>(null) { value = withContext(Dispatchers.Default) { runCatching { chip() }.getOrDefault(emptyList()) } }
   val (codecs, files) = all ?: return RowBones(6, picture = false)
-  Note("Mira brings its own decoders for ${codecs.size} kinds of video and sound, and opens ${files.size} kinds of files and streams. Whatever your phone's chip can't do, they do in software.")
-  Heading("Video")
+  Note(tr("Mira brings its own decoders for {0} kinds of video and sound, and opens {1} kinds of files and streams. Whatever your phone's chip can't do, they do in software.", codecs.size, files.size))
+  Heading(tr("Video"))
   Note(Known.there(Known.pictures, codecs).joinToString(" · "))
-  Heading("Sound")
+  Heading(tr("Sound"))
   Note(Known.there(Known.sounds, codecs).joinToString(" · "))
-  Heading("Subtitles")
+  Heading(tr("Subtitles"))
   Note(Known.texts.joinToString(" · "))
-  Heading("Files and streams")
+  Heading(tr("Files and streams"))
   Note(Known.there(Known.files, files).joinToString(" · "))
   chip?.takeIf { it.isNotEmpty() }?.let {
-    Heading("Your phone's video chip")
-    Note(it.joinToString(" · ") + "\nThese use the least battery.")
+    Heading(tr("Your phone's video chip"))
+    Note(it.joinToString(" · ") + tr("\nThese use the least battery."))
   }
   if (Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles()) {
     val context = LocalContext.current
-    Heading("Rare files")
-    Goes("Show all types of video files", "Android hides some types, such as VOB and RMVB, until you allow “access to all files”") {
+    Heading(tr("Rare files"))
+    Goes(tr("Show all types of video files"), tr("Android hides some types, such as VOB and RMVB, until you allow “access to all files”")) {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }
-  Heading("What can't be played")
-  Note("Copy-protected videos, such as downloads inside the Netflix or Disney+ apps.")
+  Heading(tr("What can't be played"))
+  Note(tr("Copy-protected videos, such as downloads inside the Netflix or Disney+ apps."))
 }

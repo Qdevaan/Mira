@@ -42,6 +42,7 @@ import com.mira.player.data.Video
 import com.mira.player.loading.Download
 import com.mira.player.loading.Fetch
 import com.mira.player.loading.Stage
+import com.mira.player.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,7 +87,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
 
   fun address(): String? {
     trouble = null
-    return Links.find(typed) ?: null.also { trouble = "This isn't a link. It has to begin with something like https://" }
+    return Links.find(typed) ?: null.also { trouble = tr("This isn't a link. It has to begin with something like https://") }
   }
 
   /** Asks what can be downloaded there. */
@@ -141,35 +142,35 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   }
 
   Rows {
-    whole("title") { PageTitle("Play or download a link", onBack) }
+    whole("title") { PageTitle(tr("Play or download a link"), onBack) }
     whole("field") {
       Column(Modifier.padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
           Field(
-            typed, "Address of a video", Modifier.weight(1f), Glyphs.Link,
+            typed, tr("Address of a video"), Modifier.weight(1f), Glyphs.Link,
             keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
             actions = KeyboardActions { go() }, inner = Modifier.focusRequester(first), onChange = ::change,
           )
-          Tap(Glyphs.Paste, "Paste") {
+          Tap(Glyphs.Paste, tr("Paste")) {
             // Only when asked: Android tells everyone when an app looks there
             val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
             change(Links.find(text) ?: text.trim())
-            if (text.isBlank()) trouble = "Nothing was copied yet."
+            if (text.isBlank()) trouble = tr("Nothing was copied yet.")
           }
         }
         trouble?.let { Text(it, style = Type.label, color = colours.error) }
         val busy = checking != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-          Solid(if (busy && !looking) "Checking the link" else "Play", Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
-          Solid(if (looking) "Checking what is available" else "Download", Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
+          Solid(if (busy && !looking) tr("Checking the link") else tr("Play"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
+          Solid(if (looking) tr("Checking what is available") else tr("Download"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
         Text(
-          "For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work.",
+          tr("For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work."),
           style = Type.label, color = colours.muted,
         )
       }
     }
-    if (downloads.isNotEmpty()) whole("downloads") { Section("Downloads", downloads.size) }
+    if (downloads.isNotEmpty()) whole("downloads") { Section(tr("Downloads"), downloads.size) }
     items(downloads, { "download " + it.id }) { one ->
       DownloadRow(one, now[one.id], {
         val saved = one.saved
@@ -182,7 +183,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         }
       }) { removing = one }
     }
-    if (recent.isNotEmpty()) whole("recent") { Section("Recent links", recent.size) }
+    if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links"), recent.size) }
     items(recent, { it.address }) { link ->
       val video = link.video(seen[link.address]?.durationMs ?: 0)
       VideoRow(video, seen[video.key], onHold = { held = video }) { onPlay(App.app.link(link.address)) }
@@ -190,20 +191,20 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   }
   removing?.takeIf { it.stage == Stage.DONE }?.let { one ->
     var too by remember(one.id) { mutableStateOf(false) }
-    Question("Clear this from the list?", { removing = null }, if (too) "Delete" else "Clear", {
+    Question(tr("Clear this from the list?"), { removing = null }, if (too) tr("Delete") else tr("Clear"), {
       App.app.downloads.remove(one.id, too)
       removing = null
-    }, "Keep it") {
-      Text(if (too) "“${one.name}” is deleted from your phone." else "“${one.name}” stays on your phone.")
-      Choice("Only clear the list", chosen = !too) { too = false }
-      Choice("Delete the file too", chosen = too) { too = true }
+    }, tr("Keep it")) {
+      Text(if (too) tr("“{0}” is deleted from your phone.", one.name) else tr("“{0}” stays on your phone.", one.name))
+      Choice(tr("Only clear the list"), chosen = !too) { too = false }
+      Choice(tr("Delete the file too"), chosen = too) { too = true }
     }
   }
   removing?.takeIf { it.stage != Stage.DONE }?.let { one ->
-    Question("Stop this download?", { removing = null }, "Stop it", {
+    Question(tr("Stop this download?"), { removing = null }, tr("Stop it"), {
       App.app.downloads.remove(one.id)
       removing = null
-    }, "Keep it") { Text("What is there of “${one.name}” already is deleted.") }
+    }, tr("Keep it")) { Text(tr("What is there of “{0}” already is deleted.", one.name)) }
   }
   held?.let { video -> Options(video, seen[video.key], { held = null }) { onPlay(App.app.link(video.address)) } }
 }
