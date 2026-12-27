@@ -148,13 +148,13 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
       load(false)
     }, tr("Cancel")) {
       Text(if (bytes > 0) tr("This download uses about {0} of your mobile data.", size(bytes)) else tr("This download uses your mobile data, and nobody knows how much."))
-      Quiet(tr("Download now anyway"), Modifier.flush()) {
+      Quiet(tr("Download now anyway")) {
         asking = false
         load(true)
       }
     }
   }
-  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Done"), { writing = false }) { SubtitleKey { writing = false } }
+  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Close"), { writing = false }) { SubtitleKey { writing = false } }
 }
 
 /** Asks what of the video one wants, and for what Android needs to be asked before it can begin. */
@@ -208,7 +208,7 @@ internal fun DoneRow(one: Download, video: Video?, onPage: (() -> Unit)?, onAgai
         }
         if (!gone) {
           line(tr("Play"), Glyphs.Play, onPlay)
-          line(tr("Share"), Glyphs.Forward) {
+          line(tr("Share"), Glyphs.Share) {
             val send = Intent(Intent.ACTION_SEND).setType(if (one.sound) "audio/*" else "video/*").putExtra(Intent.EXTRA_STREAM, Uri.parse(one.saved)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             runCatching { context.startActivity(Intent.createChooser(send, null)) }
           }

@@ -249,7 +249,7 @@ private fun OnlineSettings() {
     Note(tr("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download."))
     if (settings.subtitleKey.isNotEmpty()) Goes(tr("Use another key")) { writing = true }
   }
-  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Done"), { writing = false }) { SubtitleKey { writing = false } }
+  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Close"), { writing = false }) { SubtitleKey { writing = false } }
 }
 
 @Composable

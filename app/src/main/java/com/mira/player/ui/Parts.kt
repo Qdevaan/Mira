@@ -48,6 +48,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -182,7 +184,8 @@ fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null
 @Composable
 fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
   Box(
-    modifier.heightIn(min = Size.touch).clip(Radius.control).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
+    (if (LocalEdge.current == Dp.Hairline) modifier.flush() else modifier).heightIn(min = Size.touch).clip(Radius.control)
+      .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
     contentAlignment = Alignment.Center,
   ) { Name(text, if (enabled) colours.text else colours.muted) }
 }
@@ -210,7 +213,11 @@ private fun Said(title: String, detail: String, modifier: Modifier = Modifier, c
   }
 }
 
-private fun Modifier.row() = heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s)
+/** How far rows and texts stand from the side. A question has an edge of its own, and what is in it begins where its title begins. */
+internal val LocalEdge = staticCompositionLocalOf { Space.l }
+
+@Composable
+private fun Modifier.row() = heightIn(min = Size.touch).padding(horizontal = LocalEdge.current, vertical = Space.s)
 
 @Composable
 fun OnOff(title: String, detail: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
@@ -449,7 +456,7 @@ fun Pill(text: String, says: String = text, onClick: () -> Unit) {
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier) {
-  Text(text, modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.label, color = colours.muted)
+  Text(text, modifier.padding(horizontal = LocalEdge.current, vertical = Space.s), style = Type.label, color = colours.muted)
 }
 
 @Composable
@@ -516,7 +523,11 @@ fun Question(
     },
     dismissButton = no?.takeIf { !final }?.let { { Quiet(it, enabled = !busy, onClick = onClose) } },
     title = { Text(title, style = Type.title, color = colours.text) },
-    text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m), content = content) },
+    text = {
+      CompositionLocalProvider(LocalEdge provides Dp.Hairline) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
+      }
+    },
     shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline,
   )
 }
