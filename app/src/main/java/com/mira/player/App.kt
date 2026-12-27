@@ -11,6 +11,7 @@ import com.mira.player.data.Kept
 import com.mira.player.data.Library
 import com.mira.player.data.Mark
 import com.mira.player.data.Pcs
+import com.mira.player.data.Posters
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
@@ -75,6 +76,8 @@ class App : Application() {
     later.change { (it + old.later).distinct() }
     collections.change { Backup.collections(it, old.collections) }
   }
+
+  val posters by lazy { Posters(this, library, settings, background) }
 
   val pcs by lazy { Pcs(this, background) }
 

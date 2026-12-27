@@ -92,6 +92,10 @@ data class Settings(
   val soundDelayMs: Int = 0,
   /** The same for Bluetooth, where sound arrives late. */
   val bluetoothDelayMs: Int = 0,
+  /** HDR videos as bright as the screen can. */
+  val hdr: Boolean = true,
+  /** Asks for posters by the names of films and shows. Off until it is wanted, because names leave the phone. */
+  val posters: Boolean = false,
   /** The whole app opens with a fingerprint only. */
   val lock: Boolean = false,
 )

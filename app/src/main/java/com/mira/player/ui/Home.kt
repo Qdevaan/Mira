@@ -90,6 +90,7 @@ import com.mira.player.App
 import com.mira.player.data.Folder
 import com.mira.player.data.Library
 import com.mira.player.data.Pc
+import com.mira.player.data.Posters
 import com.mira.player.data.Seen
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
@@ -214,6 +215,9 @@ private fun Start(
   val gathered = remember(videos, collections) {
     collections.map { (name, keys) -> Folder(0, name, inOrder(keys, videos)) }.filter { it.videos.isNotEmpty() }
   }
+  val settings by App.app.settings.flow.collectAsState()
+  val known by App.app.posters.all.collectAsState()
+  val films = remember(videos, settings.posters) { if (settings.posters) videos.filter(Posters::isFilm).distinctBy(Posters::keyOf) else emptyList() }
   // Once begun, a video moves up to the ones to continue
   val wanted = remember(videos, seen, later) {
     inOrder(later, videos).filter { seen[it.key]?.begun != true && seen[it.key]?.done != true }
@@ -272,7 +276,26 @@ private fun Start(
         Column {
           Section("Shows")
           LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(shows, { it.key }) { show -> ShowCard(show, Shows.upNext(show, seen)) { onShow(show.key) } }
+            items(shows, { it.key }) { show ->
+              val next = Shows.upNext(show, seen)
+              if (settings.posters) {
+                PosterCard(known[Posters.keyOf(show)], next, show.title, episodes(show.episodes.size)) { onShow(show.key) }
+              } else {
+                ShowCard(show, next) { onShow(show.key) }
+              }
+            }
+          }
+        }
+      }
+    }
+    if (films.isNotEmpty()) {
+      whole("films") {
+        Column {
+          Section("Films")
+          LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(films, { it.address }) { film ->
+              PosterCard(known[Posters.keyOf(film)], film, film.tidy.title, listOfNotNull(film.tidy.year, clock(film.durationMs)).joinToString(", "), { onHold(film) }) { onPlay(film, listOf(film)) }
+            }
           }
         }
       }
@@ -422,11 +445,15 @@ private fun CollectionPage(name: String, videos: List<Video>, seen: Map<String, 
 private fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val next = Shows.upNext(show, seen)
   val seasons = show.episodes.groupBy { it.tidy.season ?: 1 }
+  val settings by App.app.settings.flow.collectAsState()
+  val known by App.app.posters.all.collectAsState()
+  val poster = known[Posters.keyOf(show)]?.takeIf { settings.posters && it.file != null }
   LazyVerticalGrid(
     GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), contentPadding = spacing(),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     whole("title") { PageTitle(show.title, onBack) }
+    if (poster != null) whole("about") { ShowHeader(poster, next) { App.app.posters.wrong(Posters.keyOf(show)) } }
     whole("go on") {
       Button({ onPlay(next, show.episodes) }, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(54.dp)) {
         Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = 8.dp))
@@ -477,9 +504,15 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
       Text(video.title, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
       Text(
-        "${video.name}\n${clock(video.durationMs)}, ${size(video.size)}" + if (video.height > 0) ", ${video.width} × ${video.height}" else "",
+        "${video.name}\n${clock(video.durationMs)}, ${size(video.size)}" + (if (video.height > 0) ", ${video.width} × ${video.height}" else "") + if (video.hdr) ", HDR" else "",
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      val settings by App.app.settings.flow.collectAsState()
+      val known by App.app.posters.all.collectAsState()
+      if (settings.posters && Posters.isFilm(video)) {
+        val key = Posters.keyOf(video)
+        known[key]?.takeIf { it.file != null }?.let { poster -> AboutIt(poster, { App.app.posters.wrong(key) }, Modifier.padding(horizontal = 12.dp)) }
+      }
       Option("Play from the start") {
         onClose()
         onFromStart()

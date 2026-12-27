@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(light C)
+add_library(light SHARED light.c)
+target_link_libraries(light android dl)
+target_link_options(light PRIVATE -Wl,-z,max-page-size=16384)

@@ -16,6 +16,8 @@ val signing = rootProject.file("keystore.properties").takeIf { it.exists() }?.le
 android {
   namespace = "com.mira.player"
   compileSdk = 37
+  // The one that GitHub's computers come with
+  ndkVersion = "27.3.13750724"
 
   defaultConfig {
     applicationId = "com.mira.player"
@@ -26,6 +28,12 @@ android {
     // For finding subtitles at OpenSubtitles.com. Without one, the app asks for the user's own
     val subtitleKey = providers.environmentVariable("OPENSUBTITLES_KEY").orNull.orEmpty().filter { it.isLetterOrDigit() }
     buildConfigField("String", "SUBTITLE_KEY", "\"$subtitleKey\"")
+    externalNativeBuild.cmake.abiFilters("arm64-v8a", "x86_64")
+  }
+
+  externalNativeBuild.cmake {
+    path = file("src/main/cpp/CMakeLists.txt")
+    version = "3.22.1+"
   }
 
   splits {

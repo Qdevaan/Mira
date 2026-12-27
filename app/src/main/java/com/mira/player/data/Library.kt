@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.mira.player.player.Light
 import java.io.File
 
 data class Folder(val id: Long, val name: String, val videos: List<Video>)
@@ -69,6 +70,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
       MediaStore.Video.Media.DATE_ADDED,
       // Phones film upright by turning the picture
       MediaStore.Video.Media.ORIENTATION.takeIf { Build.VERSION.SDK_INT >= 29 },
+      MediaStore.Video.Media.COLOR_TRANSFER.takeIf { Build.VERSION.SDK_INT >= 30 },
     ).toTypedArray()
     val found = ArrayList<Video>()
     context.contentResolver.query(collection, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
@@ -86,6 +88,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
           width = row.getInt(if (turned) 8 else 7),
           height = row.getInt(if (turned) 7 else 8),
           added = row.getLong(9),
+          hdr = row.columnCount > 11 && Light.isHdr(row.getInt(11)),
         )
       }
     }

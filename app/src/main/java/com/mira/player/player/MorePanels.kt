@@ -69,7 +69,15 @@ fun MoreTiles(player: Player, onOpen: (Panel) -> Unit) {
 fun LooksPanel(player: Player) {
   val settings by App.app.settings.flow.collectAsState()
   val decoder by player.decoder.collectAsState()
+  val hdr by player.hdr.collectAsState()
 
+  // Only where there is something to choose
+  if (hdr && player.canShine) {
+    val resting = settings.comfort != Comfort.OFF
+    OnOff("HDR brightness", if (resting) "Rests while “Easy on the eyes” is on" else "Bright scenes really shine. Uses more battery", settings.hdr && !resting) { on ->
+      player.settings { it.copy(hdr = on, comfort = if (on) Comfort.OFF else it.comfort) }
+    }
+  }
   Heading("Sharper")
   OneOf(listOf(Sharper.OFF to "Off", Sharper.ON to "On", Sharper.DRAWN to "Anime"), settings.sharper) { how -> player.settings { it.copy(sharper = how) } }
   Note(

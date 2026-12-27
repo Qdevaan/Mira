@@ -43,8 +43,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -226,6 +228,27 @@ class Player(private val app: App) {
   private val _loop = MutableStateFlow(Loop())
   val loop: StateFlow<Loop> = _loop.asStateFlow()
 
+  // As bright as the screen can
+
+  /** In nits. Null if the screen has no HDR. */
+  private val peak by lazy { Light.peak(app) }
+  val canShine: Boolean get() = peak != null
+
+  private val gamma = mpv.propFlow<String>("video-params/gamma")
+
+  /** Whether the video is HDR, however it is shown. */
+  val hdr: StateFlow<Boolean> = gamma.map { Light.isHdr(it) }.stateIn(scope, SharingStarted.Eagerly, false)
+
+  /** Whether it is shown as such. */
+  private val _shines = MutableStateFlow(false)
+  val shines: StateFlow<Boolean> = _shines.asStateFlow()
+
+  /** This phone promised more than it can do. */
+  @Volatile private var tooBright = false
+
+  /** Changes whenever Android may have forgotten that the pictures are HDR. */
+  private val told = MutableStateFlow(0)
+
   /** Whether the sound goes through the air. */
   val bluetooth: StateFlow<Boolean> = app.bluetooth().stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -275,6 +298,7 @@ class Player(private val app: App) {
           }
           askedAt = 0
           _started.value = true
+          if (_shines.value) ask { seeWhetherItShines() }
           // From now on the place is kept, so that the next video needn't make it again
           ask { if (this@Player.surface != null) setPropertyString("force-window", "yes") }
           // Not before: the first picture shouldn't have to share the phone with it
@@ -313,6 +337,18 @@ class Player(private val app: App) {
     app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { ask { setPropertyBoolean("sub-use-margins", !it) } }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
     app.settings.flow.map { it.sharper to it.comfort }.distinctUntilChanged().onEach { (sharper, comfort) -> setPicture(sharper, comfort) }.launchIn(scope)
+    combine(gamma, app.settings.flow.map(::wantsHdr).distinctUntilChanged(), _loaded) { gamma, wanted, loaded -> if (loaded && gamma != null) wanted && Light.isHdr(gamma) else null }
+      .filterNotNull().onEach { ask { shine(it) } }.launchIn(scope)
+    scope.launch(Dispatchers.Default) {
+      combine(_shines, told) { on, _ -> on }.collectLatest { on ->
+        var times = 0
+        while (on) {
+          // Making a new window for the pictures forgets it, and nobody tells when that happens
+          surface?.let { if (Light.tell(it)) Log.i(TAG, "shown as HDR") }
+          delay(if (times++ < 60) 30 else 500)
+        }
+      }
+    }
     app.settings.flow.map { it.cutBars }.distinctUntilChanged().onEach { if (!it) cut(null) }.launchIn(scope)
     combine(app.settings.flow, bluetooth) { settings, air -> if (air) settings.bluetoothDelayMs else settings.soundDelayMs }.distinctUntilChanged()
       .onEach { ms -> ask { setPropertyDouble("audio-delay", ms / 1000.0) } }.launchIn(scope)
@@ -371,6 +407,8 @@ class Player(private val app: App) {
         setPropertyDouble("video-pan-x", 0.0)
         setPropertyDouble("video-pan-y", 0.0)
         setPropertyString("force-media-title", video.title)
+        // What Android knows already needn't change once the first picture is there
+        shine(video.hdr && wantsHdr(app.settings.now))
         setPropertyString("cache", if (video.far) "yes" else "auto")
         command("loadfile", source)
         step("asked")
@@ -508,6 +546,7 @@ class Player(private val app: App) {
       setPropertyString("vo", "gpu")
       if (again) setPropertyString("vid", "auto")
       step("engine")
+      told.value++
     }
     waitingForSurface?.invoke()
     waitingForSurface = null
@@ -516,7 +555,10 @@ class Player(private val app: App) {
   private var redraw: Job? = null
 
   fun resize(width: Int, height: Int) {
-    ask { setPropertyString("android-surface-size", "${width}x$height") }
+    ask {
+      setPropertyString("android-surface-size", "${width}x$height")
+      told.value++
+    }
     // While it plays the next picture fits by itself. A picture that stands still has to be drawn once more
     redraw?.cancel()
     if (!paused.value || !_started.value) return
@@ -563,6 +605,39 @@ class Player(private val app: App) {
 
   // How the picture looks
 
+  /** Less glare and full brightness don't go together. */
+  private fun wantsHdr(settings: Settings) = settings.hdr && settings.comfort == Comfort.OFF && !tooBright && canShine
+
+  private fun MPV.shine(on: Boolean) {
+    if (_shines.value == on) return
+    _shines.value = on
+    Log.i(TAG, if (on) "HDR up to $peak nits" else "no HDR")
+    setPropertyString("egl-output-format", if (on && Light.tenBits) "rgb10_a2" else "auto")
+    setPropertyString("dither", if (on) "fruit" else "no")
+    colours(on)
+    // Its window is made for so many colours, so it needs another one
+    if (surface != null) {
+      setPropertyString("vo", "null")
+      setPropertyString("vo", "gpu")
+    }
+    told.value++
+  }
+
+  private fun MPV.colours(hdr: Boolean) {
+    setPropertyString("target-trc", if (hdr) "pq" else "auto")
+    setPropertyString("target-prim", if (hdr) "bt.2020" else "auto")
+    setPropertyString("target-peak", if (hdr) peak.toString() else "auto")
+  }
+
+  /** Should the phone not make such a window after all, a normal picture is better than none. */
+  private fun MPV.seeWhetherItShines() {
+    if (surface == null || _soundOnly.value || getPropertyString("current-vo") == "gpu") return
+    Log.w(TAG, "HDR doesn't work on this phone")
+    tooBright = true
+    shine(false)
+    setPropertyString("vid", "auto")
+  }
+
   private fun setPicture(sharper: Sharper, comfort: Comfort) = ask {
     setPropertyString("scale", if (sharper == Sharper.OFF) "bilinear" else "ewa_lanczossharp")
     setPropertyString("cscale", if (sharper == Sharper.OFF) "bilinear" else "spline36")
@@ -601,7 +676,11 @@ class Player(private val app: App) {
     ask {
       val saved = runCatching {
         file.delete()
-        check(command("screenshot-to-file", file.path, "subtitles") >= 0 && file.length() > 0) { "the engine gave no picture" }
+        // The gallery takes every picture for a normal one
+        if (_shines.value) colours(hdr = false)
+        val taken = command("screenshot-to-file", file.path, "subtitles") >= 0
+        if (_shines.value) colours(hdr = true)
+        check(taken && file.length() > 0) { "the engine gave no picture" }
         Pictures.add(app, file, name)
       }.onFailure { Log.w(TAG, "the picture can't be saved", it) }.isSuccess
       file.delete()
@@ -1001,6 +1080,7 @@ class Player(private val app: App) {
       mpv.getPropertyString("file-format")?.let { "Kind" to it },
       mpv.getPropertyInt("video-params/w")?.let { "Size" to "$it × ${mpv.getPropertyInt("video-params/h")}" },
       mpv.getPropertyString("video-codec")?.let { "Picture" to it },
+      if (hdr.value) "Brightness" to (if (_shines.value) "HDR, up to $peak nits" else "HDR, fitted to a normal screen") else null,
       mpv.getPropertyDouble("container-fps")?.let { "Pictures a second" to "%.2f".format(it) },
       mpv.getPropertyString("audio-codec")?.let { "Sound" to it },
       (startMs / 1000.0).takeIf { it > 0 }?.let { "First picture after" to "%.2f s".format(it) },

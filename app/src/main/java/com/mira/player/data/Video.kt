@@ -22,6 +22,8 @@ data class Video(
   val added: Long = 0,
   /** Put away behind the fingerprint. Its name is shown nowhere else. */
   val hidden: Boolean = false,
+  /** Android says so. Only known of videos on the phone. */
+  val hdr: Boolean = false,
 ) {
   /** Stays the same when the file is moved, so what is remembered of it isn't lost. */
   val key: String get() = "$name|$size"

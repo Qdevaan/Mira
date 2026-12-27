@@ -6,6 +6,7 @@
 # "more" tries the picture, the sound without one, the timer and the repeating,
 # "learn" goes from line to line, and tries bookmarks, silence, links, collections and the lock,
 # "pc" plays videos from a PC that shares a folder,
+# "hdr" shows a video in HDR, "posters" finds some for films and shows, which needs the internet,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -138,6 +139,21 @@ TXT
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x536:r=25:d=60,pad=1280:720:0:92' -f lavfi -i 'sine=f=330:d=60' -i "$work/words.srt" -i "$work/german.srt" \
       -map 0 -map 1 -map 2 -map 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac -c:s srt -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu \
       -t 60 "$work/videos/Two languages.mkv" < /dev/null
+  fi
+  if [ "$PART" = hdr ]; then
+    local pq='colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:max-cll=1000,400:hdr10=1:log-level=error'
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x720:r=25:d=90' -f lavfi -i 'sine=f=330:d=90' \
+      -vf 'drawbox=100:540:200:160:0x828282:fill,drawbox=366:540:200:160:0x949494:fill,drawbox=633:540:200:160:0xC0C0C0:fill,scale=out_color_matrix=bt2020nc,format=yuv420p10le' \
+      -c:v libx265 -preset ultrafast -x265-params "$pq" -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -c:a aac "$work/videos/Shining Sea (2024).mkv" < /dev/null
+  fi
+  if [ "$PART" = posters ]; then
+    # Long enough for films, and small
+    local long=(-hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x180:r=1:d=3000' -pix_fmt yuv420p -c:v libx264 -preset ultrafast)
+    ffmpeg "${long[@]}" "$work/videos/Night.of.the.Living.Dead.1968.1080p.BluRay.mkv" < /dev/null
+    cp "$work/videos/Night.of.the.Living.Dead.1968.1080p.BluRay.mkv" "$work/videos/Metropolis.1927.mkv"
+    cp "$work/videos/Metropolis.1927.mkv" "$work/videos/holiday in rome.mkv"
+    make 'Breaking.Bad.S01E01.720p.mkv' 20 -c:v libx264 -c:a aac
+    make 'Breaking.Bad.S01E02.720p.mkv' 20 -c:v libx264 -c:a aac
   fi
   if [ "$PART" = learn ]; then
     # Loud for five seconds, then silent for a long time
@@ -1120,6 +1136,140 @@ check_private() {
   adb shell locksettings clear --old 1111 > /dev/null || true
 }
 
+# <picture> <x> <y> prints how bright it is there, from 0 to 255
+bright() {
+  ffmpeg -hide_banner -loglevel error -i "$1" -vf "crop=40:40:$2:$3,format=gray,signalstats,metadata=print:file=-" -f null - < /dev/null | sed -n 's/.*YAVG=//p' | head -1
+}
+
+# The three grey fields of the HDR video: 100, 200 and 1000 nits
+greys() {
+  echo "$1: 100 nits $(bright "$OUT/$2.png" 460 880), 200 nits $(bright "$OUT/$2.png" 860 880), 1000 nits $(bright "$OUT/$2.png" 1260 880)" | tee -a "$OUT/positions.txt"
+}
+
+# Whether Android takes the pictures of the player for HDR
+is_hdr() {
+  on_phone 'dumpsys SurfaceFlinger' > "$OUT/layers-$1.txt"
+  # Its own list of what is on the screen names the colours of each layer
+  grep -A 60 'SurfaceView.*PlayerActivity.*BLAST' "$OUT/layers-$1.txt" | grep -qiE '2084|_PQ'
+}
+
+check_hdr() {
+  local before file='Shining Sea (2024).mkv'
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  adb shell am force-stop "$PKG"
+  # First as on a phone without HDR
+  open_video "$MOVIES/$file"
+  plays 'HDR on a normal screen' 1-normal
+  greys 'On a normal screen' 1-normal
+  if is_hdr 1-normal; then fault 'The pictures are called HDR on a screen that has none'; fi
+  adb shell am force-stop "$PKG"
+  # The screen of this phone has no HDR, but Android fits the pictures into it, if it is told right what they are
+  put_data hdr-test yes
+  open_video "$MOVIES/$file"
+  plays 'HDR' 2-hdr
+  greys 'As HDR' 2-hdr
+  if ! is_hdr 2-hdr; then fault 'Android does not know that the pictures are HDR'; fi
+  buttons
+  tap 'More'
+  sleep 1
+  tap 'Snapshot'
+  sleep 3
+  adb pull /sdcard/Pictures/Mira "$OUT/Mira" > /dev/null || fault 'There is no snapshot of an HDR video'
+  tap 'Picture'
+  sleep 1
+  shot 3-picture
+  expect 'HDR brightness' 'HDR can not be turned off'
+  tap 'HDR brightness'
+  sleep 3
+  shot 4-off
+  if is_hdr 4-off; then fault 'The pictures are still called HDR after turning it off'; fi
+  tap 'HDR brightness'
+  sleep 3
+  if ! is_hdr 5-on-again; then fault 'HDR does not come back'; fi
+  tap 'Back'
+  sleep 1
+  tap 'About this video'
+  sleep 2
+  shot 5-details
+  tap 'Close'
+  adb shell input keyevent MEDIA_PLAY
+  sleep 2
+  adb shell input keyevent HOME
+  sleep 4
+  shot 6-floating
+  if ! is_hdr 6-floating; then fault 'It is no longer HDR in the small window'; fi
+  adb shell am start -n "$PLAYER" > /dev/null
+  sleep 4
+  plays 'HDR after the small window' 7-large-again
+  if ! is_hdr 7-large-again; then fault 'It is no longer HDR after the small window'; fi
+  adb shell input keyevent BACK
+  closed
+  # The next one is a normal one, and must not shine
+  open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
+  plays 'A normal video after an HDR one' 8-normal
+  if is_hdr 8-normal; then fault 'A normal video is called HDR'; fi
+  # From one to the other without leaving
+  before=$(started)
+  open_video "$MOVIES/$file"
+  first_picture $((before + 1))
+  plays 'HDR after a normal video' 9-hdr-again
+  greys 'As HDR, after a normal one' 9-hdr-again
+  if ! is_hdr 9-hdr-again; then fault 'A second HDR video is not HDR'; fi
+  adb shell am force-stop "$PKG"
+}
+
+check_posters() {
+  local try
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 6
+  shot 1-without
+  if on_phone "ls /data/data/$PKG/files/" | grep -q posters; then fault 'Posters are looked for although nobody asked for them'; fi
+  tap 'Settings'
+  sleep 1
+  shot 2-settings
+  tap 'Posters'
+  sleep 1
+  tap 'Back'
+  for try in $(seq 30); do
+    if [ "$(on_phone "ls /data/data/$PKG/files/posters 2>/dev/null | grep -c jpg")" -ge 3 ]; then break; fi
+    sleep 1
+  done
+  sleep 2
+  shot 3-with
+  on_phone "cat /data/data/$PKG/files/posters.json" > "$OUT/posters.json"
+  echo "Found after $try s: $(grep -o '"[a-z]*:[^"]*"' "$OUT/posters.json" | tr '\n' ' ')" | tee -a "$OUT/positions.txt"
+  expect 'Films' 'The films do not show'
+  expect 'Night of the Living Dead' 'A film is missing'
+  if [ "$(grep -o '"file":"' "$OUT/posters.json" | wc -l)" -lt 3 ]; then fault 'Not all posters were found'; fi
+  if grep -qi 'holiday' "$OUT/posters.json"; then fault 'The name of an own video was asked about'; fi
+  tap 'Breaking Bad'
+  sleep 2
+  shot 4-show
+  expect 'From TVmaze' 'Nobody says where the text comes from'
+  tap 'Wrong one[?]'
+  sleep 1
+  shot 5-not-this-one
+  if reads 'From TVmaze'; then fault 'A wrong poster stays'; fi
+  tap 'Back'
+  sleep 1
+  hold 'Night of the Living Dead'
+  sleep 2
+  shot 6-film
+  expect 'From Wikipedia' 'Nobody says where the text about the film comes from'
+  adb shell input keyevent BACK
+  sleep 1
+  tap 'Night of the Living Dead'
+  sleep 8
+  if [[ "$(state)" != PLAYING* ]]; then fault 'A film does not play from its poster'; fi
+  adb shell am force-stop "$PKG"
+  adb shell cmd uimode night no > /dev/null
+  sleep 3
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  shot 7-light
+}
+
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
 if [ "$PART" = formats ]; then make_formats & else make_story & fi
 making=$!
@@ -1135,7 +1285,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; esac
+case "$PART" in formats) check_formats ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
