@@ -101,6 +101,10 @@ class DoorwayTest {
   @Test
   fun `a long break ends it, and not as if it were the end of the file`() {
     val address = doorway { Film(good = 2, bad = 1000) }.address(path)
-    assertTrue(runCatching { ask(address).inputStream.use { it.readBytes() } }.exceptionOrNull() is IOException)
+    val answer = ask(address)
+    assertEquals(inside.size, answer.contentLength)
+    // Java says nothing when less comes than was promised. The engine does
+    val got = runCatching { answer.inputStream.use { it.readBytes() }.size }.getOrDefault(0)
+    assertTrue("$got came", got < inside.size)
   }
 }
