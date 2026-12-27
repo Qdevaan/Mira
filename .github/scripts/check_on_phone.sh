@@ -713,6 +713,12 @@ check_screens() {
   tap 'More'
   sleep 2
   shot 8-more
+  # The last row of all has to be in reach too
+  tap 'Player settings'
+  sleep 2
+  shot 8-player-settings
+  tap 'Back'
+  sleep 1
   tap 'Chapters'
   sleep 2
   shot 9-chapters
@@ -2022,14 +2028,15 @@ check_hdr() {
   if ! is_hdr 5-on-again; then fault 'HDR does not come back'; fi
   tap 'Back'
   sleep 1
-  tap 'About this video'
+  # Without a graphics chip every picture takes a second or two here
+  DEEPEST=9 tap 'About this video'
   sleep 2
   shot 6-details
   tap 'Close'
   adb shell input keyevent MEDIA_PLAY
   sleep 2
   adb shell input keyevent HOME
-  sleep 4
+  sleep 12
   shot 7-floating
   if ! is_hdr 7-floating; then fault 'It is no longer HDR in the small window'; fi
   adb shell am start -n "$PLAYER" > /dev/null
@@ -2062,9 +2069,11 @@ check_posters() {
   sleep 1
   shot 2-settings
   tap 'Library and privacy'
-  sleep 1
+  sleep 2
   tap 'Posters'
   sleep 1
+  shot 2-turned-on
+  if ! on_phone "cat /data/data/$PKG/files/settings.json" | grep -q '"posters": *true'; then fault 'Posters can not be turned on'; fi
   tap 'Back'
   sleep 1
   tap 'Back'
@@ -2074,7 +2083,9 @@ check_posters() {
   done
   sleep 2
   shot 3-with
-  on_phone "cat /data/data/$PKG/files/posters.json" > "$OUT/posters.json"
+  on_phone "cat /data/data/$PKG/files/posters.json" > "$OUT/posters.json" || true
+  on_phone 'logcat -d -s Mira:W' | tail -20 > "$OUT/answers.txt" || true
+  if ! grep -q '"at"' "$OUT/posters.json"; then fault "Nothing was found at all: $(grep -o 'no answer.*' "$OUT/answers.txt" | head -1)"; return 0; fi
   echo "Found after $try s: $(grep -o '"[a-z]*:[^"]*"' "$OUT/posters.json" | tr '\n' ' ')" | tee -a "$OUT/positions.txt"
   tab 'Shows'
   shot 3-shows
@@ -2586,7 +2597,8 @@ check_update() {
   tap 'Settings'
   tap 'Updates'
   sleep 1
-  tap 'Check for updates'
+  # It may have looked by itself already
+  if ! reads 'Install Mira 9[.]9[.]99999'; then tap 'Check for updates'; fi
   sleep 0.5
   shot 1-looking
   wait_for 60 'Install Mira 9[.]9[.]99999'
