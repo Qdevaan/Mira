@@ -196,5 +196,5 @@ fun IntroPanel(player: Player) {
   }
   if (intro?.startMs != null && intro.endMs != null && !intro.whole) Note(tr("The end has to come after the beginning, by no more than ten minutes."))
   OnOff(tr("Skip intros automatically"), on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
-  if (intro != null) Quiet(tr("Remove the marks")) { player.markIntro { null } }
+  if (intro != null) Quiet(tr("Remove the marks"), Modifier.padding(start = Space.s)) { player.markIntro { null } }
 }

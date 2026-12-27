@@ -65,6 +65,7 @@ import kotlinx.coroutines.withContext
 /** The groups of settings, each on a page of its own. */
 enum class Part(private val named: String, val icon: ImageVector, val hue: Hue) {
   LOOK(said("Appearance"), Glyphs.Palette, Hue.PINK),
+  LANGUAGE(said("App language"), Glyphs.Globe, Hue.BLUE),
   SUBTITLES(said("Subtitles"), Glyphs.Subtitles, Hue.BLUE),
   SOUND(said("Sound"), Glyphs.Equalizer, Hue.PINK),
   PICTURE(said("Picture"), Glyphs.Contrast, Hue.ORANGE),
@@ -82,7 +83,8 @@ enum class Part(private val named: String, val icon: ImageVector, val hue: Hue) 
 
 /** How it is set right now, so that one often needn't open the page at all. */
 private fun stateOf(part: Part, settings: Settings, dark: Boolean): String = when (part) {
-  Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, dark), Tongue.ALL.first { it.first == Tongue.language }.second).joinToString(", ")
+  Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, dark)).joinToString(", ")
+  Part.LANGUAGE -> Tongue.ALL.first { it.first == Tongue.language }.second
   Part.SUBTITLES -> listOf(nameOf(settings.shown), "${(settings.subtitleLook.scale * 100).roundToInt()}%").joinToString(", ")
   Part.SOUND -> listOf(
     tr("Equalizer") + ": " + (Sound.PRESETS.firstOrNull { (_, bands) -> bands == Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } } }?.first?.let { tr(it) } ?: tr("Your own")),
@@ -135,13 +137,12 @@ fun SettingsPage(onPart: (Part) -> Unit) {
     val dark = colours.dark
     Grouped {
       listOf(
-        null to listOf(Part.LIBRARY),
+        null to listOf(Part.LIBRARY, Part.LANGUAGE),
         tr("While you watch") to listOf(Part.GESTURES, Part.SUBTITLES, Part.SOUND, Part.PICTURE, Part.WATCHING),
         tr("The app") to listOf(Part.LOADING, Part.UPDATES, Part.BACKUP, Part.FORMATS, Part.ABOUT),
       ).forEach { (name, parts) ->
         if (name != null) Heading(name)
         parts.forEach { part -> Goes(part.title, stateOf(part, settings, dark), part.icon, part.hue) { onPart(part) } }
-        if (name == null) Goes(tr("App language"), Tongue.ALL.first { it.first == Tongue.language }.second, Glyphs.Globe, Hue.BLUE) { onPart(Part.LOOK) }
       }
     }
   }
@@ -151,9 +152,10 @@ fun SettingsPage(onPart: (Part) -> Unit) {
 fun SettingsPart(part: Part, onPlaces: () -> Unit, onKids: () -> Unit, onBack: () -> Unit) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
     PageTitle(part.title, onBack)
-    if (part == Part.LOOK) LookCard()
+    if (part == Part.LOOK) return@Column LookCard()
     Grouped { when (part) {
-      Part.LOOK -> AppLanguage()
+      Part.LOOK -> {}
+      Part.LANGUAGE -> AppLanguage()
       Part.SUBTITLES -> {
         SubtitleSample()
         SubtitleLetters(onMove = null)
@@ -210,7 +212,6 @@ private fun LookCard() {
 
 @Composable
 private fun AppLanguage() {
-  Heading(tr("App language"))
   (listOf("" to tr("Same as phone")) + Tongue.ALL).forEach { (language, name) ->
     Choice(name, chosen = now().language == language) {
       change { it.copy(language = language) }
@@ -287,7 +288,7 @@ private fun LoadingSettings() {
   val context = LocalContext.current
   Heading(tr("Web pages"))
   Note(tr("If you sign in to a page under “Downloads”, only that page knows. It is remembered on this phone, and never in a backup."))
-  Quiet(tr("Sign out of web pages")) {
+  Quiet(tr("Sign out of web pages"), Modifier.padding(start = Space.s)) {
     Browser.forget()
     tell(context, tr("Signed out of all pages"))
   }
@@ -326,7 +327,7 @@ private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {
   Tint.TEAL -> tr("Teal")
   Tint.BLUE -> tr("Blue")
   Tint.PURPLE -> tr("Purple")
-  Tint.PHONE -> tr("Your phone's")
+  Tint.PHONE -> tr("Phone")
 }
 
 private fun near(one: Color, other: Color): Boolean = abs(one.red - other.red) + abs(one.green - other.green) + abs(one.blue - other.blue) < 0.12f
@@ -360,7 +361,7 @@ private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) = BoxWithConstraints(M
 @Composable
 private fun Swatch(tint: Tint, name: String, palette: Palette, on: Boolean, film: Video?, modifier: Modifier, onChoose: () -> Unit) {
   val ring by animateFloatAsState(if (on) 1f else 0f, Motion.spring(), label = "ring")
-  Column(modifier.clip(Radius.art).selectable(on, role = Role.RadioButton, onClick = onChoose).padding(vertical = Space.xs), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+  Column(modifier.clip(Radius.small).selectable(on, role = Role.RadioButton, onClick = onChoose).padding(vertical = Space.xs), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     val edge = colours.text
     Box(Modifier.size(Size.touch).drawBehind { drawCircle(edge, size.minDimension / 2 - Size.ring.toPx() / 2, alpha = ring.coerceIn(0f, 1f), style = Stroke(Size.ring.toPx())) }, contentAlignment = Alignment.Center) {
       Box(Modifier.size(Size.knob + Space.l - Space.xs).clip(Radius.play).background(palette.accent), contentAlignment = Alignment.Center) {

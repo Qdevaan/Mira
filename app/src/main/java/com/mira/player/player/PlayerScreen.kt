@@ -664,7 +664,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       }
 
       if (loaded && trouble == null && !locked && panel == null && target == null && !ended) {
-        Box(if (paged) Modifier.fillMaxWidth().height(with(density) { (top + high).toDp() }) else Modifier.fillMaxSize()) { Offers(away, recap, skip, position, controls, if (paged) Space.l else if (controls) with(density) { foot.toDp() } + Space.s else Space.xxl, player) }
+        Box(if (paged) Modifier.fillMaxWidth().height(with(density) { (top + high).toDp() }) else Modifier.fillMaxSize()) { Offers(away, recap, skip, position, controls, if (paged) Space.l else if (controls) with(density) { foot.toDp() } else Space.xxl, player) }
       }
 
       if (line != null) {
@@ -1010,7 +1010,7 @@ private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, 
   }
   Solid(
     text,
-    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.l, bottom = above),
+    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.l, bottom = above).height(Size.touch),
     if (recap == null && away != null) Glyphs.Replay else Glyphs.Next,
   ) {
     if (recap != null) player.endRecap() else if (away != null) player.replayLastMinute() else if (skip != null) player.skip(skip)

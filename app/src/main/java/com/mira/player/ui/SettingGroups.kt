@@ -1,12 +1,10 @@
 package com.mira.player.ui
 
 import android.content.res.Configuration
-import androidx.compose.ui.platform.LocalConfiguration
-import com.mira.player.player.Press
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import com.mira.player.App
 import com.mira.player.data.Comfort
@@ -34,6 +33,7 @@ import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Turning
 import com.mira.player.data.Voices
 import com.mira.player.player.LetterFiles
+import com.mira.player.player.Press
 import com.mira.player.player.Sound
 import com.mira.player.player.SubtitleInks
 import com.mira.player.tr
@@ -117,7 +117,7 @@ internal fun SubtitleLanguages() {
 internal fun EqualizerSettings() {
   val settings = now()
   val bands = Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } }
-  Presets(Sound.PRESETS.map { it.second to tr(it.first) }, bands) { preset -> change { it.copy(equalizer = preset) } }
+  OneOf(Sound.PRESETS.map { it.second to tr(it.first) }, bands) { preset -> change { it.copy(equalizer = preset) } }
   Sound.BANDS.zip(listOf(tr("Deep bass"), tr("Bass"), tr("Mids"), tr("Voices"), tr("Treble"))).forEachIndexed { n, (hz, name) ->
     Slide("$name, " + if (hz < 1000) tr("{0} Hz", hz) else "${hz / 1000.0} kHz".replace(".0 ", " "), bands[n], -12..12, "${if (bands[n] > 0) "+" else ""}${bands[n]} dB") { db ->
       change { it.copy(equalizer = bands.toMutableList().also { all -> all[n] = db }) }
@@ -125,9 +125,6 @@ internal fun EqualizerSettings() {
   }
 }
 
-/** Names that set several things at once. In rows of four. */
-@Composable
-private fun <T> Presets(answers: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) = answers.chunked(4).forEach { row -> OneOf(row, chosen, onChoose = onChoose) }
 
 @Composable
 internal fun SoundTaste() {
@@ -153,7 +150,7 @@ internal fun SoundLanguage() {
 internal fun PictureColours() {
   val look = now().picture
   fun set(how: (PictureLook) -> PictureLook) = change { it.copy(picture = how(it.picture)) }
-  Presets(
+  OneOf(
     listOf(
       PictureLook() to tr("Normal"), PictureLook(contrast = 12, colour = 25) to tr("Vivid"), PictureLook(contrast = 15, colour = -15, gamma = -8) to tr("Film"), PictureLook(brightness = 8, gamma = 35) to tr("Night"),
     ), look,

@@ -12,7 +12,7 @@ internal object SettingsWords {
 
   val all = listOf(
     Entry(said("Appearance"), Part.LOOK, "theme dark black light amoled white night mode"),
-    Entry(said("App language"), Part.LOOK, "translate english urdu arabic hindi spanish french german اردو العربية हिन्दी español français deutsch"),
+    Entry(said("App language"), Part.LANGUAGE, "translate english urdu arabic hindi spanish french german اردو العربية हिन्दी español français deutsch"),
     Entry(said("Accent colour"), Part.LOOK, "accent tint pink red orange yellow lime green teal blue purple theme color"),
     Entry(said("Size"), Part.SUBTITLES, "subtitles font larger smaller big text"),
     Entry(said("Size and position"), Part.SUBTITLES, "subtitles position top middle bottom height move"),

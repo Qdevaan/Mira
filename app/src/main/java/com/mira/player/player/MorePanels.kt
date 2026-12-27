@@ -84,9 +84,7 @@ fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
     },
   )
   Heading(tr("Aspect ratio"))
-  listOf(listOf(null to tr("Original"), "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
-    OneOf(row, shape.aspect) { aspect -> player.shape { it.copy(aspect = aspect) } }
-  }
+  OneOf(listOf(null to tr("Original")) + listOf("16:9", "4:3", "1:1", "1.85:1", "2.39:1", "3:2", "9:16").map { it to it }, shape.aspect) { aspect -> player.shape { it.copy(aspect = aspect) } }
   Note(tr("For videos that look squeezed."))
   Heading(tr("Rotate the picture"))
   OneOf(listOf(0 to tr("Original"), 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }

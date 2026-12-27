@@ -243,7 +243,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       val where = way.substringAfterLast(THEN)
       val videos = all.orEmpty()
       CompositionLocalProvider(LocalAround provides remember { Around { high } }) {
-        Box(Modifier.fillMaxSize().edges(colours.background, clock = where != HOME)) { pages.SaveableStateProvider(way) {
+        Box(Modifier.fillMaxSize().edges(colours.background, clock = where != HOME) { high }) { pages.SaveableStateProvider(way) {
           when {
             where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, { go(KIDS) }, ::back)
             where == TV -> TvPage(::back) { play(it, listOf(it)) }
@@ -412,14 +412,19 @@ fun spacing(top: Dp? = null): PaddingValues {
   return remember(bars, around, density, top) { Room(bars, top ?: Dp.Hairline.takeIf { around.above }) { with(density) { around.high().toDp() } } }
 }
 
-/** Nothing scrolls through under the clock, nor under the phone's own buttons. */
+/** Nothing scrolls through under the clock, nor under the phone's own buttons, nor comes out again below the [dock]. */
 @Composable
-private fun Modifier.edges(ground: Color, clock: Boolean): Modifier {
+private fun Modifier.edges(ground: Color, clock: Boolean, dock: () -> Int): Modifier {
   val density = LocalDensity.current
   val top = if (clock) WindowInsets.statusBars.getTop(density).toFloat() else 0f
-  val bottom = WindowInsets.tappableElement.getBottom(density).toFloat()
+  val buttons = WindowInsets.tappableElement.getBottom(density).toFloat()
+  val below = WindowInsets.safeDrawing.getBottom(density)
   return drawWithContent {
     drawContent()
+    // From the middle of the dock on, if it is as wide as the page
+    val high = dock()
+    val middle = if (high > 0 && size.width <= (Size.dock + Space.xl).toPx()) (high - Space.l.toPx() + below + Space.s.toPx()) / 2 else 0f
+    val bottom = maxOf(buttons, middle)
     if (top > 0) drawRect(ground, size = size.copy(height = top))
     if (bottom > 0) drawRect(ground, Offset(0f, size.height - bottom), size.copy(height = bottom))
   }

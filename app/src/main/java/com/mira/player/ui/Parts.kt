@@ -483,7 +483,7 @@ fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) ->
     names.forEach { name ->
       val (ground, ink) = doorOf(name)
       Column(
-        Modifier.width(Size.door).presses().clip(Radius.door).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
+        Modifier.width(Size.door).presses().clip(Radius.small).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs + Space.xs / 2),
       ) {
         Box(Modifier.size(Size.door).background(ground, Radius.door), contentAlignment = Alignment.Center) {

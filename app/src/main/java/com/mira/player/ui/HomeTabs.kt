@@ -148,7 +148,10 @@ internal fun WatchTab(
 
   Rows(state, top = if (heroes.isEmpty()) null else Dp.Hairline) {
     if (heroes.isNotEmpty()) whole("hero") { Heroes(heroes, seen, films, maxWidth, onHold, ::play) } else whole("title") {
-      Text(tr("Watch"), Modifier.padding(start = Space.xl, end = Space.xl, top = Space.l, bottom = Space.m).semantics { heading() }, style = Type.display.atMost(1.3f))
+      // Where the names of the other pages are
+      Box(Modifier.padding(start = Space.xl, end = Space.xl, top = Space.m, bottom = Space.s).height(Size.play), contentAlignment = Alignment.CenterStart) {
+        Text(tr("Watch"), Modifier.semantics { heading() }, style = Type.display.atMost(1.3f))
+      }
     }
     if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
     if (some) whole("some") { OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), Glyphs.Info, onClick = onAllow) } }

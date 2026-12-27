@@ -86,7 +86,7 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
           }
         }
       } else if (kind == Kind.COPIES) {
-        item("pick") { Quiet(tr("Select all but one of each")) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
+        item("pick") { Quiet(tr("Select all but one of each"), Modifier.padding(start = Space.s)) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
       }
       items(shown, { it.address }) { video -> PickRow(video, video.address in picked) { on -> picked = if (on) picked + video.address else picked - video.address } }
     }

@@ -565,7 +565,7 @@ tap() {
   fi
   # Further down the page, or the panel at the side
   if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt "${DEEPEST:-5}" ]; then
-    if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 900 2100 500 500; else adb shell input swipe 540 1700 540 1100 500; fi
+    if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 950 2100 350 500; else adb shell input swipe 540 1700 540 1100 500; fi
     sleep 1
     DEEPER=$((${DEEPER:-0} + 1)) tap "$wanted"
     return
@@ -2618,7 +2618,7 @@ check_packed() {
   put_data settings.json '{"equalizer":[7,4,0,-3,5],"mono":true,"balance":-40,"headphones":true,"voices":"CLEARER","evenVolume":true,"smooth":true,"deinterlace":true,"picture":{"brightness":10,"contrast":20,"colour":30,"gamma":15,"hue":5},"startSpeed":1.25}'
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   plays 'Everything at once' 29-everything
-  if on_phone 'logcat -d' | grep -E ' (mpv|Mira) *:' | grep -iE 'lavfi.*(error|invalid)|af.*(fail|disab)' > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
+  if on_phone 'logcat -d' | grep -E ' (mpv|Mira) *:' | grep -iE 'lavfi.*(error|invalid)|\baf\b.*(fail|disab)' > "$OUT/filters.txt"; then fault 'A sound filter is not accepted'; fi
   buttons
   tap 'Sound'
   sleep 1

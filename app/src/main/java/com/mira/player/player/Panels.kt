@@ -88,6 +88,7 @@ import com.mira.player.ui.Hue
 import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Motion
+import com.mira.player.ui.Name
 import com.mira.player.ui.Note
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Radius
@@ -208,7 +209,7 @@ fun SubtitleChoice(player: Player, onOpen: (Panel) -> Unit) {
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     Heading(tr("Customise"))
     Goes(tr("Subtitle style"), tr("Size, position, colours and font"), Glyphs.Letters, Hue.BLUE) { onOpen(Panel.LETTERS) }
-    Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep, Hue.ORANGE) { onOpen(Panel.TIMING) }
+    Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Clock, Hue.ORANGE) { onOpen(Panel.TIMING) }
   }
   Heading(tr("Add more"))
   Goes(tr("Find subtitles online"), tr("At OpenSubtitles.com"), Glyphs.Globe, Hue.TEAL) { onOpen(Panel.ONLINE) }
@@ -348,7 +349,7 @@ private fun Large(icon: ImageVector, name: String, now: String, modifier: Modifi
   ) {
     Box(Modifier.size(Sizes.sign).background(colours.accent, Radius.play), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(Sizes.icon), tint = colours.onAccent) }
     Column(Modifier.weight(1f)) {
-      Text(name, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Name(name, colours.text, style = Type.label.strong)
       if (now.isNotEmpty()) Text(now, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }

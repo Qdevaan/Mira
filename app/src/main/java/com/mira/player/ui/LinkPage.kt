@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
@@ -65,6 +66,7 @@ import kotlinx.coroutines.withContext
 internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onChoose: () -> Unit, onPlay: (Video) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val focus = LocalFocusManager.current
   val recent by App.app.links.flow.collectAsState()
   var typed by rememberSaveable { mutableStateOf("") }
   var trouble by remember { mutableStateOf<String?>(null) }
@@ -92,6 +94,8 @@ internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onCho
 
   fun address(): String? {
     trouble = null
+    // Otherwise the keyboard is still there when one comes back
+    focus.clearFocus()
     return Links.find(typed) ?: null.also { trouble = tr("This isn't a link. It has to begin with something like https://") }
   }
 
