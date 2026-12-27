@@ -1030,6 +1030,9 @@ put_videos
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
+# Nobody holds this phone. Without this it stays as the player turned it
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 case "$PART" in formats) check_formats ;; more) check_more ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
