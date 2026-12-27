@@ -1,6 +1,5 @@
 package com.mira.player.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -31,7 +30,7 @@ fun CollectionsOf(video: Video, onClose: () -> Unit) {
 
   Question(tr("Collections"), onClose, if (name.isBlank()) tr("Done") else tr("Add"), ::finish) {
     if (all.isEmpty()) Text(tr("Group videos that belong together. This is your first collection."))
-    Column { all.forEach { (title, inside) -> OnOff(title, on = video.key in inside) { App.app.collections.change { it.turned(title, video.key) } } } }
+    all.forEach { (title, inside) -> OnOff(title, on = video.key in inside) { App.app.collections.change { it.turned(title, video.key) } } }
     Field(
       name, tr("New collection"), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
       actions = KeyboardActions { finish() },

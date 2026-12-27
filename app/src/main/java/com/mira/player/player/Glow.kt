@@ -34,12 +34,12 @@ private const val WIDE = 24
 private const val HIGH = 14
 private const val EDGE = 3
 
-/** Where the picture is on the screen, if it is as large as fits. */
-fun placeOf(aspect: Float, screen: IntSize): Rect {
+/** Where the picture is on the screen, if it is as large as fits. [lift] is -1 where it touches the upper edge, and 0 in the middle. */
+fun placeOf(aspect: Float, screen: IntSize, lift: Float = 0f): Rect {
   val own = screen.width.toFloat() / screen.height
   return if (aspect > own) {
     val height = (screen.width / aspect).roundToInt()
-    val top = (screen.height - height) / 2
+    val top = ((screen.height - height) / 2f * (1 + lift)).roundToInt()
     Rect(0, top, screen.width, top + height)
   } else {
     val width = (screen.height * aspect).roundToInt()
@@ -64,9 +64,9 @@ internal fun soften(now: FloatArray, pixels: IntArray, how: Float): Float {
 
 /** The colours at the edge of the picture shine into the black bars next to it. */
 @Composable
-fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, Bitmap) -> Boolean) {
+fun Glow(aspect: Float, screen: IntSize, lift: Float, playing: Boolean, copy: suspend (Rect, Bitmap) -> Boolean) {
   if (screen.width == 0 || screen.height == 0) return
-  val place = remember(aspect, screen) { placeOf(aspect, screen) }
+  val place = remember(aspect, screen, lift) { placeOf(aspect, screen, lift) }
   // Too thin to be seen
   if (place.left < 12 && place.top < 12) return
   val take by rememberUpdatedState(copy)
@@ -104,9 +104,9 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
       drawRect(Brush.horizontalGradient(DARKER.reversed(), startX = place.right.toFloat()), Offset(place.right.toFloat(), 0f))
     } else {
       val bar = place.top
-      beside(shown, IntOffset(0, 0), IntSize(WIDE, EDGE), IntOffset(0, 0), IntSize(screen.width, bar), sideways = false)
+      if (bar > 0) beside(shown, IntOffset(0, 0), IntSize(WIDE, EDGE), IntOffset(0, 0), IntSize(screen.width, bar), sideways = false)
       beside(shown, IntOffset(0, HIGH - EDGE), IntSize(WIDE, EDGE), IntOffset(0, place.bottom), IntSize(screen.width, screen.height - place.bottom), sideways = false)
-      drawRect(Brush.verticalGradient(DARKER, endY = bar.toFloat()), size = Size(size.width, bar.toFloat()))
+      if (bar > 0) drawRect(Brush.verticalGradient(DARKER, endY = bar.toFloat()), size = Size(size.width, bar.toFloat()))
       drawRect(Brush.verticalGradient(DARKER.reversed(), startY = place.bottom.toFloat()), Offset(0f, place.bottom.toFloat()))
     }
   }

@@ -1,20 +1,21 @@
 package com.mira.player.ui
 
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.draw.alpha
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,9 +31,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.mira.player.App
@@ -58,7 +62,7 @@ import kotlinx.coroutines.withContext
  * way back. [onBrowse] opens a page with a video in it, [onChoose] asks what of a video one wants.
  */
 @Composable
-internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: (String) -> Unit, onChoose: () -> Unit, onPlay: (Video) -> Unit) {
+internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onChoose: () -> Unit, onPlay: (Video) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val recent by App.app.links.flow.collectAsState()
@@ -69,10 +73,6 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
   var never by remember { mutableStateOf(false) }
   var checking by remember { mutableStateOf<Job?>(null) }
   var held by remember { mutableStateOf<Video?>(null) }
-  val first = remember { FocusRequester() }
-  // Somebody who comes back to a list wants to see it, and not the keyboard over it
-  LaunchedEffect(Unit) { if (onBack != null && recent.isEmpty() && App.app.downloads.all.value.isEmpty() && App.app.wanted.value == null) first.requestFocus() }
-
   val wanted by App.app.wanted.collectAsState()
   val downloads by App.app.downloads.all.collectAsState()
   val now by App.app.downloads.now.collectAsState()
@@ -160,29 +160,30 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
   val done = remember(downloads) { downloads.filter { it.stage == Stage.DONE }.sortedByDescending { it.at } }
   val known = remember(videos) { videos?.associateBy { it.address } }
   Rows {
-    if (onBack != null) whole("title") { PageTitle(tr("Play or download a link"), onBack) }
     whole("field") {
-      Column(Modifier.padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-          Field(
-            typed, tr("Address of a video"), Modifier.weight(1f), Glyphs.Link,
-            keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            actions = KeyboardActions { go() }, inner = Modifier.focusRequester(first), onChange = ::change,
-          )
-          Tap(Glyphs.Paste, tr("Paste")) {
-            // Only when asked: Android tells everyone when an app looks there
-            val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-            change(Links.find(text) ?: text.trim())
-            if (text.isBlank()) trouble = tr("Nothing was copied yet.")
+      Column(Modifier.padding(horizontal = Space.l).padding(bottom = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        val busy = checking != null
+        val empty = typed.isEmpty()
+        Field(
+          typed, tr("Address of a video"), icon = Glyphs.Link, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), actions = KeyboardActions { go() },
+          end = {
+            if (empty) Round(Glyphs.Paste, tr("Paste"), Modifier.padding(end = Space.xs), ground = colours.accent, ink = colours.onAccent) {
+              // Only when asked: Android tells everyone when an app looks there
+              val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+              change(Links.find(text) ?: text.trim())
+              if (text.isBlank()) trouble = tr("Nothing was copied yet.")
+            }
+          },
+          onChange = ::change,
+        )
+        AnimatedVisibility(!empty, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.NORMAL))) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Loads(tr("Play"), if (busy && !looking) -1f else null, tr("Checking the link"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), onClick = ::go)
+            Loads(tr("Download"), if (looking) -1f else null, tr("Checking what is available"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), plays = true, onClick = ::load)
           }
         }
-        val busy = checking != null
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-          Loads(tr("Play"), if (busy && !looking) -1f else null, tr("Checking the link"), Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
-          Loads(tr("Download"), if (looking) -1f else null, tr("Checking what is available"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
-        }
         // What went wrong stands in the place of the hint, so that nothing moves under a finger
-        Box {
+        Box(Modifier.padding(horizontal = Space.s)) {
           val wrong = trouble
           Text(
             tr("Works with posts, pages with a video, video files and streams. Or tap “Share” in any app and choose Mira."),
@@ -190,7 +191,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
           )
           if (wrong != null) Text(wrong, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = colours.error)
         }
-        Doors(Pages.KNOWN.map { it.first }, Logos::of, { tr("Open {0}", it) }) { name -> onBrowse(Pages.KNOWN.first { it.first == name }.second) }
+        Doors(Pages.KNOWN.map { it.first }, Logos::of, { tr("Open {0}", it) }, Modifier.padding(top = Space.s)) { name -> onBrowse(Pages.KNOWN.first { it.first == name }.second) }
       }
     }
     if (going.isNotEmpty()) whole("going") { Section(tr("On the way"), going.size) }
@@ -202,7 +203,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
       DoneRow(one, known?.get(one.saved), one.page?.let { page -> { onBrowse(page) } }, { again(one) }, { removing = one }) { onPlay(known?.get(one.saved) ?: App.app.library.outside(Uri.parse(one.saved))) }
     }
     if (done.size > SOME) whole("forget") { Quiet(tr("Clear the history"), Modifier.wrapContentWidth(Alignment.Start)) { forgetting = true } }
-    if (downloads.isEmpty() && onBack == null) whole("none") { Instead(Glyphs.Download, tr("Nothing downloaded yet."), detail = tr("Everything you download is listed here.")) }
+    if (downloads.isEmpty()) whole("none") { Instead(Glyphs.Download, tr("Nothing downloaded yet."), detail = tr("Everything you download is listed here.")) }
     if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links"), recent.size) }
     items(recent, { it.address }) { link ->
       val video = link.video(seen[link.address]?.durationMs ?: 0)

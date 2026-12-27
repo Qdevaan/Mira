@@ -62,8 +62,8 @@ enum class SortBy { NEWEST, NAME, LONGEST, LARGEST }
 
 enum class Look { DARK, BLACK, LIGHT, PHONE }
 
-/** The one colour of the app. [PLAIN] is white, or black on light. */
-enum class Tint { PLAIN, PINK, RED, ORANGE, YELLOW, LIME, GREEN, TEAL, BLUE, PURPLE, PHONE }
+/** The colours of the app. [FILM] takes them from the picture of the film, [PLAIN] is white, or black on light. */
+enum class Tint { FILM, PLAIN, PINK, RED, ORANGE, YELLOW, LIME, GREEN, TEAL, BLUE, PURPLE, PHONE }
 
 enum class Ink { WHITE, YELLOW, CYAN, GREEN, GREY }
 
@@ -125,7 +125,7 @@ data class Settings(
   /** The language of the app, such as "ur". Empty is the phone's. */
   val language: String = "",
   val look: Look = Look.DARK,
-  val tint: Tint = Tint.PLAIN,
+  val tint: Tint = Tint.FILM,
   val decoding: Decoding = Decoding.AUTO,
   val skipSeconds: Int = 10,
   val playNext: Boolean = true,

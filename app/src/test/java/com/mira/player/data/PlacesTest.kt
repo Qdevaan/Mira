@@ -32,7 +32,7 @@ class PlacesTest {
     val film = video("/storage/emulated/0/Movies/Film.mkv")
     val child = video("/storage/emulated/0/DCIM/Camera/child.mp4")
     val chat = video("/storage/emulated/0/WhatsApp/Media/chat.mp4")
-    fun shelves(places: Map<String, Spot>) = Shelves.of(listOf(film, child, chat), emptyMap(), emptyList(), emptyList(), emptyMap(), posters = false, places = places)
+    fun shelves(places: Map<String, Spot>) = Shelves.of(listOf(film, child, chat), emptyMap(), emptyList(), emptyList(), emptyMap(), places = places)
     val plain = shelves(emptyMap())
     assertEquals(listOf(film), plain.main.all)
     assertEquals(listOf(film), plain.fresh)

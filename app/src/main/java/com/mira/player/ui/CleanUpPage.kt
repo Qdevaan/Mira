@@ -30,9 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.data.CleanUp
-import com.mira.player.said
 import com.mira.player.data.Seen
 import com.mira.player.data.Video
+import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,13 +107,13 @@ private fun PickRow(video: Video, picked: Boolean, onPick: (Boolean) -> Unit) {
     Modifier.fillMaxWidth().toggleable(picked, role = Role.Checkbox, onValueChange = onPick).padding(horizontal = Space.l, vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art))
+    Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 10f).clip(Radius.small))
     Column(Modifier.weight(1f)) {
-      Text(video.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(video.title, style = Type.body.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Text("${size(video.size)}, in ${video.folder}", style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Box(
-      Modifier.size(Size.icon).clip(Radius.art).background(if (picked) colours.accent else colours.high), contentAlignment = Alignment.Center,
+      Modifier.size(Size.icon).clip(Radius.play).background(if (picked) colours.accent else colours.high), contentAlignment = Alignment.Center,
     ) { if (picked) Icon(Glyphs.Check, null, Modifier.size(Size.iconSmall), tint = colours.onAccent) }
   }
 }

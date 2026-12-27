@@ -104,6 +104,45 @@ class TokensTest {
     }
   }
 
+  /** Films from everywhere around the circle, pale and strong ones. */
+  private val films = (0 until 360 step 15).flatMap { hue -> listOf(0f, 0.045f, 0.078f).flatMap { much -> listOf(14f, 120f, 180f).map { Tones(hue.toFloat(), much, (hue + it) % 360, if (much == 0f) 0f else 0.14f) } } }
+
+  @Test
+  fun everyFilmsColoursCanBeRead() {
+    for (look in listOf(Look.DARK, Look.BLACK, Look.LIGHT)) for (film in films) {
+      val palette = paletteOf(look, Tint.FILM, true, film = film)
+      for (ground in listOf(palette.background, palette.raised, palette.high)) {
+        for ((name, ink) in listOf("text" to palette.text, "muted" to palette.muted, "accent" to palette.accent, "error" to palette.error)) {
+          val now = contrast(ink, ground)
+          assertTrue("$look ${film.ground} ${film.much} ${film.accent}: $name has only $now", now >= 4.5f)
+        }
+      }
+      assertTrue("$look ${film.accent}: on the accent", contrast(palette.onAccent, palette.accent) >= 4.5f)
+      if (look != Look.LIGHT) for (picture in listOf(Color.White, Color.Black)) {
+        assertTrue("$film over a video", contrast(palette.accent, Over.dim.compositeOver(picture)) >= 3f && contrast(palette.accent, Over.bar.compositeOver(picture)) >= 4.5f)
+      }
+    }
+  }
+
+  /** The signs are large, and the names on a folder are not. */
+  @Test
+  fun signsCanBeSeenOnTheirColours() = Hue.entries.forEach { hue ->
+    assertTrue("$hue: ${contrast(Hue.ink, hue.colour)}", contrast(Hue.ink, hue.colour) >= 3f)
+    assertTrue("$hue: ${contrast(Hue.ink, hue.deep)}", contrast(Hue.ink, hue.deep) >= 4.5f)
+  }
+
+  @Test
+  fun aFilmGivesItsColours() {
+    fun picture(vararg parts: Pair<Int, Int>) = IntArray(1000).also { all -> var at = 0; parts.forEach { (colour, count) -> repeat(count) { all[at++] = colour } } }
+    // A blue film with something orange in it
+    val blue = Film.from(picture(0x102040 to 850, 0xF08020 to 150))
+    assertTrue("$blue", blue.ground in 220f..290f)
+    assertTrue("$blue", blue.accent in 30f..80f)
+    // Black and white stays without colours
+    assertEquals(Tones(0f, 0f, 0f, 0f), Film.from(picture(0x202020 to 500, 0xB0B0B0 to 500)))
+    assertEquals(20f, Film.apart(350f, 10f), 0.001f)
+  }
+
   @Test
   fun lettersCanBeReadOverAnyVideo() {
     for (picture in listOf(Color.White, Color.Black, Color.Yellow, Color.Cyan)) {

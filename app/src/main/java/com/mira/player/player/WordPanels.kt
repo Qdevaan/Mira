@@ -1,7 +1,5 @@
 package com.mira.player.player
 
-import com.mira.player.tr
-import com.mira.player.trn
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +31,8 @@ import com.mira.player.data.Names
 import com.mira.player.data.Offer
 import com.mira.player.data.Online
 import com.mira.player.data.Trouble
+import com.mira.player.tr
+import com.mira.player.trn
 import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
@@ -43,11 +43,11 @@ import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
+import com.mira.player.ui.SubtitleKey
+import com.mira.player.ui.SubtitleLanguage
 import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
-import com.mira.player.ui.SubtitleKey
-import com.mira.player.ui.SubtitleLanguage
 import com.mira.player.ui.languageName
 import com.mira.player.ui.strong
 import com.mira.player.ui.subtitleLanguage
@@ -79,7 +79,7 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
         val here = remember(now) { Lines.at(now.lines, player.positionMs.value - later) }
         val list = rememberLazyListState((here - 2).coerceAtLeast(0))
         LaunchedEffect(asked) { if (asked.isNotBlank()) list.scrollToItem(0) else list.scrollToItem((here - 2).coerceAtLeast(0)) }
-        Field(asked, tr("Search for a word"), Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
+        Field(asked, tr("Search for a word"), Modifier.padding(start = Space.m, end = Space.m, bottom = Space.s), Glyphs.Search) { asked = it }
         if (found.isEmpty()) Note(tr("No match in this video."))
         LazyColumn(state = list) {
           itemsIndexed(found) { _, line ->
@@ -139,12 +139,12 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   }
 
   SubtitleLanguage()
-  Field(title, tr("Title of the film or show"), Modifier.padding(horizontal = Space.l), Glyphs.Search) {
+  Field(title, tr("Title of the film or show"), Modifier.padding(horizontal = Space.m, vertical = Space.s), Glyphs.Search) {
     title = it
     offers = null
   }
   if (offers == null) {
-    Solid(tr("Look for subtitles"), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = !busy && title.isNotBlank()) {
+    Solid(tr("Look for subtitles"), Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.m), Glyphs.Search, enabled = !busy && title.isNotBlank(), plays = true) {
       ask {
         val now = video ?: return@ask
         // Whoever writes another title doesn't want what fits to the file

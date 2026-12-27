@@ -1,33 +1,30 @@
 package com.mira.player.player
 
-import com.mira.player.ui.reading
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.mira.player.data.Comfort
-import com.mira.player.data.PictureLook
-import com.mira.player.data.Sharper
-import com.mira.player.held
-import com.mira.player.tr
-import com.mira.player.ui.Slide
-import com.mira.player.ui.SoundTaste
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,80 +33,90 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.mira.player.App
-import com.mira.player.data.Web
 import com.mira.player.MainActivity
-import androidx.compose.ui.platform.LocalContext
+import com.mira.player.data.Comfort
+import com.mira.player.data.PictureLook
+import com.mira.player.data.Sharper
+import com.mira.player.data.Web
+import com.mira.player.held
+import com.mira.player.said
+import com.mira.player.tr
 import com.mira.player.ui.Choice
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
+import com.mira.player.ui.Grip
+import com.mira.player.ui.Grouped
 import com.mira.player.ui.Heading
+import com.mira.player.ui.Hue
+import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Note
 import com.mira.player.ui.OneOf
+import com.mira.player.ui.Radius
+import com.mira.player.ui.Round
 import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size as Sizes
+import com.mira.player.ui.Slide
+import com.mira.player.ui.SoundTaste
 import com.mira.player.ui.Space
 import com.mira.player.ui.Tap
 import com.mira.player.ui.Tile
 import com.mira.player.ui.Type
-import com.mira.player.said
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.onCard
+import com.mira.player.ui.reading
 import com.mira.player.ui.times
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import com.mira.player.ui.Radius
 import com.mira.player.ui.turn
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 enum class Panel(private val english: String) {
-  SUBTITLES(said("Subtitles and sound")), MORE(said("More")), CHAPTERS(said("Chapters")), DETAILS(said("About this video")),
+  SUBTITLES(said("Subtitles")), SOUND(said("Sound")), MORE(said("More")), CHAPTERS(said("Chapters")), DETAILS(said("About this video")),
   SAID(said("Search the dialogue")), ONLINE(said("Subtitles online")), INTRO(said("Skip the intro")),
   LOOKS(said("Picture")), SLEEP(said("Sleep timer")), REPEAT(said("Repeat")), SECOND(said("Learn a language")), MARKS(said("Bookmarks")),
   LETTERS(said("Subtitle style")), TIMING(said("Subtitle timing")), HEARD(said("Subtitles from the speech")), TOGETHER(said("Watch together")), EQUALIZER(said("Equalizer")), COLOURS(said("Colours")), SHAPE(said("Shape")), SPEED(said("Speed")), HABITS(said("Player settings"));
 
   val title: String get() = tr(english)
-
-  /** Where the arrow leads back to. */
-  val behind: Panel?
-    get() = when (this) {
-      SUBTITLES, MORE -> null
-      SAID, ONLINE, HEARD, SECOND, LETTERS, TIMING -> SUBTITLES
-      else -> MORE
-    }
 }
 
 /**
@@ -117,7 +124,7 @@ enum class Panel(private val english: String) {
  * to where it came from.
  */
 @Composable
-fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content: @Composable ColumnScope.(Panel) -> Unit) {
+fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, behind: (Panel?) -> Panel?, content: @Composable ColumnScope.(Panel) -> Unit) {
   // Kept while it slides out
   var shown by remember { mutableStateOf(open) }
   if (open != null) shown = open
@@ -138,30 +145,34 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
       Column(
         Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(Space.s)
           .graphicsLayer { if (lying) translationX = pushed.value else translationY = pushed.value }
-          .then(if (lying) Modifier.fillMaxHeight().width(Sizes.panel) else Modifier.fillMaxWidth().heightIn(max = most))
-          .clip(Radius.control).background(colours.raised)
+          .then(if (lying) Modifier.fillMaxHeight().width(Sizes.panel) else Modifier.widthIn(max = Sizes.sheet).fillMaxWidth().heightIn(max = most))
+          .clip(Radius.sheet).background(colours.background)
           // Not through to the video
           .pointerInput(Unit) { detectTapGestures { } },
       ) {
-        Row(
+        Column(
           Modifier.fillMaxWidth().draggable(
             rememberDraggableState { by -> scope.launch { pushed.snapTo((pushed.value + by).coerceAtLeast(0f)) } },
             if (lying) Orientation.Horizontal else Orientation.Vertical,
             onDragStopped = { speed -> if (pushed.value > FAR || (speed > FLUNG && pushed.value > 0f)) onClose() else pushed.animateTo(0f, Motion.settle()) },
-          ).padding(Space.xs),
-          verticalAlignment = Alignment.CenterVertically,
+          ),
         ) {
-          if (onBack != null) Tap(Glyphs.Back, tr("Back"), onClick = onBack) else Spacer(Modifier.width(Space.m))
-          Text(shown?.title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
-          Tap(Glyphs.Close, tr("Close"), onClick = onClose)
+          if (!lying) Grip()
+          Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.m, top = if (lying) Space.s else Dp.Hairline, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) Tap(Glyphs.Back, tr("Back"), onClick = onBack) else Spacer(Modifier.width(Space.l))
+            Text(shown?.title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Round(Glyphs.Close, tr("Close"), ground = colours.raised, onClick = onClose)
+          }
         }
-        AnimatedContent(shown, transitionSpec = { turn(deeper = targetState?.behind != null && targetState?.behind == initialState, fromRight = false) }, label = "panel") { which ->
-          if (which == Panel.SAID) {
-            // A long list, which scrolls by itself
-            Column(Modifier.imePadding()) { content(Panel.SAID) }
-          } else {
-            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l)) {
-              CompositionLocalProvider(LocalLayoutDirection provides reading()) { which?.let { content(it) } }
+        CompositionLocalProvider(LocalEdge provides Space.m) {
+          AnimatedContent(shown, transitionSpec = { turn(deeper = behind(targetState) == initialState, fromRight = false) }, label = "panel") { which ->
+            if (which == Panel.SAID) {
+              // A long list, which scrolls by itself
+              Column(Modifier.imePadding()) { content(Panel.SAID) }
+            } else {
+              Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.m)) {
+                CompositionLocalProvider(LocalLayoutDirection provides reading()) { Grouped { which?.let { this@Column.content(it) } } }
+              }
             }
           }
         }
@@ -175,13 +186,11 @@ private const val FAR = 240f
 private const val FLUNG = 1_600f
 
 @Composable
-fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
+fun SubtitleChoice(player: Player, onOpen: (Panel) -> Unit) {
   val tracks by player.tracks.collectAsState()
   val settings by App.app.settings.flow.collectAsState()
   val help by player.helpUntilMs.collectAsState()
   val delay by player.subtitleDelay.collectAsState()
-  val bluetooth by player.bluetooth.collectAsState()
-  var sound by remember { mutableStateOf(false) }
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
     if (file != null) {
       // So that it is still there the next time
@@ -189,55 +198,56 @@ fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
       player.addSubtitles(file)
     }
   }
+  val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES }
+  val chosen = subtitles.firstOrNull { it.selected && help == null }
+  if (subtitles.isEmpty()) {
+    Note(tr("This video has no subtitles of its own."))
+  } else {
+    Choice(tr("Off"), chosen = chosen == null) { player.chooseSubtitles(null) }
+    subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
+    Heading(tr("Customise"))
+    Goes(tr("Subtitle style"), tr("Size, position, colours and font"), Glyphs.Letters, Hue.BLUE) { onOpen(Panel.LETTERS) }
+    Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep, Hue.ORANGE) { onOpen(Panel.TIMING) }
+  }
+  Heading(tr("Add more"))
+  Goes(tr("Find subtitles online"), tr("At OpenSubtitles.com"), Glyphs.Globe, Hue.TEAL) { onOpen(Panel.ONLINE) }
+  if (Ears.possible) Goes(tr("Write them from the speech"), tr("Your phone listens and writes them down"), Glyphs.Listen, Hue.VIOLET) { onOpen(Panel.HEARD) }
+  Goes(tr("Add a subtitle file"), tr("From your phone"), Glyphs.Folder) { pick.launch(arrayOf("*/*")) }
+  if (subtitles.any { it.isText }) {
+    Heading(tr("Use them"))
+    Goes(tr("Learn a language"), listOfNotNull(tr("On").takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", "), Glyphs.Learn, Hue.GREEN) { onOpen(Panel.SECOND) }
+    Goes(tr("Search the dialogue"), icon = Glyphs.Search, hue = Hue.PINK) { onOpen(Panel.SAID) }
+  }
+}
 
-  val pickSound = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+@Composable
+fun SoundChoice(player: Player, onOpen: (Panel) -> Unit) {
+  val tracks by player.tracks.collectAsState()
+  val settings by App.app.settings.flow.collectAsState()
+  val bluetooth by player.bluetooth.collectAsState()
+  val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
     if (file != null) {
       runCatching { App.app.contentResolver.takePersistableUriPermission(file, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
       player.addSound(file)
     }
   }
-
-  OneOf(listOf(false to tr("Subtitles"), true to tr("Sound")), sound) { sound = it }
-  if (!sound) {
-    val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES }
-    val chosen = subtitles.firstOrNull { it.selected && help == null }
-    Choice(tr("Off"), chosen = chosen == null) { player.chooseSubtitles(null) }
-    subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
-    if (subtitles.isEmpty()) Note(tr("This video has no subtitles of its own."))
-    Goes(tr("Find subtitles online"), tr("At OpenSubtitles.com")) { onOpen(Panel.ONLINE) }
-    if (Ears.possible) Goes(tr("Write them from the speech"), tr("Your phone listens and writes them down")) { onOpen(Panel.HEARD) }
-    Goes(tr("Add a subtitle file"), tr("From your phone")) { pick.launch(arrayOf("*/*")) }
-    if (subtitles.any { it.isText }) {
-      Goes(tr("Learn a language"), listOfNotNull(tr("On").takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", ")) { onOpen(Panel.SECOND) }
-    }
-    if (subtitles.any { it.isText }) Goes(tr("Search the dialogue")) { onOpen(Panel.SAID) }
-
-    if (subtitles.isNotEmpty()) {
-      Heading(tr("Customise"))
-      Goes(tr("Subtitle style"), tr("Size, position, colours and font"), Glyphs.Letters) { onOpen(Panel.LETTERS) }
-      Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep) { onOpen(Panel.TIMING) }
-    }
-  } else {
-    val audio = tracks.filter { it.kind == TrackKind.AUDIO }
-    if (audio.size > 1) {
-      Heading(tr("Language"))
-      audio.forEach { track -> Choice(track.label, track.detail, track.selected) { player.chooseAudio(track.id) } }
-    }
-    Goes(tr("Add a sound file"), tr("Another language from your phone")) { pickSound.launch(arrayOf("audio/*", "video/*", "application/octet-stream")) }
-    Goes(tr("Equalizer"), Sound.PRESETS.firstOrNull { (_, bands) -> bands == Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } } }?.first?.let { tr(it) } ?: tr("Your own"), Glyphs.Equalizer) { onOpen(Panel.EQUALIZER) }
-    SoundTaste()
-    Heading(if (bluetooth) tr("Timing with Bluetooth") else tr("Timing"))
-    val late = if (bluetooth) settings.bluetoothDelayMs else settings.soundDelayMs
-    fun shift(by: Int) = player.settings {
-      val new = (late + by).coerceIn(-2_000, 2_000)
-      if (bluetooth) it.copy(bluetoothDelayMs = new) else it.copy(soundDelayMs = new)
-    }
-    MoreOrLess(
-      if (late == 0) tr("In time") else if (late > 0) tr("Sound comes later") else tr("Sound comes earlier"),
-      if (late == 0) "0 s" else String.format(Locale.ROOT, "%+.2f s", late / 1000.0), { shift(-50) }, { shift(50) },
-    )
-    Note(if (bluetooth) tr("Out of sync with the lips? Tap − if the sound is late. This is remembered for Bluetooth.") else tr("Out of sync with the lips? Tap − if the sound is late. This is remembered."))
+  val audio = tracks.filter { it.kind == TrackKind.AUDIO }
+  if (audio.size > 1) audio.forEach { track -> Choice(track.label, track.detail, track.selected) { player.chooseAudio(track.id) } }
+  if (audio.size > 1) Spacer(Modifier.height(Space.xs))
+  Goes(tr("Equalizer"), Sound.PRESETS.firstOrNull { (_, bands) -> bands == Sound.BANDS.indices.map { settings.equalizer.getOrElse(it) { 0 } } }?.first?.let { tr(it) } ?: tr("Your own"), Glyphs.Equalizer, Hue.PINK) { onOpen(Panel.EQUALIZER) }
+  Goes(tr("Add a sound file"), tr("Another language from your phone"), Glyphs.Folder) { pick.launch(arrayOf("audio/*", "video/*", "application/octet-stream")) }
+  SoundTaste()
+  Heading(if (bluetooth) tr("Timing with Bluetooth") else tr("Timing"))
+  val late = if (bluetooth) settings.bluetoothDelayMs else settings.soundDelayMs
+  fun shift(by: Int) = player.settings {
+    val new = (late + by).coerceIn(-2_000, 2_000)
+    if (bluetooth) it.copy(bluetoothDelayMs = new) else it.copy(soundDelayMs = new)
   }
+  MoreOrLess(
+    if (late == 0) tr("In time") else if (late > 0) tr("Sound comes later") else tr("Sound comes earlier"),
+    if (late == 0) "0 s" else String.format(Locale.ROOT, "%+.2f s", late / 1000.0), { shift(-50) }, { shift(50) },
+  )
+  Note(if (bluetooth) tr("Out of sync with the lips? Tap − if the sound is late. This is remembered for Bluetooth.") else tr("Out of sync with the lips? Tap − if the sound is late. This is remembered."))
 }
 
 private val SPEEDS = listOf(0.75, 1.0, 1.25, 1.5, 2.0)
@@ -265,7 +275,15 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
   val loop by player.loop.collectAsState()
   val hearts by App.app.hearts.flow.collectAsState()
   val together by App.app.together.state.collectAsState()
+  val tracks by player.tracks.collectAsState()
+  val spoken = tracks.firstOrNull { it.kind == TrackKind.AUDIO && it.selected }
+  val written = tracks.firstOrNull { it.kind == TrackKind.SUBTITLES && it.selected }
 
+  Row(Modifier.padding(horizontal = LocalEdge.current).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    Large(Glyphs.Subtitles, tr("Subtitles"), written?.label ?: tr("Off"), Modifier.weight(1f)) { onOpen(Panel.SUBTITLES) }
+    Large(Glyphs.Volume, tr("Sound"), spoken?.label.orEmpty(), Modifier.weight(1f)) { onOpen(Panel.SOUND) }
+  }
+  Spacer(Modifier.height(Space.s))
   Tiles(
     listOfNotNull(
       TileOf(Glyphs.Lock, tr("Lock"), onClick = doings.lock),
@@ -303,17 +321,35 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       TileOf(Glyphs.Info, tr("About this video")) { onOpen(Panel.DETAILS) },
     ),
   )
-  Goes(tr("Player settings"), tr("Gestures, buttons and more"), Glyphs.Settings) { onOpen(Panel.HABITS) }
+  Spacer(Modifier.height(Space.s))
+  Goes(tr("Player settings"), tr("Gestures, buttons and more"), Glyphs.Settings, Hue.SLATE) { onOpen(Panel.HABITS) }
 }
 
 class TileOf(val icon: ImageVector, val name: String, val on: Boolean = false, val onClick: () -> Unit)
 
-/** Four in a row, and what is left keeps its size. */
+/** On a card, four in a row. What is left keeps its size. */
 @Composable
-private fun Tiles(tiles: List<TileOf>) = tiles.chunked(4).forEach { row ->
-  Row(Modifier.padding(horizontal = Space.s)) {
-    row.forEach { Tile(it.icon, it.name, Modifier.weight(1f), it.on, onClick = it.onClick) }
-    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+private fun Tiles(tiles: List<TileOf>) = Column(Modifier.onCard().fillMaxWidth().padding(Space.s)) {
+  tiles.chunked(4).forEach { row ->
+    Row {
+      row.forEach { Tile(it.icon, it.name, Modifier.weight(1f), it.on, onClick = it.onClick) }
+      repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+  }
+}
+
+/** One of the two that are wanted most, with what is chosen there. */
+@Composable
+private fun Large(icon: ImageVector, name: String, now: String, modifier: Modifier, onClick: () -> Unit) {
+  Row(
+    modifier.fillMaxHeight().clip(Radius.control).background(colours.raised).clickable(role = Role.Button, onClick = onClick).heightIn(min = Sizes.row).padding(Space.m),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+  ) {
+    Box(Modifier.size(Sizes.sign).background(colours.accent, Radius.play), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(Sizes.icon), tint = colours.onAccent) }
+    Column(Modifier.weight(1f)) {
+      Text(name, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (now.isNotEmpty()) Text(now, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
 
@@ -341,7 +377,7 @@ fun Details(player: Player) {
   if (details == null) RowBones(5, picture = false)
   if (details?.isEmpty() == true) Note(tr("There is no information about this video yet."))
   details?.forEach { (name, value) ->
-    Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
+    Column(Modifier.onCard().fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
       Text(name, style = Type.caption, color = colours.muted)
       Text(held(value))
     }

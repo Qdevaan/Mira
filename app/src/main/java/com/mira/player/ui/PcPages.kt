@@ -1,8 +1,6 @@
 package com.mira.player.ui
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,25 +40,22 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
     value = withContext(Dispatchers.IO) { runCatching { App.app.pcs.find() }.getOrDefault(emptyList()) }
   }
   var adding by remember { mutableStateOf<FoundPc?>(null) }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = spacing()) {
-    item("title") { PageTitle(tr("Videos on your PC"), onBack) }
-    items(own, { it.id }) { pc -> Goes(pc.name, tr("Signed in"), Glyphs.Computer) { onOpen(pc) } }
-    item("near") { Heading(tr("On your Wi-Fi")) }
-    val all = found
-    if (all == null) {
-      item("looking") { RowBones(2, picture = false) }
-    } else {
-      items(all.filter { there -> own.none { it.host == there.host } }, { "near " + it.host }) { pc ->
-        Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc }
+  Rows {
+    whole("title") { PageTitle(tr("Videos on your PC"), onBack) }
+    whole("all") {
+      Grouped {
+        own.forEach { pc -> Goes(pc.name, tr("Signed in"), Glyphs.Computer, Hue.GREEN) { onOpen(pc) } }
+        Heading(tr("On your Wi-Fi"))
+        val all = found
+        if (all == null) {
+          RowBones(2, picture = false)
+        } else {
+          all.filter { there -> own.none { it.host == there.host } }.forEach { pc -> Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer, Hue.BLUE) { adding = pc } }
+          Goes(tr("Search again"), if (all.isEmpty()) tr("No PC was found that shares a folder") else "", Glyphs.Search) { again++ }
+        }
+        Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") }
+        Note(tr("To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN."), Modifier.padding(top = Space.s))
       }
-      item("again") { Goes(tr("Search again"), if (all.isEmpty()) tr("No PC was found that shares a folder") else "", Glyphs.Search) { again++ } }
-    }
-    item("other") { Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") } }
-    item("how") {
-      Note(
-        tr("To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN."),
-        Modifier.padding(top = Space.l),
-      )
     }
   }
   adding?.let { SignIn(it, null, { adding = null }) { pc -> adding = null; onOpen(pc) } }
@@ -94,7 +89,7 @@ private fun SignIn(there: FoundPc, old: Pc?, onClose: () -> Unit, onDone: (Pc) -
     }
   }
 
-  Question(there.name.ifEmpty { tr("Your PC") }, onClose, if (busy) tr("Signing in") else tr("Sign in"), ::signIn, tr("Not now"), busy, host.isNotBlank()) {
+  Question(there.name.ifEmpty { tr("Your PC") }, onClose, if (busy) tr("Signing in") else tr("Sign in"), ::signIn, tr("Not now"), busy, host.isNotBlank(), stays = true) {
     if (there.host.isEmpty()) Field(host, tr("Address, such as 192.168.1.5"), label = true) { host = it }
     Field(user, tr("User name on the PC"), label = true, keyboard = KeyboardOptions(autoCorrectEnabled = false)) { user = it }
     Field(password, tr("Password"), label = true, secret = true, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { password = it }
@@ -118,7 +113,7 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
   Rows {
     whole("title") {
       PageTitle(path.substringAfterLast('/').ifEmpty { pc.name }, onBack) {
-        if (path.isEmpty()) Tap(Glyphs.Delete, tr("Forget this PC")) { asking = true }
+        if (path.isEmpty()) Round(Glyphs.Delete, tr("Forget this PC"), ground = colours.raised) { asking = true }
       }
     }
     val trouble = look.trouble

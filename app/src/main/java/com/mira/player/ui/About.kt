@@ -3,10 +3,18 @@ package com.mira.player.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.BuildConfig
@@ -23,11 +31,16 @@ private fun open(context: Context, page: String) {
 @Composable
 internal fun AboutMira() {
   val context = LocalContext.current
-  Text("Mira", Modifier.padding(horizontal = Space.l), style = Type.display)
-  Note(tr("Version {0}", BuildConfig.VERSION_NAME))
-  Goes(tr("Developed by {0}", "Qdevaan"), "github.com/Qdevaan", Glyphs.Person) { open(context, MAKER) }
-  Goes(tr("Source code"), tr("Open for everybody to read, change and build"), Glyphs.Code) { open(context, PROJECT) }
-  Goes(tr("Licence"), "GNU GPL 3.0", Glyphs.Info) { open(context, "$PROJECT/blob/main/LICENSE") }
+  Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+    Box(Modifier.size(Size.door).background(Over.ground, Radius.door), contentAlignment = Alignment.Center) { Icon(Glyphs.Play, null, Modifier.size(Size.iconLarge), tint = Over.text) }
+    Column {
+      Text("Mira", style = Type.title)
+      Text(tr("Version {0}", BuildConfig.VERSION_NAME), style = Type.label, color = colours.muted)
+    }
+  }
+  Goes(tr("Developed by {0}", "Qdevaan"), "github.com/Qdevaan", Glyphs.Heart, Hue.PINK) { open(context, MAKER) }
+  Goes(tr("Source code"), tr("Open for everybody to read, change and build"), Glyphs.Code, Hue.BLUE) { open(context, PROJECT) }
+  Goes(tr("Licence"), "GNU GPL 3.0", Glyphs.Shield, Hue.GREEN) { open(context, "$PROJECT/blob/main/LICENSE") }
 
   Heading(tr("What leaves your phone"))
   Fact(tr("No ads, no tracking, no account"), tr("Mira has no server of its own and counts nothing."))
@@ -37,7 +50,6 @@ internal fun AboutMira() {
   Fact("huggingface.co", tr("Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone."))
   Fact(tr("Phones you send a video to"), tr("Get only that video, straight over your Wi-Fi, while the page with the code is open."))
   Fact(tr("Links and PCs you enter"), tr("Contacted only to play or download what you asked for."))
-
   Fact(tr("Pages you open under “Downloads”"), tr("Are the page itself, as in any browser. What you type there goes to the page and nobody else."))
 
   Heading(tr("What Mira may do"))
@@ -56,16 +68,17 @@ internal fun AboutMira() {
     Triple("Jetpack Compose", "Apache 2.0", "https://developer.android.com/compose"),
     Triple("Media3", "Apache 2.0", "https://github.com/androidx/media"),
     Triple("smbj", "Apache 2.0", "https://github.com/hierynomus/smbj"),
+    Triple("Figtree", "SIL Open Font License", "https://github.com/erikdkennedy/figtree"),
     Triple("Archivo", "SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),
-    Triple("Material Symbols", "Apache 2.0", "https://fonts.google.com/icons"),
+    Triple("Solar Icons, 480 Design", "CC BY 4.0", "https://www.figma.com/community/file/1166831539721848736"),
     Triple("Simple Icons", "CC0", "https://simpleicons.org"),
   ).forEach { (name, licence, page) -> Goes(name, licence) { open(context, page) } }
 }
 
 @Composable
 private fun Fact(name: String, text: String) {
-  Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
-    Text(name)
+  Column(Modifier.onCard().fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
+    Text(name, style = Type.body.strong)
     Text(text, style = Type.label, color = colours.muted)
   }
 }

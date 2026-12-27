@@ -29,7 +29,7 @@ fun UpdateRow() {
   val state by App.app.updating.state.collectAsState()
   val install = rememberInstall()
   when (val now = state) {
-    is Updating.State.Ready -> Goes(tr("A new version is ready"), tr("Mira {0}. Tap to install it", now.release.name), Glyphs.Update, install)
+    is Updating.State.Ready -> OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("A new version is ready"), tr("Mira {0}. Tap to install it", now.release.name), Glyphs.Update, Hue.GREEN, install) }
     is Updating.State.Getting -> Column {
       Note(tr("Getting Mira {0}", now.release.name))
       Progress(now.part, Modifier.padding(horizontal = Space.l))

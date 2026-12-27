@@ -70,6 +70,9 @@ class App : Application() {
   private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   val settings by lazy { Kept(filesDir.resolve("settings.json"), Settings.serializer(), Settings(), background) }
+
+  /** The colours the app had last, taken from a film. See Tokens.kt */
+  val tones by lazy { Kept(filesDir.resolve("tones.json"), ListSerializer(Float.serializer()), emptyList(), background) }
   val seen by lazy {
     Kept(filesDir.resolve("seen.json"), MapSerializer(String.serializer(), Seen.serializer()), emptyMap(), background)
   }

@@ -40,7 +40,7 @@ class Shelves(
     private const val MOST_FRESH = 12
 
     fun of(
-      videos: List<Video>, seen: Map<String, Seen>, links: List<Link>, later: List<String>, collections: Map<String, List<String>>, posters: Boolean, now: Long = System.currentTimeMillis(),
+      videos: List<Video>, seen: Map<String, Seen>, links: List<Link>, later: List<String>, collections: Map<String, List<String>>, now: Long = System.currentTimeMillis(),
       hearts: List<String> = emptyList(), places: Map<String, Spot> = emptyMap(),
     ): Shelves {
       val sorted = Places.sort(videos, places)
@@ -60,7 +60,7 @@ class Shelves(
         main = side(main, links.map { it.video(seen[it.address]?.durationMs ?: 0) }),
         personal = side(sorted[Spot.PERSONAL].orEmpty(), emptyList()),
         shows = Shows.of(main),
-        films = if (posters) main.filter(Posters::isFilm).distinctBy(Posters::keyOf) else emptyList(),
+        films = main.filter(Posters::isFilm).distinctBy(Posters::keyOf),
         // With only a few on the phone, all of them are fresh enough
         fresh = main.filter { (main.size < FEW || now / 1000 - it.added < FRESH_S) && seen[it.key].let { known -> known == null || !known.begun && !known.done } }
           .sortedByDescending { it.added }.take(MOST_FRESH),

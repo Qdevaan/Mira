@@ -1,10 +1,5 @@
 package com.mira.player.ui
 
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Row
 import android.content.Intent
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -12,9 +7,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
@@ -28,12 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.data.Near
 import com.mira.player.data.Qr
@@ -81,7 +81,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
       whole("code") {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-            Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art))
+            Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 10f).clip(Radius.small))
             Text(video.title, Modifier.weight(1f), style = Type.body.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
           }
           Code(one.page)
@@ -96,7 +96,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
         }
       }
     }
-    whole("others") { Goes(tr("Other ways to send"), tr("Quick Share, messengers and more")) { otherwise() } }
+    whole("others") { OnItsCard(Modifier.padding(top = Space.l)) { Goes(tr("Other ways to send"), tr("Quick Share, messengers and more"), Glyphs.Share, Hue.BLUE) { otherwise() } } }
   }
 }
 

@@ -6,9 +6,9 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Library
-import androidx.compose.ui.platform.LocalContext
 import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,7 +73,7 @@ internal fun Formats() {
   if (Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles()) {
     val context = LocalContext.current
     Heading(tr("Rare files"))
-    Goes(tr("Show all types of video files"), tr("Android hides some types, such as VOB and RMVB, until you allow “access to all files”")) {
+    Goes(tr("Show all types of video files"), tr("Android hides some types, such as VOB and RMVB, until you allow “access to all files”"), Glyphs.Movie, Hue.BLUE) {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }

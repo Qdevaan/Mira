@@ -1,6 +1,19 @@
 package com.mira.player.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import kotlin.coroutines.coroutineContext
 import com.mira.player.Tongue
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -25,8 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Look
+import com.mira.player.data.Tint
+import com.mira.player.data.Video
 
-internal val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, com.mira.player.data.Tint.PLAIN, true) }
+internal val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, Tint.PLAIN, true) }
 
 /** The colours of the screen one is on. */
 val colours: Palette
@@ -37,14 +52,16 @@ val colours: Palette
 fun phoneTint(context: Context): Pair<Color, Color>? = if (Build.VERSION.SDK_INT < 31) null else
   Color(context.getColor(android.R.color.system_accent1_200)) to Color(context.getColor(android.R.color.system_accent1_700))
 
+/** [film] gives the colours, unless one has chosen others. */
 @Composable
-fun rememberPalette(video: Boolean = false): Palette {
+fun rememberPalette(film: Video?, video: Boolean = false): Palette {
   val settings by App.app.settings.flow.collectAsState()
   val context = LocalContext.current
   val phoneIsDark = isSystemInDarkTheme()
   // Over a video everything is dark, whatever the rest is
   val look = if (video && settings.look != Look.BLACK) Look.DARK else settings.look
-  return remember(look, settings.tint, phoneIsDark) { paletteOf(look, settings.tint, phoneIsDark, phoneTint(context)) }
+  val tones = rememberTones(film.takeIf { settings.tint == Tint.FILM })
+  return remember(look, settings.tint, phoneIsDark, tones) { paletteOf(look, settings.tint, phoneIsDark, phoneTint(context), tones) }
 }
 
 /** What Android's own parts look like, such as menus, is told to them here once. */
@@ -67,10 +84,39 @@ fun MiraTheme(palette: Palette, content: @Composable () -> Unit) {
   }
 }
 
+/**
+ * Fades from one set of colours to the next. Only a picture of how it was fades, so that nothing has to be made anew for each step, and
+ * the app stays as quick as it is otherwise.
+ */
+@Composable
+fun Glides(palette: Palette, content: @Composable (Palette) -> Unit) {
+  var shown by remember { mutableStateOf(palette) }
+  var before by remember { mutableStateOf<ImageBitmap?>(null) }
+  val there = remember { Animatable(0f) }
+  val layer = rememberGraphicsLayer()
+  LaunchedEffect(palette) {
+    if (palette == shown) return@LaunchedEffect
+    val picture = if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) null else runCatching { layer.toImageBitmap() }.getOrNull()
+    there.snapTo(1f)
+    before = picture
+    shown = palette
+    if (picture == null) return@LaunchedEffect
+    there.animateTo(0f, tween(Motion.GLIDE))
+    before = null
+  }
+  Box(
+    Modifier.drawWithContent {
+      layer.record { this@drawWithContent.drawContent() }
+      drawLayer(layer)
+      before?.let { drawImage(it, alpha = there.value) }
+    },
+  ) { content(shown) }
+}
+
 /** Where a line begins in the language of the app. */
 fun reading(): LayoutDirection = if (Tongue.fromRight) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-private val SHAPES = Shapes(extraSmall = Radius.control, small = Radius.control, medium = Radius.control, large = Radius.control, extraLarge = Radius.control)
+private val SHAPES = Shapes(extraSmall = Radius.art, small = Radius.art, medium = Radius.control, large = Radius.control, extraLarge = Radius.control)
 
 private val TYPE = Typography(
   displayLarge = Type.display, displayMedium = Type.display, displaySmall = Type.display,

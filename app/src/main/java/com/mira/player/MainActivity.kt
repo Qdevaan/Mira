@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -33,6 +34,8 @@ import com.mira.player.ui.Allowed
 import com.mira.player.ui.Home
 import com.mira.player.ui.KidsHome
 import com.mira.player.ui.Locked
+import com.mira.player.ui.Film
+import com.mira.player.ui.Glides
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.appPage
 import com.mira.player.ui.colours
@@ -66,13 +69,21 @@ class MainActivity : ComponentActivity() {
       // Nothing of it among the recent apps either
       LaunchedEffect(settings.lock) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!settings.lock) }
       val pages = rememberSaveableStateHolder()
-      val palette = rememberPalette()
+      val film by Film.shown.collectAsState()
+      val palette = rememberPalette(film)
       // Dark signs at the edges on light, and light ones on dark, whatever the phone itself is set to
-      LaunchedEffect(palette.dark) {
-        val bars = if (palette.dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(bars, bars)
+      val covered by Film.covered.collectAsState()
+      val bright by produceState(false, film) {
+        film?.let { Film.tonesOf(this@MainActivity, it) }
+        value = Film.lightAbove(film)
       }
-      MiraTheme(palette) {
+      // While a film's picture lies under the clock, that picture decides
+      val lit = if (covered) bright else !palette.dark
+      LaunchedEffect(palette.dark, lit) {
+        fun bar(light: Boolean) = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bar(lit), bar(!palette.dark))
+      }
+      Glides(palette) { shown -> MiraTheme(shown) {
         if (settings.kids.on) {
           Box(Modifier.fillMaxSize().background(colours.background)) { KidsHome() }
         } else if (remember(settings.lock, open) { App.app.locked() }) {
@@ -86,7 +97,7 @@ class MainActivity : ComponentActivity() {
             }
           } }
         }
-      }
+      } }
     }
     // Once the first screen stands, so that the first video opens without a wait
     lifecycleScope.launch(Dispatchers.Default) {

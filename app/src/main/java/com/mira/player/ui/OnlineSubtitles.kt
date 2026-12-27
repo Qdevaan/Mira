@@ -1,13 +1,11 @@
 package com.mira.player.ui
 
-import com.mira.player.Tongue
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,8 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import com.mira.player.App
+import com.mira.player.Tongue
 import com.mira.player.data.Settings
 import com.mira.player.tr
 import java.util.Locale
@@ -37,7 +35,7 @@ fun subtitleLanguage(settings: Settings): String = settings.subtitleLanguage ?: 
 fun SubtitleLanguage() {
   val settings by App.app.settings.flow.collectAsState()
   var choosing by remember { mutableStateOf(false) }
-  Box {
+  Box(Modifier.onCard()) {
     Goes(tr("Language"), languageName(subtitleLanguage(settings))) { choosing = true }
     Menu(choosing, { choosing = false }) {
       LANGUAGES.forEach { one ->
@@ -59,7 +57,7 @@ fun SubtitleKey(onDone: () -> Unit = {}) {
     Note(tr("OpenSubtitles.com asks every app for a key. It is free: make an account there, then a “consumer”, and paste its key here. Only once."))
     Quiet(tr("Get a key")) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.opensubtitles.com/en/consumers"))) } }
     Field(typed, tr("Paste the key here"), Modifier.padding(horizontal = LocalEdge.current)) { typed = it }
-    Solid(tr("Save key"), Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.m), enabled = typed.isNotBlank()) {
+    Solid(tr("Save key"), Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.m), enabled = typed.isNotBlank(), plays = true) {
       App.app.settings.change { it.copy(subtitleKey = typed.trim()) }
       onDone()
     }

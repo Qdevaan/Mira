@@ -1,6 +1,5 @@
 package com.mira.player.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -45,7 +44,7 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
   Rows {
     whole("title") { PageTitle(tr("Make it smaller"), onBack) }
     stack("video") {
-      Text(video.title, Modifier.padding(horizontal = Space.l), style = Type.title)
+      Text(video.title, Modifier.padding(horizontal = Space.xl), style = Type.title)
       Note(listOfNotNull(size(video.size), held("${video.width} × ${video.height}").takeIf { video.height > 0 }).joinToString(", "))
     }
     val now = state?.takeIf { it.video.address == video.address }
@@ -79,11 +78,11 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
           Choice(held("${one.side}p"), (if (same) tr("As sharp as now") + ", " else "") + tr("about {0}", size(one.bytes)), one.side == side) { side = one.side }
         }
         Note(tr("Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it."))
-        Solid(tr("Make it smaller"), wide) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }
+        Solid(tr("Make it smaller"), wide, plays = true) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }
       }
     }
   }
 }
 
 /** Several things, one below the other. */
-private fun LazyGridScope.stack(key: String, content: @Composable () -> Unit) = whole(key) { Column { content() } }
+private fun LazyGridScope.stack(key: String, content: @Composable () -> Unit) = whole(key) { Grouped { content() } }

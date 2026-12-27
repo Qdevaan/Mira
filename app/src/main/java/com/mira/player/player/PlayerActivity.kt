@@ -37,6 +37,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -169,7 +170,8 @@ class PlayerActivity : ComponentActivity(), Frame {
     listening = true
 
     setContent {
-      MiraTheme(rememberPalette(video = true)) {
+      val film by player.video.collectAsState()
+      MiraTheme(rememberPalette(film, video = true)) {
         PlayerScreen(player, this) {
           // Android shows a new window only once everything in it is drawn, and the engine can't draw yet. So the window comes first
           var shown by remember { mutableStateOf(false) }

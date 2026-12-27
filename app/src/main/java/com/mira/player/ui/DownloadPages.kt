@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.mira.player.said
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.Tongue
@@ -51,12 +50,13 @@ import com.mira.player.data.Video
 import com.mira.player.loading.Download
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Stage
+import com.mira.player.said
 import com.mira.player.tr
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun about(bytes: Long) = if (bytes > 0) tr("about {0}", size(bytes)) else ""
 
@@ -99,6 +99,7 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
   Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(spacing())) {
       PageTitle(tr("Download"), onBack)
+      Grouped {
       Field(name, tr("Name"), Modifier.padding(horizontal = Space.l), label = true) { name = it }
 
       if (offering.file != null) {
@@ -132,6 +133,7 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
           if (key.isEmpty()) writing = true
           online = on
         }
+      }
       }
     }
     val bytes = offering.size(picture, chosenSounds)
@@ -174,6 +176,14 @@ internal fun ChooseAndLoad(offering: Offering, onBack: () -> Unit, onDone: () ->
   }
 }
 
+/** From which app a video came, by its sign. Nothing for all other pages. */
+@Composable
+private fun From(name: String?, modifier: Modifier = Modifier, size: Dp = Size.from) {
+  val sign = name?.let(Logos::of) ?: return
+  val (ground, ink) = doorOf(name)
+  Box(modifier.size(size).background(ground, if (size == Size.from) Radius.mark else Radius.small), contentAlignment = Alignment.Center) { Icon(sign, null, Modifier.size(size * 0.6f), tint = ink) }
+}
+
 /** One that is finished, for as long as nobody clears the list. The file may be gone in the meantime. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -191,11 +201,17 @@ internal fun DoneRow(one: Download, video: Video?, onPage: (() -> Unit)?, onAgai
     Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = tr("Options"), onLongClick = { choosing = true }, onClick = open).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    Box(Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art).background(colours.high), contentAlignment = Alignment.Center) {
-      if (video != null) Thumb(video, Modifier.matchParentSize()) else Icon(if (gone) Glyphs.Download else if (one.sound) Glyphs.Headphones else Glyphs.Movie, null, Modifier.size(Size.icon), tint = colours.muted)
+    Box(Modifier.width(Size.thumb).aspectRatio(16f / 10f).clip(Radius.art).background(colours.raised), contentAlignment = Alignment.Center) {
+      if (video != null) Thumb(video, Modifier.matchParentSize())
+      if (video != null && !gone) {
+        Box(Modifier.size(Size.sign).background(Over.bar, Radius.play), contentAlignment = Alignment.Center) { Icon(Glyphs.Play, null, Modifier.size(Size.icon), tint = Over.text) }
+      } else {
+        Icon(if (gone) Glyphs.Download else if (one.sound) Glyphs.Headphones else Glyphs.Movie, null, Modifier.size(Size.icon), tint = colours.muted)
+      }
+      From(from, Modifier.align(Alignment.BottomStart).padding(Space.s))
     }
     Column(Modifier.weight(1f)) {
-      Text(remember(one.name) { Names.of(one.name).label }, color = if (gone) colours.muted else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(remember(one.name) { Names.of(one.name).label }, style = Type.body.strong, color = if (gone) colours.muted else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Text(if (gone) tr("No longer on your phone. Tap to download it again.") else one.trouble ?: tr("Saved, {0}", about), style = Type.caption, color = colours.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Box {
@@ -241,24 +257,25 @@ internal fun GoingRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit, on
     Stage.FAILED -> one.trouble ?: tr("It didn't work.")
     Stage.DONE -> ""
   }
-  Column(
-    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = tr("Remove"), onLongClick = onRemove, onClick = onOpen).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
-    verticalArrangement = Arrangement.spacedBy(Space.xs),
+  Row(
+    Modifier.padding(horizontal = Space.l).padding(bottom = Space.s).fillMaxWidth().clip(Radius.control).background(colours.raised)
+      .combinedClickable(onLongClickLabel = tr("Remove"), onLongClick = onRemove, onClick = onOpen).padding(start = Space.m, end = Space.s, top = Space.m, bottom = Space.m),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = Size.touch), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f).padding(end = Space.s)) {
-        Text(remember(one.name) { Names.of(one.name).label }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(said, style = Type.caption, color = if (one.stage == Stage.FAILED) colours.error else colours.muted)
-      }
-      when (one.stage) {
-        Stage.PAUSED -> Tap(Glyphs.Download, tr("Resume")) { App.app.downloads.goOn(one.id) }
-        Stage.FAILED -> Tap(Glyphs.Replay, tr("Try again")) { App.app.downloads.goOn(one.id) }
-        Stage.WAITING -> if (waits) Tap(Glyphs.Download, tr("Download now anyway")) { App.app.downloads.goAnyway(one.id) } else Tap(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
-        else -> Tap(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
-      }
-      Tap(Glyphs.Close, tr("Stop"), tint = colours.muted, onClick = onRemove)
+    val from = one.page?.let(Pages::nameOf)?.takeIf { Logos.of(it) != null }
+    if (from != null) From(from, size = Size.sign) else Sign(if (one.sound) Glyphs.Music else Glyphs.Download, Hue.BLUE)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Text(remember(one.name) { Names.of(one.name).label }, style = Type.body.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (going || one.stage == Stage.PAUSED) Progress(part)
+      Text(said, style = Type.caption, color = if (one.stage == Stage.FAILED) colours.error else colours.muted)
     }
-    if (going || one.stage == Stage.PAUSED) Progress(part, Modifier.padding(end = Space.m))
+    when (one.stage) {
+      Stage.PAUSED -> Round(Glyphs.Download, tr("Resume")) { App.app.downloads.goOn(one.id) }
+      Stage.FAILED -> Round(Glyphs.Replay, tr("Try again")) { App.app.downloads.goOn(one.id) }
+      Stage.WAITING -> if (waits) Round(Glyphs.Download, tr("Download now anyway")) { App.app.downloads.goAnyway(one.id) } else Round(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
+      else -> Round(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
+    }
+    Tap(Glyphs.Close, tr("Stop"), tint = colours.muted, onClick = onRemove)
   }
 }
 

@@ -70,19 +70,19 @@ internal fun KidsSetup(folders: List<Folder>, onBack: () -> Unit) {
           .heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
       ) {
-        Thumb(folder.videos.first(), Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art))
+        Thumb(folder.videos.first(), Modifier.width(Size.thumbSmall).aspectRatio(16f / 10f).clip(Radius.small))
         Column(Modifier.weight(1f)) {
-          Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(folder.name, style = Type.body.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
           Text(videos(folder.videos.size), style = Type.caption, color = colours.muted)
         }
-        Box(Modifier.size(Size.icon).clip(Radius.art).background(if (on) colours.accent else colours.high), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(Size.icon).clip(Radius.play).background(if (on) colours.accent else colours.high), contentAlignment = Alignment.Center) {
           if (on) Icon(Glyphs.Check, null, Modifier.size(Size.iconSmall), tint = colours.onAccent)
         }
       }
     }
     whole("start") {
       Column {
-        Solid(tr("Start kids mode"), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = chosen.isNotEmpty()) {
+        Solid(tr("Start kids mode"), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = chosen.isNotEmpty(), plays = true) {
           // Otherwise nobody could end it, or everybody
           if (mayLock(context)) change { it.copy(on = true) }
         }
@@ -114,12 +114,12 @@ internal fun KidsHome() {
       GridCells.Adaptive(Size.card - Space.xxl), Modifier.fillMaxSize(), contentPadding = spacing(), horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.l),
     ) {
       whole("title") {
-        Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.m, top = Space.m), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text(tr("Videos"), style = Type.display)
             rest?.let { Text(left(it), style = Type.label, color = colours.muted) }
           }
-          Tap(Glyphs.Lock, tr("End kids mode")) { if (unlock != null) unlock() else change { it.copy(on = false) } }
+          Round(Glyphs.Lock, tr("End kids mode"), ground = colours.raised) { if (unlock != null) unlock() else change { it.copy(on = false) } }
         }
       }
       when {

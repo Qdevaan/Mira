@@ -144,6 +144,24 @@ fun Modifier.magnetic(): Modifier {
   }
 }
 
+/** Gives way a little under a finger, as something soft does. Only watches: the tap is somebody else's. */
+@Composable
+fun Modifier.presses(): Modifier {
+  var down by remember { mutableStateOf(false) }
+  val deep by animateFloatAsState(if (down) 1f else 0f, if (down) Motion.settle() else Motion.loose(), label = "pressed")
+  return pointerInput(Unit) {
+    awaitEachGesture {
+      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      down = true
+      while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.none { it.pressed }) break
+      down = false
+    }
+  }.graphicsLayer {
+    scaleX = 1f - 0.04f * deep
+    scaleY = scaleX
+  }
+}
+
 /** Goes flat for a moment when it lands. [on] is what changes. */
 @Composable
 internal fun Modifier.squashes(on: Boolean): Modifier {
@@ -190,7 +208,7 @@ fun Hold(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
   val turned = LocalLayoutDirection.current == LayoutDirection.Rtl
   val words = if (hint) tr("Keep holding") else text
   Box(
-    modifier.clip(Radius.control).background(ground).clearAndSetSemantics {
+    modifier.clip(Radius.play).background(ground).clearAndSetSemantics {
       role = Role.Button
       contentDescription = text
       onClick {
@@ -236,7 +254,7 @@ fun Hold(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
 @Composable
 private fun HoldWords(text: String, icon: ImageVector?, ink: Color, modifier: Modifier = Modifier) {
   Row(
-    modifier.fillMaxWidth().heightIn(min = Size.touch).padding(horizontal = Space.xl, vertical = Space.m),
+    modifier.fillMaxWidth().heightIn(min = Size.button).padding(horizontal = Space.xl, vertical = Space.m),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
   ) {
     if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
@@ -280,7 +298,7 @@ fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modif
     }
   }
   Box(
-    modifier.heightIn(min = Size.touch).semantics {
+    modifier.heightIn(min = Size.button).semantics {
       if (part != null) {
         contentDescription = saying
         progressBarRangeInfo = if (unknown) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(part, 0f..1f)
@@ -289,7 +307,7 @@ fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modif
     contentAlignment = Alignment.Center,
   ) {
     Box(
-      Modifier.fillMaxWidth().height(lerp(Size.touch, Size.progressHeld, thin)).clip(if (thin < 0.5f) Radius.control else Radius.play).background(ground).drawBehind {
+      Modifier.fillMaxWidth().height(lerp(Size.button, Size.line, thin)).clip(Radius.play).background(ground).drawBehind {
         if (thin == 0f) return@drawBehind
         if (unknown) drawRect(accent, Offset(size.width * (run * 1.4f - 0.4f), 0f), Area(size.width * 0.4f, size.height)) else drawRect(accent, size = Area(size.width * far, size.height))
       }.then(if (part == null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick) else Modifier),
@@ -337,7 +355,7 @@ fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.()
     AnimatedVisibility(
       there, enter = fadeIn(tween(Motion.QUICK)) + scaleIn(Motion.spring(), 0.6f, origin.value), exit = fadeOut(tween(Motion.QUICK)) + scaleOut(tween(Motion.QUICK), 0.8f, origin.value),
     ) {
-      Column(Modifier.widthIn(max = Size.menu).clip(Radius.control).background(colours.high).verticalScroll(rememberScrollState()).padding(Space.xs), content = content)
+      Column(Modifier.padding(Space.xs).widthIn(max = Size.menu).lifted(Radius.control).clip(Radius.control).background(colours.high).verticalScroll(rememberScrollState()).padding(Space.s), content = content)
     }
   }
 }
@@ -346,10 +364,10 @@ fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.()
 @Composable
 fun MenuRow(text: String, icon: ImageVector? = null, chosen: Boolean? = null, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clip(Radius.control).clickable(role = if (chosen != null) Role.RadioButton else Role.Button, onClick = onClick).heightIn(min = Size.touch).padding(horizontal = Space.m, vertical = Space.s),
+    Modifier.fillMaxWidth().clip(Radius.art).clickable(role = if (chosen != null) Role.RadioButton else Role.Button, onClick = onClick).heightIn(min = Size.touch).padding(horizontal = Space.m, vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = if (chosen == true) colours.accent else colours.muted)
+    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = if (chosen == true) colours.accent else colours.text)
     Text(text, Modifier.weight(1f, fill = false), color = if (chosen == true) colours.accent else colours.text, style = if (chosen == true) Type.body.strong else Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (chosen == true) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent)
   }

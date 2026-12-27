@@ -95,7 +95,7 @@ fun LineCard(line: Line, player: Player, modifier: Modifier = Modifier) {
       wordsOf(line.text).forEach { (piece, isWord) ->
         Text(
           piece,
-          Modifier.clip(Radius.art).then(if (isWord) Modifier.clickable(role = Role.Button) { lookUp(context, piece) } else Modifier)
+          Modifier.clip(Radius.small).then(if (isWord) Modifier.clickable(role = Role.Button) { lookUp(context, piece) } else Modifier)
             .padding(horizontal = Space.xs, vertical = Space.s),
           color = Over.text, style = Type.title,
         )

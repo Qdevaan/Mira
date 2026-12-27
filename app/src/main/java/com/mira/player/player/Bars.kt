@@ -53,12 +53,12 @@ data class Bars(val left: Float, val top: Float, val right: Float, val bottom: F
 
 /** Looks at some pictures of the video until it is clear which edges are always black. Then they are cut off. */
 @Composable
-fun FindBars(video: String?, aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, Bitmap) -> Boolean, onFound: (Bars) -> Unit) {
+fun FindBars(video: String?, aspect: Float, screen: IntSize, lift: Float, playing: Boolean, copy: suspend (Rect, Bitmap) -> Boolean, onFound: (Bars) -> Unit) {
   val take by rememberUpdatedState(copy)
   val found by rememberUpdatedState(onFound)
-  LaunchedEffect(video, playing, screen) {
+  LaunchedEffect(video, playing, screen, lift) {
     if (!playing || screen.width == 0 || screen.height == 0) return@LaunchedEffect
-    val place = placeOf(aspect, screen)
+    val place = placeOf(aspect, screen, lift)
     val small = Bitmap.createBitmap(Bars.SIZE, Bars.SIZE, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(Bars.SIZE * Bars.SIZE)
     var all: Bars? = null

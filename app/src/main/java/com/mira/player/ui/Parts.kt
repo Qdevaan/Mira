@@ -1,24 +1,14 @@
 package com.mira.player.ui
 
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextIndent
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.rotate
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,8 +16,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,21 +34,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as GeometrySize
@@ -68,9 +58,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -79,12 +71,18 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.offset
 import com.mira.player.held
 import com.mira.player.tr
 import kotlin.math.abs
@@ -102,22 +100,33 @@ fun Tap(icon: ImageVector, text: String, modifier: Modifier = Modifier, tint: Co
   }
 }
 
-/** The one round thing, and the one in the accent's colour. */
+/** The same on a round ground, for what stands alone on a page. */
 @Composable
-fun PlayButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, size: Dp = Size.play, onClick: () -> Unit) {
-  val haptic = LocalHapticFeedback.current
+fun Round(icon: ImageVector, text: String, modifier: Modifier = Modifier, size: Dp = Size.touch, ground: Color = colours.high, ink: Color = colours.text, enabled: Boolean = true, onClick: () -> Unit) {
   Box(
-    modifier.magnetic().size(size).clip(Radius.play).background(colours.accent).clickable(role = Role.Button) {
+    modifier.magnetic().size(maxOf(size, Size.touch)).clip(Radius.play).clickable(enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center,
+  ) {
+    Box(Modifier.size(size).background(ground, Radius.play), contentAlignment = Alignment.Center) { Icon(icon, text, Modifier.size(Size.icon), tint = ink) }
+  }
+}
+
+/** The one round thing, and the one in the accent's colour. While a video [runs], its corners come out. */
+@Composable
+fun PlayButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, size: Dp = Size.play, runs: Boolean = false, onClick: () -> Unit) {
+  val haptic = LocalHapticFeedback.current
+  val part by animateFloatAsState(if (runs) 1f else 0f, Motion.spring(), label = "corners")
+  Box(
+    modifier.magnetic().size(size).clip(Radius.running(part.coerceIn(0f, 1f))).background(colours.accent).clickable(role = Role.Button) {
       haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
       onClick()
     },
     contentAlignment = Alignment.Center,
-  ) { Icon(icon, text, Modifier.size(size / 2), tint = colours.onAccent) }
+  ) { Icon(icon, text, Modifier.size(size * 0.45f), tint = colours.onAccent) }
 }
 
 /** The words on a button. They stay on one line: where there is no room, they get smaller, and are cut off only at the very end. */
 @Composable
-internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier, style: TextStyle = Type.label.strong) =
+internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier, style: TextStyle = Type.body.strong) =
   Text(text, modifier.fits(), color = ink, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 
 private fun Modifier.fits() = layout { words, room ->
@@ -165,13 +174,13 @@ fun Quoted(text: String) {
 
 private const val MARKS = "\"“”„«»‹›‘’"
 
-/** What one most likely wants to do here. One on a screen. [plays] gives it the accent's colour. */
+/** What one most likely wants to do here. One on a screen. [plays] is for what begins a video or a download. */
 @Composable
 fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, plays: Boolean = false, onClick: () -> Unit) {
   val ground = if (!enabled) colours.high else if (plays) colours.accent else colours.text
   val ink = if (!enabled) colours.muted else if (plays) colours.onAccent else colours.background
   Row(
-    modifier.heightIn(min = Size.touch).clip(Radius.control).background(ground).clickable(enabled, role = Role.Button, onClick = onClick)
+    modifier.presses().heightIn(min = Size.button).clip(Radius.play).background(ground).clickable(enabled, role = Role.Button, onClick = onClick)
       .padding(horizontal = Space.xl, vertical = Space.m),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
   ) {
@@ -184,52 +193,65 @@ fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null
 @Composable
 fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
   Box(
-    (if (LocalEdge.current == Dp.Hairline) modifier.flush() else modifier).heightIn(min = Size.touch).clip(Radius.control)
+    (if (LocalEdge.current == Dp.Hairline) modifier.flush() else modifier).heightIn(min = Size.touch).clip(Radius.play)
       .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
     contentAlignment = Alignment.Center,
-  ) { Name(text, if (enabled) colours.text else colours.muted) }
+  ) { Name(text, if (enabled) colours.accent else colours.muted, style = Type.label.strong) }
 }
 
 // To choose
 
 @Composable
 private fun Switch(on: Boolean) {
-  val place by animateFloatAsState(if (on) 1f else 0f, Motion.settle(), label = "switch")
+  val place by animateFloatAsState(if (on) 1f else 0f, Motion.spring(), label = "switch")
   val ground by animateColorAsState(if (on) colours.accent else colours.high, tween(Motion.QUICK), label = "ground")
   val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
   Box(Modifier.size(Size.switchWidth, Size.switchHeight).clip(Radius.play).background(ground).padding(Space.xs)) {
     Box(
       Modifier.graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.knob - Space.s).toPx() }.squashes(on).size(Size.knob)
-        .background(if (on) colours.onAccent else colours.muted, Radius.play),
+        .background(if (on) colours.onAccent else colours.text, Radius.play),
     )
   }
 }
 
 @Composable
-private fun Said(title: String, detail: String, modifier: Modifier = Modifier, chosen: Boolean = false) {
+private fun Said(title: String, detail: String, modifier: Modifier = Modifier, chosen: Boolean = false, strong: Boolean = false) {
   Column(modifier) {
-    Text(title, color = if (chosen) colours.accent else colours.text, style = if (chosen) Type.body.strong else Type.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(title, color = if (chosen) colours.accent else colours.text, style = if (chosen || strong) Type.body.strong else Type.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
     if (detail.isNotEmpty()) Text(detail, style = Type.caption, color = colours.muted)
   }
 }
 
-/** How far rows and texts stand from the side. A question has an edge of its own, and what is in it begins where its title begins. */
+/** A sign on a coloured place of its own. By its colour, one finds a thing again before one has read its name. */
+@Composable
+fun Sign(icon: ImageVector, hue: Hue, modifier: Modifier = Modifier) {
+  Box(modifier.size(Size.sign).background(hue.colour, Radius.small), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(Size.icon), tint = Hue.ink) }
+}
+
+/** How far cards and texts stand from the side. */
 internal val LocalEdge = staticCompositionLocalOf { Space.l }
 
-@Composable
-private fun Modifier.row() = heightIn(min = Size.touch).padding(horizontal = LocalEdge.current, vertical = Space.s)
+/** Whether rows lie on a card, which then has the edge. */
+internal val LocalOnCard = staticCompositionLocalOf { false }
 
 @Composable
-fun OnOff(title: String, detail: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
+private fun Modifier.row(high: Dp = Size.button) = heightIn(min = high).padding(horizontal = if (LocalOnCard.current) Space.l else LocalEdge.current, vertical = Space.s)
+
+/** Where the words of a row begin. */
+private fun indentOf(icon: ImageVector?): Dp = if (icon == null) Space.l else Space.l + Size.sign + Space.m
+
+@Composable
+fun OnOff(title: String, detail: String = "", on: Boolean, icon: ImageVector? = null, hue: Hue = Hue.SLATE, onChange: (Boolean) -> Unit) {
   val haptic = LocalHapticFeedback.current
   Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
+    Modifier.onCard(indentOf(icon)).fillMaxWidth().toggleable(on, role = Role.Switch) {
       haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
       onChange(it)
-    }.row(),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+    }.row(if (icon != null) Size.row else Size.button),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    Said(title, detail, Modifier.weight(1f))
+    if (icon != null) Sign(icon, hue)
+    Said(title, detail, Modifier.weight(1f), strong = icon != null)
     Switch(on)
   }
 }
@@ -237,33 +259,35 @@ fun OnOff(title: String, detail: String = "", on: Boolean, onChange: (Boolean) -
 @Composable
 fun Choice(title: String, detail: String = "", chosen: Boolean, onChoose: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).row(),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+    Modifier.onCard().fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).row(),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
     Said(title, detail, Modifier.weight(1f), chosen)
-    if (chosen) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent)
+    // Its place stays, so that no text breaks in another way
+    if (chosen) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent) else Spacer(Modifier.size(Size.icon))
   }
 }
 
 /** Leads somewhere, or does something at once. */
 @Composable
-fun Goes(title: String, detail: String = "", icon: ImageVector? = null, onClick: () -> Unit) = Goes(title, detail, icon, open = false, onClick)
+fun Goes(title: String, detail: String = "", icon: ImageVector? = null, hue: Hue = Hue.SLATE, onClick: () -> Unit) = Goes(title, detail, icon, hue, open = false, onClick)
 
 @Composable
-private fun Goes(title: String, detail: String, icon: ImageVector?, open: Boolean, onClick: () -> Unit) {
+private fun Goes(title: String, detail: String, icon: ImageVector?, hue: Hue, open: Boolean, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).row(),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+    Modifier.onCard(indentOf(icon)).fillMaxWidth().clickable(role = Role.Button, onClick = onClick).row(if (icon != null) Size.row else Size.button),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
-    Said(title, detail, Modifier.weight(1f))
-    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon).rotate(if (!open) 0f else if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f), tint = colours.muted)
+    if (icon != null) Sign(icon, hue)
+    Said(title, detail, Modifier.weight(1f), strong = icon != null)
+    val way by animateFloatAsState(if (!open) 0f else if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f, tween(Motion.NORMAL), label = "arrow")
+    Icon(Glyphs.Chevron, null, Modifier.size(Size.iconSmall).rotate(way), tint = colours.muted)
   }
 }
 
 @Composable
 fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.onCard().fillMaxWidth().heightIn(min = Size.button).padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f))
     Tap(Glyphs.Remove, tr("Less: {0}", title), onClick = onLess)
     Text(held(value), Modifier.widthIn(min = Size.time), style = Type.label.strong, textAlign = TextAlign.Center)
@@ -277,17 +301,18 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
   val haptic = LocalHapticFeedback.current
   val change by rememberUpdatedState(onChange)
   val now by rememberUpdatedState(value)
-  val ink = if (value == rest) colours.muted else colours.accent
+  val accent = colours.accent
+  val onAccent = colours.onAccent
   val ground = colours.high
   // More is where the reading goes to
   val turned = LocalLayoutDirection.current == LayoutDirection.Rtl
-  Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.s)) {
+  Column(Modifier.onCard().fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(title, Modifier.weight(1f))
-      Text(held(text), color = ink, style = Type.label.strong)
+      Text(held(text), color = if (value == rest) colours.muted else colours.accent, style = Type.label.strong)
     }
     Canvas(
-      Modifier.fillMaxWidth().height(Size.touch).semantics {
+      Modifier.fillMaxWidth().height(Size.slide).clip(Radius.play).background(ground).semantics {
         contentDescription = title
         stateDescription = text
         progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat())
@@ -311,14 +336,18 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
         }
       },
     ) {
-      fun x(at: Int) = size.width * (if (turned) range.last - at else at - range.first) / (range.last - range.first)
-      val line = Size.progress.toPx()
-      val top = (size.height - line) / 2
-      val round = CornerRadius(line / 2)
-      drawRoundRect(ground, Offset(0f, top), GeometrySize(size.width, line), round)
-      drawRoundRect(ink, Offset(minOf(x(rest), x(value)), top), GeometrySize(abs(x(value) - x(rest)), line), round)
-      val knob = Size.knob.toPx() / 2
-      drawCircle(ink, knob, Offset(x(value).coerceIn(knob, size.width - knob), size.height / 2))
+      // The bar stands at the end of what is filled, and always inside
+      val bar = Size.bar.toPx()
+      val end = size.height / 2
+      val part = (value - range.first).toFloat() / (range.last - range.first)
+      val at = end + (size.width - end * 2) * part
+      fun x(from: Float, wide: Float) = if (turned) size.width - from - wide else from
+      drawRoundRect(accent, Offset(x(0f, at + end), 0f), GeometrySize(at + end, size.height), CornerRadius(end))
+      // Where it rests, if that isn't at the beginning
+      val still = end + (size.width - end * 2) * (rest - range.first) / (range.last - range.first)
+      if (rest > range.first && rest < range.last && value != rest) drawCircle(if (still < at) onAccent else accent, bar / 2, Offset(if (turned) size.width - still else still, size.height / 2), alpha = 0.6f)
+      val high = Size.barHigh.toPx()
+      drawRoundRect(onAccent, Offset(x(at - bar / 2, bar), (size.height - high) / 2), GeometrySize(bar, high), CornerRadius(bar / 2))
     }
   }
 }
@@ -327,9 +356,9 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
 @Composable
 fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
   var choosing by remember { mutableStateOf(false) }
-  Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty(), null, choosing) { choosing = !choosing }
-  AnimatedVisibility(choosing, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
-    Column(Modifier.background(colours.high)) {
+  Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty(), null, Hue.SLATE, choosing) { choosing = !choosing }
+  AnimatedVisibility(choosing, Modifier.onCard(), enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
+    Column(Modifier.background(colours.high.copy(alpha = 0.5f))) {
       answers.forEach { (answer, text) ->
         Choice(text, chosen = answer == chosen) {
           onChoose(answer)
@@ -342,7 +371,7 @@ fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose:
 
 /** A few short answers side by side, on more than one line if the words need the room. A pill glides to the chosen one. */
 @Composable
-fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, ground: Color = colours.raised, onChoose: (T) -> Unit) {
   val measurer = rememberTextMeasurer()
   val density = LocalDensity.current
   val style = Type.label.strong
@@ -351,7 +380,7 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
     val space = with(density) { (Space.s * 2).toPx() }
     answers.maxOfOrNull { (_, text) -> measurer.measure(held(text), style, maxLines = 1, softWrap = false).size.width + space } ?: 0f
   }
-  BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+  BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = LocalEdge.current)) {
     val each = sideBySide(answers.size, widest, constraints.maxWidth.toFloat())
     val wide = maxWidth / each
     val at = answers.indexOfFirst { it.first == chosen }
@@ -362,13 +391,13 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
     val there by animateFloatAsState(if (at >= 0) 1f else 0f, tween(Motion.QUICK), label = "chosen")
     val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val pill = colours.accent
-    Box(Modifier.fillMaxWidth().clip(if (answers.size > each) Radius.control else Radius.play).background(colours.high)) {
+    Box(Modifier.fillMaxWidth().clip(if (answers.size > each) Radius.control else Radius.play).background(ground)) {
       Box(
         Modifier.size(wide, Size.track).graphicsLayer {
           translationX = towards * place.x * wide.toPx()
           translationY = place.y * Size.track.toPx()
           alpha = there
-        }.padding(Space.xs).background(pill, if (answers.size > each) Radius.art else Radius.play),
+        }.padding(Space.xs).background(pill, Radius.play),
       )
       Column {
         answers.chunked(each).forEach { some ->
@@ -382,7 +411,7 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
                   onChoose(answer)
                 }.padding(horizontal = Space.xs),
                 contentAlignment = Alignment.Center,
-              ) { Text(held(text), color = ink, style = if (on) Type.label.strong else Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+              ) { Text(held(text), color = ink, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             repeat(each - some.size) { Spacer(Modifier.weight(1f)) }
           }
@@ -409,18 +438,20 @@ private fun Whole(text: String, ink: Color, style: TextStyle) = BoxWithConstrain
   Text(text, color = ink, style = fitting, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
 }
 
-/** An icon with its name below. */
+/** An icon on a round place, with its name below. What is on takes the accent, and its corners come out. */
 @Composable
 fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, toggles: Boolean = false, onClick: () -> Unit) {
+  val part by animateFloatAsState(if (on) 1f else 0f, Motion.spring(), label = "corners")
+  val ground by animateColorAsState(if (on) colours.accent else colours.high, tween(Motion.QUICK), label = "ground")
   Column(
-    // What is on stands on a ground of its own, not only in another colour
-    modifier.padding(horizontal = Space.xs).heightIn(min = Size.play).clip(Radius.control).background(if (on) colours.high else Color.Transparent)
-      .then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(vertical = Space.s, horizontal = Space.xs),
-    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
+    modifier.clip(Radius.art).then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
+      .padding(vertical = Space.s, horizontal = Space.xs),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs + Space.xs / 2),
   ) {
-    val ink = if (on) colours.accent else colours.text
-    Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Whole(text, ink, (if (on) Type.caption.strong else Type.caption).atMost(1.3f))
+    Box(Modifier.size(Size.quick).background(ground, Radius.pressed(part.coerceIn(0f, 1f))), contentAlignment = Alignment.Center) {
+      Icon(icon, null, Modifier.size(Size.icon), tint = if (on) colours.onAccent else colours.text)
+    }
+    Whole(text, colours.text, (if (on) Type.caption.strong else Type.caption).atMost(1.3f))
   }
 }
 
@@ -429,35 +460,36 @@ fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boo
 /** Over a group of settings. */
 @Composable
 fun Heading(text: String) {
-  Text(text, Modifier.padding(start = Space.l, end = Space.l, top = Space.xl, bottom = Space.xs).semantics { heading() }, style = Type.label.strong, color = colours.muted)
+  Text(text, Modifier.padding(start = LocalEdge.current + Space.s, end = LocalEdge.current, top = Space.xl, bottom = Space.s).semantics { heading() }, style = Type.body.strong)
 }
 
 /** Over a part of a page, with how many there are. With [onOpen] it leads to all of them. */
 @Composable
 fun Section(text: String, count: Int? = null, onOpen: (() -> Unit)? = null) {
   Row(
-    Modifier.fillMaxWidth().padding(top = Space.l).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).heightIn(min = Size.touch).padding(horizontal = Space.l),
-    verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().padding(top = Space.l).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).heightIn(min = Size.touch).padding(start = Space.xl, end = Space.xl),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
   ) {
     Text(text, Modifier.weight(1f).semantics { heading() }, style = Type.title)
     if (count != null) Text("$count", style = Type.label, color = colours.muted)
-    if (onOpen != null) Icon(Glyphs.Chevron, null, Modifier.size(Size.icon), tint = colours.muted)
+    if (onOpen != null) Icon(Glyphs.Chevron, null, Modifier.size(Size.iconSmall), tint = colours.muted)
   }
 }
 
-/** Ways to somewhere, side by side: a place of the same size for each, its sign, and its name below. [says] is what a screen reader reads. */
+/** Ways to other apps' pages, side by side: each sign in the colours by which one knows it, and its name below. [says] is what a screen reader reads. */
 @Composable
 fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) -> String, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
-  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     names.forEach { name ->
+      val (ground, ink) = doorOf(name)
       Column(
-        Modifier.weight(1f).clip(Radius.control).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s),
+        Modifier.width(Size.door).presses().clip(Radius.door).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs + Space.xs / 2),
       ) {
-        Box(Modifier.fillMaxWidth().height(Size.play).background(colours.raised, Radius.control), contentAlignment = Alignment.Center) {
-          sign(name)?.let { Icon(it, null, Modifier.size(Size.icon), tint = colours.text) }
+        Box(Modifier.size(Size.door).background(ground, Radius.door), contentAlignment = Alignment.Center) {
+          sign(name)?.let { Icon(it, null, Modifier.size(Size.iconLarge), tint = ink) }
         }
-        Name(name, colours.muted, style = Type.caption.strong)
+        Name(name, colours.text, style = Type.caption)
       }
     }
   }
@@ -465,22 +497,26 @@ fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) ->
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier) {
-  Text(text, modifier.padding(horizontal = LocalEdge.current, vertical = Space.s), style = Type.label, color = colours.muted)
+  Text(text, modifier.padding(horizontal = LocalEdge.current.let { if (it == Dp.Hairline) it else it + Space.s }, vertical = Space.s), style = Type.label, color = colours.muted)
 }
 
+/** The way back, and below it the name of the page, as large as on the first pages. */
 @Composable
-fun PageTitle(text: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
-  Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-    Tap(Glyphs.Back, tr("Back"), onClick = onBack)
-    Text(text, Modifier.weight(1f).padding(horizontal = Space.xs).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    end()
+fun PageTitle(text: String, onBack: (() -> Unit)?, end: @Composable () -> Unit = {}) {
+  Column(Modifier.fillMaxWidth().padding(bottom = Space.s)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.button).padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
+      if (onBack != null) Round(Glyphs.Back, tr("Back"), ground = colours.raised, onClick = onBack)
+      Spacer(Modifier.weight(1f))
+      end()
+    }
+    Text(text, Modifier.padding(start = Space.xl, end = Space.xl, top = Space.xs).semantics { heading() }, style = Type.display.atMost(1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
 
-/** How far a video has gone. Below its picture, never on it. */
+/** How far something has gone. */
 @Composable
-fun Progress(part: Float, modifier: Modifier = Modifier) {
-  Box(modifier.fillMaxWidth().height(Size.progress).clip(Radius.play).background(colours.high)) {
+fun Progress(part: Float, modifier: Modifier = Modifier, rest: Color = colours.high) {
+  Box(modifier.fillMaxWidth().height(Size.progress).clip(Radius.play).background(rest)) {
     Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).height(Size.progress).clip(Radius.play).background(colours.accent))
   }
 }
@@ -491,12 +527,12 @@ fun Progress(part: Float, modifier: Modifier = Modifier) {
 @Composable
 fun Field(
   text: String, hint: String, modifier: Modifier = Modifier, icon: ImageVector? = null, label: Boolean = false, secret: Boolean = false,
-  keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, inner: Modifier = Modifier, clears: Boolean = true, onChange: (String) -> Unit,
+  keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, inner: Modifier = Modifier, clears: Boolean = true, ground: Color = colours.raised, end: (@Composable () -> Unit)? = null, onChange: (String) -> Unit,
 ) {
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-    if (label) Text(hint, style = Type.caption, color = colours.muted)
+    if (label) Text(hint, Modifier.padding(start = Space.s), style = Type.label.strong)
     Row(
-      Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(Radius.play).background(colours.high).padding(start = if (icon == null) Space.l else Space.m),
+      Modifier.fillMaxWidth().heightIn(min = Size.button).clip(Radius.play).background(ground).padding(start = if (icon == null) Space.xl else Space.l),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
       if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
@@ -508,37 +544,27 @@ fun Field(
           visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         )
       }
-      if (text.isNotEmpty() && clears) Tap(Glyphs.Close, tr("Clear"), tint = colours.muted) { onChange("") } else Box(Modifier.width(Space.xs))
+      if (text.isNotEmpty() && clears) Tap(Glyphs.Close, tr("Clear"), tint = colours.muted) { onChange("") } else if (end == null) Box(Modifier.width(Space.xl))
+      end?.invoke()
     }
   }
 }
 
-/** A question. [no] is the way out that changes nothing. What is [final] can't be undone, so its button has to be held. */
+/** A question. [no] is the way out that changes nothing. What is [final] can't be undone, so its button has to be held. It [stays] where the answer takes a while. */
 @Composable
 fun Question(
-  title: String, onClose: () -> Unit, yes: String, onYes: () -> Unit, no: String? = null, busy: Boolean = false, ready: Boolean = true, final: Boolean = false, content: @Composable ColumnScope.() -> Unit,
-) {
-  AlertDialog(
-    { if (!busy) onClose() },
-    confirmButton = {
-      if (final) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-          Hold(yes, Modifier.fillMaxWidth(), onAsk = onYes, onDone = onYes)
-          if (no != null) Quiet(no, onClick = onClose)
-        }
-      } else {
-        Solid(yes, enabled = ready && !busy, onClick = onYes)
-      }
-    },
-    dismissButton = no?.takeIf { !final }?.let { { Quiet(it, enabled = !busy, onClick = onClose) } },
-    title = { Text(title, style = Type.title, color = colours.text) },
-    text = {
-      CompositionLocalProvider(LocalEdge provides Dp.Hairline) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
-      }
-    },
-    shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline,
-  )
+  title: String, onClose: () -> Unit, yes: String, onYes: () -> Unit, no: String? = null, busy: Boolean = false, ready: Boolean = true, final: Boolean = false, stays: Boolean = false,
+  content: @Composable () -> Unit,
+) = Sheet(title, { if (!busy) onClose() }, foot = { leave ->
+  val done = { if (stays) onYes() else leave(onYes) }
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    if (final) Hold(yes, Modifier.fillMaxWidth(), onAsk = done, onDone = done) else Solid(yes, Modifier.fillMaxWidth(), enabled = ready && !busy, plays = true, onClick = done)
+    if (no != null) Quiet(no, Modifier.fillMaxWidth(), enabled = !busy) { leave(onClose) }
+  }
+}) {
+  CompositionLocalProvider(LocalEdge provides Dp.Hairline) {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { Grouped(edge = Space.m, margin = Space.xl, gap = Space.m) { content() } }
+  }
 }
 
 // What a screen shows while it has nothing to show
@@ -547,13 +573,13 @@ fun Question(
 @Composable
 fun Instead(icon: ImageVector, text: String, modifier: Modifier = Modifier, detail: String? = null, action: String? = null, onAction: () -> Unit = {}) {
   Column(
-    modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
+    modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(Space.s),
   ) {
-    Icon(icon, null, Modifier.size(Size.iconLarge), tint = colours.muted)
-    Text(text, Modifier.widthIn(max = Size.reading).padding(top = Space.s), style = Type.body.strong, textAlign = TextAlign.Center)
+    Box(Modifier.size(Size.playLarge).background(colours.raised, Radius.control), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(Size.iconLarge), tint = colours.accent) }
+    Text(text, Modifier.widthIn(max = Size.reading).padding(top = Space.m), style = Type.title, textAlign = TextAlign.Center)
     if (detail != null) Text(detail, Modifier.widthIn(max = Size.reading), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
-    if (action != null) Solid(action, Modifier.padding(top = Space.l), onClick = onAction)
+    if (action != null) Solid(action, Modifier.padding(top = Space.l), plays = true, onClick = onAction)
   }
 }
 
@@ -569,7 +595,7 @@ private const val MIDDLE = 0.6f
 
 /** Where something will be in a moment. It stands still: it is mostly gone before one could see it move. */
 @Composable
-fun Bone(modifier: Modifier) = Box(modifier.clip(Radius.art).background(colours.high))
+fun Bone(modifier: Modifier) = Box(modifier.clip(Radius.small).background(colours.raised))
 
 /** A line of text that isn't there yet. */
 @Composable

@@ -4,10 +4,8 @@ import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +52,7 @@ import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.strong
 
-/** A line in pieces, one for each chapter. */
+/** A line in pieces, one for each chapter. It gets thick under a finger, and needs no knob for that. */
 @Composable
 fun Timeline(
   positionMs: Long,
@@ -69,8 +67,7 @@ fun Timeline(
   /** What is still to come. */
   rest: Color = Over.rest,
 ) {
-  val thickness by animateDpAsState(if (dragging) Sizes.progressHeld else Sizes.progress, tween(Motion.QUICK), label = "thickness")
-  val knob by animateDpAsState(if (dragging) Sizes.playheadHeld else Sizes.playhead, tween(Motion.QUICK), label = "playhead")
+  val thickness by animateDpAsState(if (dragging) Sizes.progressHeld else Sizes.line, Motion.spring(), label = "thickness")
   val color = colours.accent
   val haptic = LocalHapticFeedback.current
   // A finger feels where a chapter begins
@@ -130,8 +127,6 @@ fun Timeline(
       val done = minOf(here, to)
       if (done > from) drawRoundRect(color, Offset(from, top), Size(done - from, height), round)
     }
-    val half = knob.toPx() / 2
-    drawCircle(color, half, Offset(here.coerceIn(half, (size.width - half).coerceAtLeast(half)), size.height / 2))
   }
 }
 
@@ -172,10 +167,10 @@ fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect
             }
           }
         },
-        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art).border(Sizes.hair, Over.text, Radius.art),
+        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art),
       )
       Column(
-        Modifier.padding(top = Space.xs).background(Over.bar, Radius.art).padding(horizontal = Space.s, vertical = Space.xs),
+        Modifier.padding(top = Space.s).background(Over.bar, Radius.small).padding(horizontal = Space.m, vertical = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(clock(atMs), color = Over.text, style = Type.label.strong)

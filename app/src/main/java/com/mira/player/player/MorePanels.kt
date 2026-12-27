@@ -1,15 +1,5 @@
 package com.mira.player.player
 
-import com.mira.player.tr
-import com.mira.player.ui.DecodingSettings
-import com.mira.player.ui.MoreOrLess
-import com.mira.player.ui.Pick
-import com.mira.player.ui.PictureTaste
-import com.mira.player.ui.Quiet
-import com.mira.player.ui.Slide
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -31,15 +21,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Comfort
+import com.mira.player.tr
 import com.mira.player.ui.Choice
+import com.mira.player.ui.DecodingSettings
 import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
 import com.mira.player.ui.Heading
+import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
 import com.mira.player.ui.OneOf
+import com.mira.player.ui.Pick
+import com.mira.player.ui.PictureTaste
+import com.mira.player.ui.Quiet
 import com.mira.player.ui.Size
+import com.mira.player.ui.Slide
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.Tap
@@ -47,6 +44,10 @@ import com.mira.player.ui.Tile
 import com.mira.player.ui.Type
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.onCard
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun LooksPanel(player: Player) {
@@ -194,7 +195,7 @@ fun RepeatPanel(player: Player) {
   }
   OnOff(tr("Repeat the whole video"), on = loop.whole, onChange = player::loopWhole)
   Heading(tr("Frame by frame"))
-  Row(Modifier.padding(horizontal = Space.s)) {
+  Row(Modifier.onCard().fillMaxWidth().padding(Space.s)) {
     Tile(Glyphs.Previous, tr("Previous frame"), Modifier.weight(1f)) { player.nudge(false) }
     Tile(Glyphs.Next, tr("Next frame"), Modifier.weight(1f)) { player.nudge(true) }
   }
@@ -220,15 +221,15 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
   val position by player.positionMs.collectAsState()
   var note by remember { mutableStateOf("") }
   val marks = all[video?.key].orEmpty()
-  Field(note, tr("Note (optional)"), Modifier.padding(horizontal = Space.l)) { note = it }
-  Solid(tr("Mark {0}", clock(position)), Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
+  Field(note, tr("Note (optional)"), Modifier.padding(horizontal = Space.m)) { note = it }
+  Solid(tr("Mark {0}", clock(position)), Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.m), Glyphs.Bookmark, plays = true) {
     player.mark(position, note.trim())
     note = ""
   }
   if (marks.isEmpty()) Note(tr("No bookmarks in this video yet."))
   marks.forEach { mark ->
     Row(
-      Modifier.fillMaxWidth().clickable {
+      Modifier.onCard(Space.l + Size.time + Space.m).fillMaxWidth().clickable {
         player.seekTo(mark.atMs)
         onDone()
       }.heightIn(min = Size.touch).padding(start = Space.l, end = Space.xs),

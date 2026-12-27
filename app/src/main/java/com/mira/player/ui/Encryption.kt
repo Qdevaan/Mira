@@ -41,7 +41,7 @@ internal fun Encryption() {
   var stopping by remember { mutableStateOf(false) }
   var showing by remember { mutableStateOf<String?>(null) }
 
-  Column {
+  Grouped(Modifier.padding(top = Space.l)) {
     working?.let {
       Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(if (it.closing) tr("Encrypting: {0} %", (it.part * 100).roundToInt()) else tr("Decrypting: {0} %", (it.part * 100).roundToInt()))
@@ -49,10 +49,10 @@ internal fun Encryption() {
         Text(tr("You can keep watching. Leave Mira open until it is done."), style = Type.caption, color = colours.muted)
       }
     }
-    OnOff(tr("Encrypt private videos"), tr("No other app and no PC can open them, even if somebody finds the files."), on) {
+    OnOff(tr("Encrypt private videos"), tr("No other app and no PC can open them, even if somebody finds the files."), on, Glyphs.Shield, Hue.GREEN) {
       if (!it) stopping = true else fresh = vault.code() ?: Code.new()
     }
-    if (on) Goes(tr("Show the recovery code"), tr("For a new phone, or after installing Mira again")) { showing = vault.code() }
+    if (on) Goes(tr("Show the recovery code"), tr("For a new phone, or after installing Mira again"), Glyphs.Code, Hue.BLUE) { showing = vault.code() }
     Note(if (on) tr("Hidden from your gallery and other apps, and encrypted.") else tr("Hidden from your gallery and other apps, but not encrypted."))
   }
 
@@ -123,7 +123,7 @@ internal fun NeedsCode() {
         wrong = false
       }
       if (wrong) Text(tr("This isn't the right code."), style = Type.label, color = colours.text)
-      Solid(tr("Open them"), enabled = !busy && typed.isNotBlank(), onClick = ::enter)
+      Solid(tr("Open them"), enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::enter)
       Quiet(tr("I don't have the code")) { lost = true }
     }
   }
