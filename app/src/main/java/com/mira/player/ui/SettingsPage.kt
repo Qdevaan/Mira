@@ -6,7 +6,7 @@ import com.mira.player.data.Voices
 import com.mira.player.data.Shown
 import com.mira.player.data.Decoding
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.core.animateFloatAsState
 import com.mira.player.Tongue
 import android.app.KeyguardManager
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -311,7 +312,7 @@ private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) {
   // Where the phone's colour is nearly one of the others, two dots that look the same help nobody
   val others = Tint.entries.filter { it != Tint.PHONE }.map { paletteOf(Look.DARK, it, true).accent }
   val same = phone != null && others.any { near(it, phone.first) }
-  FlowRow(Modifier.fillMaxWidth().padding(horizontal = Space.s)) {
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.s)) {
     Tint.entries.filter { it != Tint.PHONE || it == chosen || (phone != null && !same) }.forEach { tint ->
       val palette = paletteOf(if (dark) Look.DARK else Look.LIGHT, tint, dark, phone)
       val on = tint == chosen

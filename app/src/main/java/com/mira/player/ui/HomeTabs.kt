@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -118,7 +119,9 @@ internal fun WatchTab(
     shelf(tr("Favourites"), shelves.main.hearts.take(MOST), seen, onHearts, onHold, ::play)
     shelf(tr("Watch later"), shelves.wanted, seen, null, onHold, ::play)
     if (rows.isNotEmpty()) whole("fresh") { Section(tr("Recently added")) }
-    items(rows, { it.first().address }, { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { row -> MosaicRow(row, target, seen, named = true, onHold, ::play) }
+    itemsIndexed(rows, { _, row -> row.first().address }, { _, _ -> androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { n, row ->
+      MosaicRow(row, widthOf(rows, n, target), seen, named = true, onHold, ::play)
+    }
   }
 }
 
@@ -236,7 +239,7 @@ internal fun PersonalTab(
       shelf(tr("Watch later"), side.wanted, seen, null, onHold, ::play)
       walls.forEach { (folder, rows) ->
         whole("folder ${folder.id}") { Section(folder.name, folder.videos.size) { onFolder(folder.id) } }
-        rows.forEach { row -> whole(row.first().address) { MosaicRow(row, target, seen, named = false, onHold) { onPlay(it, folder.videos) } } }
+        rows.forEachIndexed { n, row -> whole(row.first().address) { MosaicRow(row, widthOf(rows, n, target), seen, named = false, onHold) { onPlay(it, folder.videos) } } }
       }
       if (side.gathered.isNotEmpty()) whole("collections") { Section(tr("Collections")) }
       tiles("collection", side.gathered, columns(maxWidth, Size.thumb + Size.play)) { one, modifier -> FolderTile(one.name, videos(one.videos.size), one.videos, modifier) { onCollection(one.name) } }

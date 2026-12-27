@@ -14,6 +14,7 @@
 # "words" goes through the main pages in the six other languages, two of them written from the right,
 # "update" gets a new version from a server that behaves like GitHub, and installs it,
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
+# "show" takes the pictures for the first page of the project, with films that anybody may use,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -338,6 +339,73 @@ TXT
     "$work/videos/20261225_143012.mp4" < /dev/null
 }
 
+# Films of the Blender Foundation (Creative Commons Attribution), for pictures that show more than colours in a row
+make_films() {
+  local from=https://download.blender.org subtitles="$work/steel.srt"
+  curl -sfL --retry 3 -o "$subtitles" "$from/demo/movies/ToS/subtitles/TOS-en.srt" || true
+  local film=(-pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 20 -c:a aac -ac 2)
+  # <name> <from s> <how many s> <address> <what else>
+  cut_out() {
+    local name="$1" at="$2" long="$3" address="$4"
+    shift 4
+    ffmpeg -hide_banner -loglevel error -y -ss "$at" -i "$address" "$@" -t "$long" "${film[@]}" "$work/videos/$name" < /dev/null || echo "Could not make $name" | tee -a "$OUT/not-made.txt"
+  }
+  cut_out 'Sintel.2010.1080p.mkv' 0 52 "$from/durian/trailer/sintel_trailer-1080p.mp4" &
+  cut_out 'Big.Buck.Bunny.2008.1080p.mkv' 0 33 "$from/peach/trailer/trailer_1080p.mov" &
+  cut_out 'Elephants.Dream.2006.mkv' 120 120 "$from/ED/ED_1024.avi" &
+  cut_out 'Tears.of.Steel.2012.720p.mkv' 60 240 "$from/demo/movies/ToS/tears_of_steel_720p.mov" -ss 60 -i "$subtitles" -map 0:v -map 0:a -map 1 -c:s srt -metadata:s:s:0 language=eng &
+  wait
+  # Upright, as from a phone
+  cut_out '20260718_171500.mp4' 12 8 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv" -vf 'crop=ih*9/16:ih,scale=720:1280'
+  cut_out '20260719_103000.mp4' 20 6 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv"
+  cut_out '20260720_190200.mp4' 5 7 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv" -vf 'crop=ih*9/16:ih,scale=720:1280'
+}
+
+check_show() {
+  local steel="$MOVIES/Tears.of.Steel.2012.720p.mkv" key
+  put_data settings.json '{"look":"BLACK","tint":"PINK"}'
+  open_video "$steel"
+  plays 'Tears of Steel' 0-plays
+  adb shell input keyevent KEYCODE_5
+  sleep 3
+  shot 1-plain
+  buttons
+  shot 2-player
+  tap 'Subtitles and sound'
+  sleep 2
+  shot 3-subtitles
+  tap 'Close'
+  buttons
+  tap 'More'
+  sleep 2
+  shot 4-more
+  tap 'Close'
+  adb shell am force-stop "$PKG"
+  open_app
+  sleep 3
+  shot 5-watch
+  tab 'Folders'
+  sleep 1
+  shot 6-folders
+  tab 'Personal'
+  sleep 1
+  shot 7-personal
+  tap 'Settings'
+  sleep 1.5
+  shot 8-settings
+  tap 'Gestures and buttons'
+  sleep 1.5
+  shot 9-gestures
+  put_data settings.json '{"look":"LIGHT","tint":"BLUE"}'
+  again
+  sleep 3
+  shot 10-light
+  put_data settings.json '{"look":"DARK","tint":"PLAIN"}'
+  again
+  sleep 3
+  shot 11-plain
+}
+
 put_videos() {
   adb shell mkdir -p "$MOVIES/Series" /sdcard/DCIM/Camera
   local file
@@ -509,7 +577,8 @@ buttons() {
 # the video. Android's own tool has only one finger, so this tells the screen itself
 check_pinch() {
   local screen most before after
-  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /ABS_MT_POSITION_X/ { if (!found) { print device; found = 1 } }')
+  # The phone has eleven of them, one for each screen it could have. The first one is the real one
+  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /name:.*multi_touch_1"/ { print device; exit }')
   most=$(on_phone "getevent -pl $screen" | sed -n 's/.*ABS_MT_POSITION_X.*max \([0-9]*\).*/\1/p' | head -1)
   echo "The screen is $screen, up to $most" | tee -a "$OUT/positions.txt"
   python3 - "$screen" "${most:-32767}" > "$work/pinch.sh" <<'PY'
@@ -2025,6 +2094,7 @@ check_look() {
   # On its side, then on a small phone
   adb shell settings put system user_rotation 1
   open_app
+  sleep 3
   shot 35-lying
   adb shell am force-stop "$PKG"
   adb shell settings put system user_rotation 0
@@ -2660,7 +2730,7 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; update) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show) make_films & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
@@ -2675,7 +2745,7 @@ adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

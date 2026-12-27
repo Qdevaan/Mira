@@ -80,6 +80,9 @@ internal fun inOrder(keys: List<String>, videos: List<Video>): List<Video> {
 /** How wide a video is for its height. Neither a thread nor a ribbon, whatever the file says. */
 fun shapeOf(video: Video): Float = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.62f, 1.9f) else 16f / 9f
 
+/** How wide the row at [n] is for its height. The last one goes by the one above it, so that its pictures aren't larger than those. */
+fun widthOf(rows: List<List<Video>>, n: Int, target: Float): Float = if (n > 0 && n == rows.lastIndex) rows[n - 1].sumOf { shapeOf(it).toDouble() }.toFloat() else target
+
 /** Fills rows with pictures as they are, wide or tall. [target] is how many times wider than high a row should be. */
 fun mosaic(videos: List<Video>, target: Float): List<List<Video>> {
   val rows = ArrayList<List<Video>>()

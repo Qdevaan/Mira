@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: What to try on the phone, as a list. "pc-2" is "pc" once more
+        description: What to try on the phone, as a list. "pc-2" is "pc" once more, and "show" takes pictures with real films
         default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs"]'
       pin:
         description: Write down the checksum of every library anew, after one was changed

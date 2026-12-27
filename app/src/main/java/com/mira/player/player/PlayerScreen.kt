@@ -275,7 +275,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   )
   LaunchedEffect(lift) { player.lift(lift) }
   // Subtitles stay clear of the buttons, and of the page
-  val highest = if (lifted) (if (!settings.glow && settings.subtitleLook.inBars) 42 else 100) else if (controls && !locked && panel == null) 70 else 100
+  val highest = if (lifted) (if (!settings.glow && settings.subtitleLook.inBars) 42 else 100) else if (controls && !locked && panel == null) 76 else 100
   LaunchedEffect(highest) { player.raiseSubtitles(highest) }
 
   /** How it was before a finger came down, in case it was the first of two. */
@@ -581,9 +581,11 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
             )
           },
         ) {
-          Act(Glyphs.Subtitles, tr("Subtitles"), wide, says = tr("Subtitles and sound")) { panel = Panel.SUBTITLES }
-          Shortcuts(player, doings, wide, { panel = it }) { touched++ }
-          Spacer(Modifier.weight(1f))
+          // Of their own, so that what they don't need is left between them and the two at the end
+          Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Act(Glyphs.Subtitles, tr("Subtitles"), wide, says = tr("Subtitles and sound")) { panel = Panel.SUBTITLES }
+            Shortcuts(player, doings, wide, { panel = it }) { touched++ }
+          }
           if (player.previous != null || player.next != null) {
             Beside(Glyphs.Previous, tr("Previous video"), player.previous != null, player::playPrevious)
             Beside(Glyphs.Next, tr("Next video"), player.next != null, player::playNext)
