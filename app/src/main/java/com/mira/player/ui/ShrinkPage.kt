@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,14 +20,21 @@ import com.mira.player.held
 import com.mira.player.loading.Shrinking
 import com.mira.player.tr
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A smaller copy, for when space runs out or a video is too large to send. */
 @Composable
 internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
   val shrinking = App.app.shrinking
   val state by shrinking.state.collectAsState()
-  val choices = remember(video) { Shrink.of(video) }
-  var side by remember(video) { mutableStateOf((choices.getOrNull(1) ?: choices.firstOrNull())?.side) }
+  var known by remember(video) { mutableStateOf<List<Shrink>?>(null) }
+  var side by remember(video) { mutableStateOf<Int?>(null) }
+  LaunchedEffect(video) {
+    val found = withContext(Dispatchers.Default) { Shrinking.of(video) }
+    side = (found.getOrNull(1) ?: found.firstOrNull())?.side
+    known = found
+  }
   val wide = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)
   val delete = rememberDelete { gone ->
     if (gone) {
@@ -58,8 +66,13 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
       }
       // Another one is being made
       state is Shrinking.State.Works -> stack("busy") { Note(tr("Another video is getting smaller. This one can follow when it is done.")) }
-      choices.isEmpty() -> stack("none") { Instead(Glyphs.Check, tr("This video is already small for what it shows."), action = tr("Go back"), onAction = onBack) }
+      known == null -> Unit
+      known?.isEmpty() == true -> stack("none") {
+        val small = Shrink.of(video).isEmpty()
+        Instead(if (small) Glyphs.Check else Glyphs.Error, if (small) tr("This video is already small for what it shows.") else tr("Your phone can't convert this video."), action = tr("Go back"), onAction = onBack)
+      }
       else -> stack("choices") {
+        val choices = known.orEmpty()
         if (now is Shrinking.State.Failed) Note(now.why)
         choices.forEach { one ->
           val same = one.side >= minOf(video.width, video.height) && video.height > 0
