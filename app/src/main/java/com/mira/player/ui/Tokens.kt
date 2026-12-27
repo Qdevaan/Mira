@@ -2,8 +2,10 @@ package com.mira.player.ui
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -108,6 +110,13 @@ object Type {
   val all = listOf(display, title, body, label, caption)
 }
 
+/** For the few words that stand side by side, and would be cut off if they grew without an end. */
+@Composable
+fun TextStyle.atMost(scale: Float): TextStyle {
+  val now = LocalDensity.current.fontScale
+  return if (now <= scale) this else copy(fontSize = fontSize * (scale / now), lineHeight = lineHeight * (scale / now))
+}
+
 val TextStyle.strong: TextStyle get() = copy(fontWeight = FontWeight.SemiBold)
 
 @Immutable
@@ -161,7 +170,7 @@ fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, C
 /** On top of a video, which may be of any brightness. Readable on white and on black. */
 object Over {
   val ground = Color(0xFF000000)
-  val bar = ground.copy(alpha = 0.72f)
+  val bar = ground.copy(alpha = 0.8f)
 
   /** Behind a panel. */
   val shade = ground.copy(alpha = 0.4f)

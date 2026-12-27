@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -63,8 +65,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -164,7 +169,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val bar = resumes?.takeIf { allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE }
 
-  Column(Modifier.fillMaxSize().background(colours.background)) {
+  Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = page == HOME || bar != null)) {
     CompositionLocalProvider(LocalBarBelow provides (page == HOME || bar != null)) {
       AnimatedContent(
         page, Modifier.weight(1f), transitionSpec = { fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.QUICK)) }, label = "page",
@@ -260,6 +265,19 @@ fun spacing(): PaddingValues {
     start = bars.calculateStartPadding(direction), end = bars.calculateEndPadding(direction), top = bars.calculateTopPadding(),
     bottom = Space.xl + if (LocalBarBelow.current) Dp.Hairline else bars.calculateBottomPadding(),
   )
+}
+
+/** Nothing scrolls through under the clock, nor under the phone's own buttons. */
+@Composable
+private fun Modifier.edges(ground: Color, covered: Boolean): Modifier {
+  val density = LocalDensity.current
+  val top = WindowInsets.statusBars.getTop(density).toFloat()
+  val bottom = WindowInsets.tappableElement.getBottom(density).toFloat()
+  return drawWithContent {
+    drawContent()
+    drawRect(ground, size = size.copy(height = top))
+    if (bottom > 0 && !covered) drawRect(ground, Offset(0f, size.height - bottom), size.copy(height = bottom))
+  }
 }
 
 /** For what stands at the bottom of a page and doesn't scroll. */

@@ -55,7 +55,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -316,7 +318,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
 
     // Without the pictures' place there would be no pictures: this is there all the time, seen or not. Only the start is left to the video
-    if (previews) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = Space.xl).padding(bottom = Size.controls)) {
+    if (previews) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(evenCutout()).padding(horizontal = Space.xl).padding(bottom = Size.controls)) {
       PreviewCard(
         player.preview, target != null && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f),
         target ?: 0L, duration, target?.let { Chapter.at(chapters, it) }?.takeIf { chapters.size > 1 }?.title,
@@ -369,7 +371,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     val line = if (learning && paused && !locked && panel == null && !ended && target == null) player.lineAt(position.value) else null
     LaunchedEffect(line != null) { player.showSubtitles(line == null) }
     if (line != null) {
-      LineCard(line, player, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = Space.xl).padding(bottom = if (controls) Size.controls + Space.s else Space.xl))
+      LineCard(line, player, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(evenCutout()).padding(horizontal = Space.xl).padding(bottom = if (controls) Size.controls + Space.s else Space.xl))
     }
 
     if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
@@ -460,7 +462,7 @@ private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapt
   val tidy = video?.tidy
   val episode = tidy?.isEpisode == true && tidy.title.isNotEmpty()
   Row(
-    Modifier.fillMaxWidth().solid().windowInsetsPadding(WindowInsets.displayCutout).padding(Space.xs),
+    Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(Space.xs),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
     Tap(Glyphs.Back, "Back", tint = Over.text, onClick = onClose)
@@ -485,7 +487,7 @@ private fun Controls(
   onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSubtitles: () -> Unit, onMore: () -> Unit,
   now: String, whole: String, timeline: @Composable (Modifier) -> Unit,
 ) {
-  Column(Modifier.fillMaxWidth().solid().windowInsetsPadding(WindowInsets.displayCutout).padding(top = Space.xs, bottom = Space.xs)) {
+  Column(Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(top = Space.xs, bottom = Space.xs)) {
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.xs)) {
       Tap(Glyphs.Subtitles, "Subtitles and sound", Modifier.align(Alignment.CenterStart), Over.text, onSubtitles)
       Row(Modifier.align(Alignment.Center).heightIn(min = Size.play), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
@@ -564,7 +566,7 @@ private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, 
   }
   Solid(
     text,
-    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(end = Space.l, bottom = if (raised) Size.controls + Space.l else Space.xxl),
+    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.l, bottom = if (raised) Size.controls + Space.l else Space.xxl),
     if (recap == null && away != null) Glyphs.Replay else Glyphs.Next,
   ) {
     if (recap != null) player.endRecap() else if (away != null) player.replayLastMinute() else if (skip != null) player.skip(skip)
@@ -616,7 +618,7 @@ private fun BoxScope.UpNext(next: Video, onPlay: () -> Unit, onClose: () -> Unit
   }
   if (!wait) return
   Column(
-    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.displayCutout).padding(end = Space.l, start = Space.l, bottom = Size.controls + Space.l)
+    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.l, start = Space.l, bottom = Size.controls + Space.l)
       .widthIn(max = Size.panel).clip(Radius.control).background(colours.raised).padding(Space.l),
     verticalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
@@ -646,7 +648,7 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
     },
   )
   Row(
-    Modifier.align(Alignment.TopCenter).fillMaxWidth().solid().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = Space.l, vertical = Space.xs),
+    Modifier.align(Alignment.TopCenter).fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(horizontal = Space.l, vertical = Space.xs),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
   ) {
     Text("Drag them up or down. Pinch to resize.", Modifier.weight(1f), color = Over.text, style = Type.label)
@@ -656,4 +658,14 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
     }
     Solid("Done", onClick = onDone)
   }
+}
+
+/** The camera is only on one side. Kept clear on both, so that the play button stays in the middle of the video. */
+@Composable
+internal fun evenCutout(): WindowInsets {
+  val density = LocalDensity.current
+  val direction = LocalLayoutDirection.current
+  val cut = WindowInsets.displayCutout
+  val side = maxOf(cut.getLeft(density, direction), cut.getRight(density, direction))
+  return WindowInsets(left = side, top = cut.getTop(density), right = side, bottom = cut.getBottom(density))
 }
