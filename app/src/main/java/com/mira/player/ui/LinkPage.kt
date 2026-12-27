@@ -206,5 +206,5 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
       removing = null
     }, tr("Keep it"), final = true) { Text(tr("What is there of “{0}” already is deleted.", one.name)) }
   }
-  held?.let { video -> Options(video, seen[video.key], { held = null }) { onPlay(App.app.link(video.address)) } }
+  held?.let { video -> Options(video, seen[video.key], { held = null }, onSend = {}) { onPlay(App.app.link(video.address)) } }
 }
