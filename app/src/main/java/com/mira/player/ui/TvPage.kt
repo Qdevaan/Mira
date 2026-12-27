@@ -17,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Tv
 import com.mira.player.data.Video
@@ -42,10 +42,10 @@ import com.mira.player.tr
 @Composable
 internal fun TvPage(onBack: () -> Unit, onPlay: (Video) -> Unit) {
   val tv = App.app.tv
-  val showing by tv.showing.collectAsState()
-  val asked by tv.asked.collectAsState()
-  val trouble by tv.trouble.collectAsState()
-  val seen by App.app.seen.flow.collectAsState()
+  val showing by tv.showing.collectAsStateWithLifecycle()
+  val asked by tv.asked.collectAsStateWithLifecycle()
+  val trouble by tv.trouble.collectAsStateWithLifecycle()
+  val seen by App.app.seen.flow.collectAsStateWithLifecycle()
 
   /** Goes on where one is. Whoever watches on the TV doesn't watch here. */
   fun begin(on: Tv, video: Video) {
@@ -82,8 +82,8 @@ internal fun TvPage(onBack: () -> Unit, onPlay: (Video) -> Unit) {
 @Composable
 private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: (Tv) -> Unit) {
   val tv = App.app.tv
-  val found by tv.found.collectAsState()
-  val looking by tv.looking.collectAsState()
+  val found by tv.found.collectAsStateWithLifecycle()
+  val looking by tv.looking.collectAsStateWithLifecycle()
   var address by rememberSaveable { mutableStateOf("") }
   LaunchedEffect(Unit) { tv.look() }
   val there = { if (address.isNotBlank()) tv.look(address.trim()) }
@@ -117,12 +117,12 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
 private fun Remote(now: OnTv.Showing, onBack: () -> Unit, onHere: () -> Unit) {
   val tv = App.app.tv
   val context = LocalContext.current
-  val paused by tv.paused.collectAsState()
-  val waiting by tv.waiting.collectAsState()
-  val position by tv.positionMs.collectAsState()
-  val duration by tv.durationMs.collectAsState()
-  val loudness by tv.loudness.collectAsState()
-  val settings by App.app.settings.flow.collectAsState()
+  val paused by tv.paused.collectAsStateWithLifecycle()
+  val waiting by tv.waiting.collectAsStateWithLifecycle()
+  val position by tv.positionMs.collectAsStateWithLifecycle()
+  val duration by tv.durationMs.collectAsStateWithLifecycle()
+  val loudness by tv.loudness.collectAsStateWithLifecycle()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   var dragged by remember { mutableStateOf<Long?>(null) }
   val seconds = settings.skipSeconds
   Rows {
@@ -171,6 +171,6 @@ private fun Remote(now: OnTv.Showing, onBack: () -> Unit, onHere: () -> Unit) {
 @Composable
 internal fun TvBar(now: OnTv.Showing, onOpen: () -> Unit) {
   val tv = App.app.tv
-  val paused by tv.paused.collectAsState()
+  val paused by tv.paused.collectAsStateWithLifecycle()
   DockRow(now.video.title, tr("On {0}", now.tv.name), paused, tr("Open the remote control"), onOpen, { tv.toggle() }, { tv.stop() }) { Sign(Glyphs.Tv, Hue.BLUE, Modifier.padding(start = Space.s)) }
 }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -34,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Near
 import com.mira.player.data.Qr
@@ -87,7 +87,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
           Code(one.page)
           Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), Modifier.widthIn(max = Size.reading), color = colours.muted, textAlign = TextAlign.Center)
           SelectionContainer { Text(held(one.page), style = Type.label.code) }
-          val part by near.part.collectAsState()
+          val part by near.part.collectAsStateWithLifecycle()
           if (part > 0f) {
             Text(if (part >= 0.999f) tr("All of it is sent.") else tr("Sent {0}", held("${(part * 100).roundToInt()}%")), style = Type.label.strong)
             Progress(part)

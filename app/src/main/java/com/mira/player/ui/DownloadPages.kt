@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -38,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.Tongue
@@ -69,7 +69,7 @@ private fun usual(sounds: List<Rendition>, own: String): List<Rendition> =
 /** What of a link one wants to have: which quality, which languages, which subtitles. */
 @Composable
 internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String, Rendition?, List<Rendition>, List<Rendition>, String?, Boolean) -> Unit) {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val own = remember { Locale.getDefault().language }
   var name by remember { mutableStateOf(offering.name) }
   var picture by remember { mutableStateOf(usual(offering.pictures)) }
@@ -83,7 +83,7 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
 
   /** Of a file, which has everything in it otherwise. */
   var alone by remember { mutableStateOf(false) }
-  val metered by App.app.downloads.metered.collectAsState()
+  val metered by App.app.downloads.metered.collectAsStateWithLifecycle()
   var asking by remember { mutableStateOf(false) }
 
   fun load(anywhere: Boolean) =
@@ -243,7 +243,7 @@ internal fun DoneRow(one: Download, video: Video?, onPage: (() -> Unit)?, onAgai
 internal fun GoingRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit, onRemove: () -> Unit) {
   val here = now
   // Read, so that the row changes with the network
-  val metered by App.app.downloads.metered.collectAsState()
+  val metered by App.app.downloads.metered.collectAsStateWithLifecycle()
   val waits = one.stage == Stage.WAITING && metered && !App.app.downloads.mayLoad(one)
   val part = here?.part ?: one.part
   val going = one.stage == Stage.WAITING || one.stage == Stage.LOADING || one.stage == Stage.JOINING

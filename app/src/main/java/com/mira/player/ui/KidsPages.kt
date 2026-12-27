@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Folder
 import com.mira.player.data.Kids
@@ -48,7 +48,7 @@ private fun change(how: (Kids) -> Kids) = App.app.settings.change { it.copy(kids
 @Composable
 internal fun KidsSetup(folders: List<Folder>, onBack: () -> Unit) {
   val context = LocalContext.current
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val kids = settings.kids
   val chosen = folders.filter { Places.keyOf(it.videos.first()) in kids.folders }
   Rows {
@@ -97,10 +97,10 @@ internal fun KidsSetup(folders: List<Folder>, onBack: () -> Unit) {
 internal fun KidsHome() {
   val context = LocalContext.current
   val activity = LocalActivity.current
-  val settings by App.app.settings.flow.collectAsState()
-  val all by App.app.library.videos.collectAsState()
-  val seen by App.app.seen.flow.collectAsState()
-  val rest by App.app.watchedOver.leftMs.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+  val all by App.app.library.videos.collectAsStateWithLifecycle()
+  val seen by App.app.seen.flow.collectAsStateWithLifecycle()
+  val rest by App.app.watchedOver.leftMs.collectAsStateWithLifecycle()
   val videos = remember(all, settings.kids.folders) { all?.filter(settings.kids::may)?.let { Library.sorted(it, SortBy.NAME) } }
   val unlock = rememberUnlock(tr("Kids mode")) {
     activity?.let { runCatching(it::stopLockTask) }

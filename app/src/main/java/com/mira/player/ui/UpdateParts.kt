@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.loading.Updating
@@ -26,7 +26,7 @@ private fun rememberInstall(): () -> Unit {
 /** On the first page, only while there is something new. */
 @Composable
 fun UpdateRow() {
-  val state by App.app.updating.state.collectAsState()
+  val state by App.app.updating.state.collectAsStateWithLifecycle()
   val install = rememberInstall()
   when (val now = state) {
     is Updating.State.Ready -> OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("A new version is ready"), tr("Mira {0}. Tap to install it", now.release.name), Glyphs.Update, Hue.GREEN, install) }
@@ -42,8 +42,8 @@ fun UpdateRow() {
 @Composable
 internal fun UpdateSettings() {
   val updating = App.app.updating
-  val state by updating.state.collectAsState()
-  val notes by updating.notes.flow.collectAsState()
+  val state by updating.state.collectAsStateWithLifecycle()
+  val notes by updating.notes.flow.collectAsStateWithLifecycle()
   val install = rememberInstall()
   val now = state
   val ready = now as? Updating.State.Ready

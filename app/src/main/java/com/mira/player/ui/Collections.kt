@@ -4,13 +4,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.data.turned
@@ -19,7 +19,7 @@ import com.mira.player.tr
 /** Which collections a video is in, and the way to make a new one. */
 @Composable
 fun CollectionsOf(video: Video, onClose: () -> Unit) {
-  val all by App.app.collections.flow.collectAsState()
+  val all by App.app.collections.flow.collectAsStateWithLifecycle()
   var name by remember { mutableStateOf("") }
 
   fun finish() {

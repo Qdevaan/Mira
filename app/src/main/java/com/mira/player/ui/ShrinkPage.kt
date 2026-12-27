@@ -6,12 +6,12 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Shrink
 import com.mira.player.data.Video
@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
   val shrinking = App.app.shrinking
-  val state by shrinking.state.collectAsState()
+  val state by shrinking.state.collectAsStateWithLifecycle()
   var known by remember(video) { mutableStateOf<List<Shrink>?>(null) }
   var side by remember(video) { mutableStateOf<Int?>(null) }
   LaunchedEffect(video) {

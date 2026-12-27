@@ -47,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +70,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Folder
 import com.mira.player.data.Library
@@ -92,7 +92,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 private fun now(): Settings {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   return settings
 }
 
@@ -135,10 +135,10 @@ internal fun WatchTab(
   shelves: Shelves, seen: Map<String, Seen>, front: Boolean, state: LazyGridState, films: PagerState, onLink: () -> Unit, onHearts: () -> Unit, onPersonal: () -> Unit, onAllow: () -> Unit, onShow: (String) -> Unit, onShows: () -> Unit,
   onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
 ) = BoxWithConstraints {
-  val updating by App.app.updating.state.collectAsState()
+  val updating by App.app.updating.state.collectAsStateWithLifecycle()
   val some = Library.mayReadSome(LocalContext.current)
   val heroes = remember(shelves) { heroes(shelves) }
-  val known by App.app.posters.all.collectAsState()
+  val known by App.app.posters.all.collectAsStateWithLifecycle()
   val settings = now()
   val columns = columns(maxWidth, Size.thumb + Size.play)
   val fresh = remember(shelves, columns) { shelves.fresh.filter { new -> shelves.goOn.isNotEmpty() || new !in heroes }.chunked(columns) }
@@ -337,7 +337,7 @@ private fun SortRow(count: Int) {
 
 @Composable
 private fun Films(shelves: Shelves, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) = BoxWithConstraints {
-  val known by App.app.posters.all.collectAsState()
+  val known by App.app.posters.all.collectAsStateWithLifecycle()
   val columns = columns(maxWidth, Size.poster)
   val rows = remember(shelves, columns) { shelves.films.chunked(columns) }
   Rows {
@@ -362,7 +362,7 @@ private fun LazyGridScope.offer() = whole("posters") {
 @Composable
 private fun ShowsList(shelves: Shelves, seen: Map<String, Seen>, onShow: (String) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val settings = now()
-  val known by App.app.posters.all.collectAsState()
+  val known by App.app.posters.all.collectAsStateWithLifecycle()
   Rows {
     offer()
     items(shelves.shows, { it.key }) { show ->
@@ -390,7 +390,7 @@ internal fun PlaceMenu(folder: Folder, open: Boolean, onClose: () -> Unit) {
 internal fun FoldersTab(
   shelves: Shelves, onFolder: (Long) -> Unit, onCollection: (String) -> Unit, onHearts: () -> Unit, onPc: (Pc) -> Unit, onPcs: () -> Unit, onCleanUp: () -> Unit, onPlaces: () -> Unit, onAllow: () -> Unit,
 ) = BoxWithConstraints {
-  val pcs by App.app.pcs.all.flow.collectAsState()
+  val pcs by App.app.pcs.all.flow.collectAsStateWithLifecycle()
   val settings = now()
   val context = LocalContext.current
   val columns = columns(maxWidth, Size.thumb + Size.play)

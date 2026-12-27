@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.IsPage
 import com.mira.player.data.Links
@@ -67,7 +67,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onCho
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val focus = LocalFocusManager.current
-  val recent by App.app.links.flow.collectAsState()
+  val recent by App.app.links.flow.collectAsStateWithLifecycle()
   var typed by rememberSaveable { mutableStateOf("") }
   var trouble by remember { mutableStateOf<String?>(null) }
 
@@ -75,10 +75,10 @@ internal fun LinkPage(seen: Map<String, Seen>, onBrowse: (String) -> Unit, onCho
   var never by remember { mutableStateOf(false) }
   var checking by remember { mutableStateOf<Job?>(null) }
   var held by remember { mutableStateOf<Video?>(null) }
-  val wanted by App.app.wanted.collectAsState()
-  val downloads by App.app.downloads.all.collectAsState()
-  val now by App.app.downloads.now.collectAsState()
-  val videos by App.app.library.videos.collectAsState()
+  val wanted by App.app.wanted.collectAsStateWithLifecycle()
+  val downloads by App.app.downloads.all.collectAsStateWithLifecycle()
+  val now by App.app.downloads.now.collectAsStateWithLifecycle()
+  val videos by App.app.library.videos.collectAsStateWithLifecycle()
   var looking by remember { mutableStateOf(false) }
   var removing by remember { mutableStateOf<Download?>(null) }
   var forgetting by remember { mutableStateOf(false) }

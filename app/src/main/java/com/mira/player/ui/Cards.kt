@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Poster
 import com.mira.player.data.Seen
@@ -60,8 +60,8 @@ private val NOTHING = MutableStateFlow<Video?>(null)
 /** The video that plays right now, in the small window or as sound only. Never starts the engine only to ask. */
 @Composable
 fun playing(): Video? {
-  val player by App.app.running.collectAsState()
-  val video by (player?.video ?: NOTHING).collectAsState()
+  val player by App.app.running.collectAsStateWithLifecycle()
+  val video by (player?.video ?: NOTHING).collectAsStateWithLifecycle()
   return video?.takeIf { !it.hidden }
 }
 

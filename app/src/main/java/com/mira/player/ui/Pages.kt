@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.Tongue
 import com.mira.player.data.Course
@@ -65,7 +65,7 @@ internal val SORTS get() = listOf(SortBy.NEWEST to tr("Newest first"), SortBy.NA
 
 @Composable
 internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) = BoxWithConstraints {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val key = remember(videos) { videos.firstOrNull()?.let(Places::keyOf) }
   val pace = key?.let { settings.lectures[it] }
   // Lectures are watched one after the other
@@ -146,8 +146,8 @@ internal fun CollectionPage(name: String, videos: List<Video>, seen: Map<String,
 internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val next = Shows.upNext(show, seen)
   val seasons = show.episodes.groupBy { it.tidy.season ?: 1 }
-  val settings by App.app.settings.flow.collectAsState()
-  val known by App.app.posters.all.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+  val known by App.app.posters.all.collectAsStateWithLifecycle()
   val poster = known[Posters.keyOf(show)]?.takeIf { settings.posters && it.file != null }
   Rows {
     whole("title") { PageTitle(show.title, onBack) }
@@ -191,10 +191,10 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
   }
   if (gathering) return CollectionsOf(video, onClose)
   Sheet(video.title, onClose) {
-    val hearts by App.app.hearts.flow.collectAsState()
-    val later by App.app.later.flow.collectAsState()
-    val settings by App.app.settings.flow.collectAsState()
-    val known by App.app.posters.all.collectAsState()
+    val hearts by App.app.hearts.flow.collectAsStateWithLifecycle()
+    val later by App.app.later.flow.collectAsStateWithLifecycle()
+    val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+    val known by App.app.posters.all.collectAsStateWithLifecycle()
     Column(Modifier.verticalScroll(rememberScrollState())) {
       Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.m, bottom = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 10f).clip(Radius.small))
@@ -304,7 +304,7 @@ fun appPage(packageName: String): Intent = Intent(Settings.ACTION_APPLICATION_DE
 
 @Composable
 internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
-  val unlocked by App.app.unlocked.collectAsState()
+  val unlocked by App.app.unlocked.collectAsStateWithLifecycle()
   if (!unlocked) return Locked(tr("Private videos"), spacing(), onBack) { App.app.unlocked.value = true }
 
   // Neither in pictures of the screen nor among the recent apps
@@ -314,10 +314,10 @@ internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (V
     onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
   }
   val context = LocalContext.current
-  val looked by App.app.vault.looked.collectAsState()
+  val looked by App.app.vault.looked.collectAsStateWithLifecycle()
   LaunchedEffect(Unit) { App.app.vault.refresh() }
-  val videos by App.app.vault.videos.collectAsState()
-  val shut by App.app.vault.shut.collectAsState()
+  val videos by App.app.vault.videos.collectAsStateWithLifecycle()
+  val shut by App.app.vault.shut.collectAsStateWithLifecycle()
   Rows {
     whole("title") { PageTitle(tr("Private videos"), onBack) }
     if (shut) whole("code") { NeedsCode() }

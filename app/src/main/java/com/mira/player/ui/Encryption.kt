@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Code
 import com.mira.player.tr
@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun Encryption() {
   val vault = App.app.vault
-  val on by vault.encrypted.collectAsState()
-  val working by vault.working.collectAsState()
+  val on by vault.encrypted.collectAsStateWithLifecycle()
+  val working by vault.working.collectAsStateWithLifecycle()
   // Kept while the phone is turned, or somebody writes down a code that isn't the one any more
   var fresh by rememberSaveable { mutableStateOf<String?>(null) }
   var stopping by remember { mutableStateOf(false) }

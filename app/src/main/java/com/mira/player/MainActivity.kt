@@ -17,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mira.player.data.Library
 import com.mira.player.data.Links
@@ -64,15 +64,15 @@ class MainActivity : ComponentActivity() {
         val again = shouldShowRequestPermissionRationale(Library.permissions.first())
         if (allowed != Allowed.YES) allowed = if (again || (shown && !couldAgain)) Allowed.NOT_ASKED else Allowed.REFUSED
       }
-      val settings by App.app.settings.flow.collectAsState()
-      val open by App.app.open.collectAsState()
+      val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+      val open by App.app.open.collectAsStateWithLifecycle()
       // Nothing of it among the recent apps either
       LaunchedEffect(settings.lock) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!settings.lock) }
       val pages = rememberSaveableStateHolder()
-      val film by Film.shown.collectAsState()
+      val film by Film.shown.collectAsStateWithLifecycle()
       val palette = rememberPalette(film)
       // Dark signs at the edges on light, and light ones on dark, whatever the phone itself is set to
-      val covered by Film.covered.collectAsState()
+      val covered by Film.covered.collectAsStateWithLifecycle()
       val bright by produceState(false, film) {
         film?.let { Film.tonesOf(this@MainActivity, it) }
         value = Film.lightAbove(film)

@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.Tongue
@@ -189,7 +189,7 @@ fun SettingsPart(part: Part, onPlaces: () -> Unit, onKids: () -> Unit, onBack: (
 
 @Composable
 private fun now(): Settings {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   return settings
 }
 
@@ -340,7 +340,7 @@ private fun Tints(chosen: Tint, onChoose: (Tint) -> Unit) = BoxWithConstraints(M
   // Where the phone's colour is nearly one of the others, two dots that look the same help nobody
   val others = Tint.entries.filter { it != Tint.PHONE && it != Tint.FILM }.map { paletteOf(Look.DARK, it, true).accent }
   val same = phone != null && others.any { near(it, phone.first) }
-  val film by Film.shown.collectAsState()
+  val film by Film.shown.collectAsStateWithLifecycle()
   val tones = film?.let(Film::known) ?: Tones.OWN
   val all = Tint.entries.filter { it != Tint.PHONE || it == chosen || (phone != null && !same) }
   val each = (maxWidth / Size.door).toInt().coerceIn(1, all.size)

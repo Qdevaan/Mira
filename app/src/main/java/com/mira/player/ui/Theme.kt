@@ -30,12 +30,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Look
 import com.mira.player.data.Tint
@@ -55,7 +55,7 @@ fun phoneTint(context: Context): Pair<Color, Color>? = if (Build.VERSION.SDK_INT
 /** [film] gives the colours, unless one has chosen others. */
 @Composable
 fun rememberPalette(film: Video?, video: Boolean = false): Palette {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val phoneIsDark = isSystemInDarkTheme()
   // Over a video everything is dark, whatever the rest is

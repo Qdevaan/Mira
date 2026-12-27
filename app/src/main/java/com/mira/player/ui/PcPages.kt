@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.FoundPc
 import com.mira.player.data.Listing
@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 /** The PCs one is signed in to, and the others in the same network. */
 @Composable
 fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
-  val own by App.app.pcs.all.flow.collectAsState()
+  val own by App.app.pcs.all.flow.collectAsStateWithLifecycle()
   var again by remember { mutableIntStateOf(0) }
   val found by produceState<List<FoundPc>?>(null, again) {
     value = null

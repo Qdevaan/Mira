@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.offset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.Tongue
 import com.mira.player.data.Seen
@@ -145,9 +145,9 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val context = LocalContext.current
   val view = LocalView.current
   val library = App.app.library
-  val all by library.videos.collectAsState()
-  val trouble by library.trouble.collectAsState()
-  val seen by App.app.seen.flow.collectAsState()
+  val all by library.videos.collectAsStateWithLifecycle()
+  val trouble by library.trouble.collectAsStateWithLifecycle()
+  val seen by App.app.seen.flow.collectAsStateWithLifecycle()
   val shelves = rememberShelves(all, seen)
   var trail by rememberSaveable { mutableStateOf(HOME) }
   val page = trail.substringAfterLast(THEN)
@@ -156,7 +156,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   var asked by rememberSaveable { mutableStateOf<String?>(null) }
   var held by remember { mutableStateOf<Video?>(null) }
   val live = playing()
-  val wanted by App.app.wanted.collectAsState()
+  val wanted by App.app.wanted.collectAsStateWithLifecycle()
 
   fun go(to: String) {
     if (page != to) trail += THEN + to
@@ -177,8 +177,8 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     App.app.offered.value = null
   }
 
-  val showing by App.app.tv.showing.collectAsState()
-  val toTv by App.app.tv.wanted.collectAsState()
+  val showing by App.app.tv.showing.collectAsStateWithLifecycle()
+  val toTv by App.app.tv.wanted.collectAsStateWithLifecycle()
   LaunchedEffect(toTv) {
     if (toTv) {
       go(TV)
@@ -257,13 +257,13 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
             where == PRIVATE -> PrivatePage(seen, ::back, { held = it }, ::play)
             where == PCS -> PcsPage(::back) { go("$PC${it.id}|") }
             where.startsWith(PC) -> {
-              val pcs by App.app.pcs.all.flow.collectAsState()
+              val pcs by App.app.pcs.all.flow.collectAsStateWithLifecycle()
               val pc = pcs.firstOrNull { it.id == where.removePrefix(PC).substringBefore('|') }
               if (pc != null) PcPage(pc, where.substringAfter('|'), seen, ::back, { go("$PC${pc.id}|$it") }, { trail = HOME }, { held = it }, ::play)
             }
             where == HOME -> {
-              val settings by App.app.settings.flow.collectAsState()
-              val unlocked by App.app.unlocked.collectAsState()
+              val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+              val unlocked by App.app.unlocked.collectAsStateWithLifecycle()
               val shut = settings.lockPersonal && !unlocked
 
               /** A page of videos, or why there is none. */
@@ -329,7 +329,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
             where == HEARTS -> HeartsPage(shelves?.main?.hearts.orEmpty(), seen, ::back, { held = it }, ::play)
             where.startsWith(COLLECTION) -> {
               val name = where.removePrefix(COLLECTION)
-              val collections by App.app.collections.flow.collectAsState()
+              val collections by App.app.collections.flow.collectAsStateWithLifecycle()
               CollectionPage(name, inOrder(collections[name].orEmpty(), videos), seen, ::back, { held = it }, ::play)
             }
             else -> {
@@ -362,18 +362,18 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       to(tabs[n])
     }
   }
-  val refused by App.app.vault.trouble.collectAsState()
+  val refused by App.app.vault.trouble.collectAsStateWithLifecycle()
   refused?.let { text -> Question(text, App.app.vault::forgetTrouble, "OK", App.app.vault::forgetTrouble) {} }
   held?.let { video -> Options(video, seen[video.key], { held = null }, { go(SEND + video.address) }, { go(SHRINK + video.address) }) { play(video, listOf(video), fromStart = true) } }
 }
 
 @Composable
 private fun rememberShelves(videos: List<Video>?, seen: Map<String, Seen>): Shelves? {
-  val settings by App.app.settings.flow.collectAsState()
-  val links by App.app.links.flow.collectAsState()
-  val later by App.app.later.flow.collectAsState()
-  val collections by App.app.collections.flow.collectAsState()
-  val hearts by App.app.hearts.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
+  val links by App.app.links.flow.collectAsStateWithLifecycle()
+  val later by App.app.later.flow.collectAsStateWithLifecycle()
+  val collections by App.app.collections.flow.collectAsStateWithLifecycle()
+  val hearts by App.app.hearts.flow.collectAsStateWithLifecycle()
   // It only looks for them once somebody knows it, and that may be long before the page that shows them
   LaunchedEffect(settings.posters) { if (settings.posters) withContext(Dispatchers.Default) { App.app.posters } }
   val shelves by produceState<Shelves?>(null, videos, seen, links, later, collections, hearts, settings.places) {
@@ -530,10 +530,10 @@ private val NOWHERE = MutableStateFlow(0L)
 /** What plays, in the dock. A tap makes it as large as the screen. */
 @Composable
 private fun NowRow(video: Video, onOpen: (Rect) -> Unit) {
-  val player by App.app.running.collectAsState()
-  val paused by (player?.paused ?: PAUSED).collectAsState()
-  val position by (player?.positionMs ?: NOWHERE).collectAsState()
-  val duration by (player?.durationMs ?: NOWHERE).collectAsState()
+  val player by App.app.running.collectAsStateWithLifecycle()
+  val paused by (player?.paused ?: PAUSED).collectAsStateWithLifecycle()
+  val position by (player?.positionMs ?: NOWHERE).collectAsStateWithLifecycle()
+  val duration by (player?.durationMs ?: NOWHERE).collectAsStateWithLifecycle()
   var place by remember { mutableStateOf(Rect.Zero) }
   DockRow(
     video.title, "${clock(position)} / ${clock(duration)}", paused, tr("Open the player"), { onOpen(place) }, { player?.toggle() }, { player?.stop() },

@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.Tongue
 import com.mira.player.data.Settings
@@ -33,7 +33,7 @@ fun subtitleLanguage(settings: Settings): String = settings.subtitleLanguage ?: 
 /** For the subtitles from the internet. */
 @Composable
 fun SubtitleLanguage() {
-  val settings by App.app.settings.flow.collectAsState()
+  val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   var choosing by remember { mutableStateOf(false) }
   Box(Modifier.onCard()) {
     Goes(tr("Language"), languageName(subtitleLanguage(settings))) { choosing = true }

@@ -3199,7 +3199,7 @@ at_rest() {
     on_phone "top -H -b -n 1 -p $pid | head -20" > "$OUT/busy-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
     # And what it does
     on_phone "simpleperf record -e cpu-clock -f 2000 -g -p $pid --duration 20 -o /data/local/tmp/perf.data" > /dev/null 2>&1 || true
-    on_phone 'simpleperf report -i /data/local/tmp/perf.data --children --percent-limit 2 2>/dev/null' | cut -c1-200 | head -150 > "$OUT/what-it-does.txt" || true
+    on_phone 'simpleperf report -i /data/local/tmp/perf.data --children --percent-limit 2 2>/dev/null' | cut -c1-400 | head -150 > "$OUT/what-it-does.txt" || true
   fi
   if [ "$sockets" -gt "${OPEN:-0}" ]; then fault "$1, $sockets connections are open"; fi
   if [ "$services" != 0 ]; then fault "$1, a service is running"; fi
@@ -3268,6 +3268,16 @@ check_rest() {
   pause
   adb shell input keyevent HOME
   at_rest 'A video was paused and left'
+  # And from the app, whose own page then lies hidden below the player
+  adb shell am force-stop "$PKG"
+  open_app
+  sleep 3
+  tab 'Videos'
+  WHICH=head tap 'wide 1'
+  sleep 10
+  pause
+  adb shell input keyevent HOME
+  at_rest 'A video was opened in the app, paused and left'
   adb shell am force-stop "$PKG"
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   sleep 8
