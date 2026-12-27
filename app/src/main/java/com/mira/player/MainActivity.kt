@@ -31,6 +31,7 @@ import com.mira.player.data.Links
 import com.mira.player.data.Video
 import com.mira.player.ui.Allowed
 import com.mira.player.ui.Home
+import com.mira.player.ui.KidsHome
 import com.mira.player.ui.Locked
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.appPage
@@ -72,7 +73,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
       }
       MiraTheme(palette) {
-        if (remember(settings.lock, open) { App.app.locked() }) {
+        if (settings.kids.on) {
+          Box(Modifier.fillMaxSize().background(colours.background)) { KidsHome() }
+        } else if (remember(settings.lock, open) { App.app.locked() }) {
           Box(Modifier.fillMaxSize().background(colours.background)) { Locked("Mira", spacing(), null) { App.app.open.value = true } }
         } else {
           pages.SaveableStateProvider("home") { Home(allowed) {

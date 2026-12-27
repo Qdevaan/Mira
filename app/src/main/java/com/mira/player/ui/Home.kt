@@ -107,6 +107,7 @@ private const val SETTINGS = "settings"
 /** With the name of the group. */
 private const val PART = "settings:"
 private const val PLACES = "places"
+private const val KIDS = "kids"
 private const val PRIVATE = "private"
 private const val CLEAN_UP = "clean up"
 private const val LINK = "link"
@@ -219,7 +220,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val resumes = live ?: hero.takeIf { page != HOME || here != Tab.WATCH || !heroThere || asked != null }
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val onTv = showing?.takeIf { page != TV && !typing }
-  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE && page != SETTINGS && page != PLACES && !page.startsWith(PART) && !page.startsWith(SEND) && !page.startsWith(SHRINK) }
+  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE && page != SETTINGS && page != PLACES && page != KIDS && !page.startsWith(PART) && !page.startsWith(SEND) && !page.startsWith(SHRINK) }
   val tabbed = page == HOME && allowed == Allowed.YES && asked.isNullOrBlank() && !typing
 
   Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null || onTv != null)) {
@@ -232,9 +233,10 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
         pages.SaveableStateProvider(way) {
           when {
             where == SETTINGS -> SettingsPage(::back) { go(PART + it.name) }
-            where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, ::back)
+            where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, { go(KIDS) }, ::back)
             where == TV -> TvPage(::back) { play(it, listOf(it)) }
             where == PLACES -> PlacesPage(shelves?.folders.orEmpty(), ::back)
+            where == KIDS -> KidsSetup(shelves?.folders.orEmpty(), ::back)
             where == LINK -> LinkPage(seen, ::back) { play(it, listOf(it)) }
             where == PRIVATE -> PrivatePage(seen, ::back, { held = it }, ::play)
             where == PCS -> PcsPage(::back) { go("$PC${it.id}|") }

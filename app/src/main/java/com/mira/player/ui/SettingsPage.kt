@@ -142,7 +142,7 @@ fun SettingsPage(onBack: () -> Unit, onPart: (Part) -> Unit) {
 }
 
 @Composable
-fun SettingsPart(part: Part, onPlaces: () -> Unit, onBack: () -> Unit) {
+fun SettingsPart(part: Part, onPlaces: () -> Unit, onKids: () -> Unit, onBack: () -> Unit) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(spacing())) {
     PageTitle(part.title, onBack)
     when (part) {
@@ -168,7 +168,7 @@ fun SettingsPart(part: Part, onPlaces: () -> Unit, onBack: () -> Unit) {
       }
       Part.GESTURES -> PlayerHabits()
       Part.WATCHING -> Beginnings()
-      Part.LIBRARY -> LibrarySettings(onPlaces)
+      Part.LIBRARY -> LibrarySettings(onPlaces, onKids)
       Part.LOADING -> LoadingSettings()
       Part.UPDATES -> UpdateSettings()
       Part.BACKUP -> BackupSettings()
@@ -202,10 +202,11 @@ private fun LookSettings() {
 }
 
 @Composable
-private fun LibrarySettings(onPlaces: () -> Unit) {
+private fun LibrarySettings(onPlaces: () -> Unit, onKids: () -> Unit) {
   val context = LocalContext.current
   val settings = now()
   Goes(tr("Choose folders"), tr("Which ones show up, and where"), Glyphs.Folder, onPlaces)
+  Goes(tr("Kids mode"), tr("Only some folders, and a time limit"), Glyphs.People, onKids)
   LockPersonal(context, settings.lockPersonal)
   OnOff(tr("Posters"), tr("For films and shows. Looks up their names on TVmaze and Wikipedia"), settings.posters) { on -> change { it.copy(posters = on) } }
   OnOff(tr("Lock Mira"), tr("Asks for your fingerprint after a minute away"), settings.lock) { on ->
@@ -222,7 +223,7 @@ private fun LibrarySettings(onPlaces: () -> Unit) {
 }
 
 /** Without a lock of its own, the phone has nothing to ask for. */
-private fun mayLock(context: Context): Boolean {
+internal fun mayLock(context: Context): Boolean {
   val secure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
   if (!secure) tell(context, tr("Your phone needs a screen lock first, such as a PIN or a fingerprint"))
   return secure

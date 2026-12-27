@@ -28,6 +28,7 @@ import com.mira.player.player.Hearing
 import com.mira.player.player.OnTv
 import com.mira.player.player.Player
 import com.mira.player.player.Together
+import com.mira.player.player.WatchedOver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,7 +103,7 @@ class App : Application() {
   }
 
   fun bringBack(old: Backup) {
-    settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey) }
+    settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey, kids = now.kids) }
     speak()
     seen.change { Backup.together(it, old.seen) }
     intros.change { old.intros + it }
@@ -124,6 +125,9 @@ class App : Application() {
   val shrinking by lazy { Shrinking(this, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
 
   val together by lazy { Together(this, player, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
+
+  /** Looks at the clock while children watch. */
+  val watchedOver by lazy { WatchedOver(this, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
 
   /** Writes down what is said. Only once it is asked for, or when it goes on. */
   val hearing by lazy { Hearing(this, player, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }

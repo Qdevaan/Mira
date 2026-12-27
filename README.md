@@ -22,6 +22,8 @@ A video player for Android that plays nearly everything, keeps out of the way, a
 - **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
 - **On the TV.** Most TVs play what the phone hands them (DLNA), and the phone is the remote control.
 - **Large screens.** Tablets, DeX and laptops, with keyboard, mouse and wheel.
+- **Lectures.** One speed for a whole folder, and how much of the course is left.
+- **Kids mode.** Only the folders you choose, for as long as you say, and only you can end it.
 - **Private videos.** Behind your fingerprint, and encrypted if you like (AES-256).
 - **Seven languages.** English, Arabic, French, German, Hindi, Spanish and Urdu.
 

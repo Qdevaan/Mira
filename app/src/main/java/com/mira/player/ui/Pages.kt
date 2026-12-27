@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import com.mira.player.App
+import com.mira.player.data.Course
 import com.mira.player.data.Library
+import com.mira.player.data.Places
 import com.mira.player.data.Posters
 import com.mira.player.data.Seen
 import com.mira.player.data.Show
@@ -52,23 +54,42 @@ private val SORTS get() = listOf(SortBy.NEWEST to tr("Newest first"), SortBy.NAM
 @Composable
 internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
   val settings by App.app.settings.flow.collectAsState()
-  val sorted = remember(videos, settings.sortBy) { Library.sorted(videos, settings.sortBy) }
+  val key = remember(videos) { videos.firstOrNull()?.let(Places::keyOf) }
+  val pace = key?.let { settings.lectures[it] }
+  // Lectures are watched one after the other
+  val by = if (pace != null) SortBy.NAME else settings.sortBy
+  val sorted = remember(videos, by) { Library.sorted(videos, by) }
   var choosing by remember { mutableStateOf(false) }
   // The title is the first thing in the list
-  Rows(says = { n -> sorted.getOrNull((n - 1).coerceAtLeast(0))?.let { placeOf(it, settings.sortBy) } }) {
+  Rows(says = { n -> sorted.getOrNull((n - 1).coerceAtLeast(0))?.let { placeOf(it, by) } }) {
     whole("title") {
       PageTitle(videos.firstOrNull()?.folder ?: tr("Folder"), onBack) {
         Box {
           Tap(Glyphs.Sort, tr("Sort")) { choosing = true }
           Menu(choosing, { choosing = false }) {
             SORTS.forEach { (by, text) ->
-              MenuRow(text, chosen = by == settings.sortBy) {
+              MenuRow(text, chosen = by == settings.sortBy && pace == null) {
                 App.app.settings.change { it.copy(sortBy = by) }
                 choosing = false
               }
             }
+            if (key != null) MenuRow(tr("These are lectures"), Glyphs.Chapters, chosen = pace != null) {
+              App.app.settings.change { it.copy(lectures = if (pace != null) it.lectures - key else it.lectures + (key to it.startSpeed)) }
+              choosing = false
+            }
           }
         }
+      }
+    }
+    if (pace != null && sorted.isNotEmpty()) whole("course") {
+      val course = remember(sorted, seen) { Course.of(sorted, seen) }
+      Column(Modifier.padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Text(tr("{0} of {1} watched", course.watched, course.all) + if (course.leftMs > 0) ", " + left(course.leftMs) else "", style = Type.body.strong)
+        Progress(course.part)
+        Text(
+          if (pace != 1.0 && course.leftMs > 0) tr("At {0}: {1}", times(pace), left((course.leftMs / pace).toLong())) else tr("The speed you choose in the player stays the same for the whole folder."),
+          style = Type.label, color = colours.muted,
+        )
       }
     }
     if (sorted.isEmpty()) whole("nothing") { Middle { Instead(Glyphs.Folder, tr("This is empty now."), action = tr("Go back"), onAction = onBack) } }

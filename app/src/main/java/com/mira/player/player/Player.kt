@@ -17,6 +17,7 @@ import com.mira.player.data.Library
 import com.mira.player.data.Lines
 import com.mira.player.data.Mark
 import com.mira.player.data.Names
+import com.mira.player.data.Places
 import com.mira.player.data.Sharper
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
@@ -516,7 +517,7 @@ class Player(private val app: App) {
         // Added files are only there once the video is open
         setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: if (settings.shown == Shown.OFF) "no" else "auto")
         setPropertyString("sub-speed", (seen?.subtitleSpeed ?: 1.0).toString())
-        _speed.value = seen?.speed ?: settings.startSpeed
+        _speed.value = settings.lectures[Places.keyOf(video)] ?: seen?.speed ?: settings.startSpeed
         if (reshaped) shape(Shape())
         setPropertyDouble("speed", _speed.value)
         setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
@@ -1049,6 +1050,9 @@ class Player(private val app: App) {
   fun setSpeed(speed: Double) {
     _speed.value = speed
     ask { setPropertyDouble("speed", speed) }
+    // One speed for all lectures in a folder
+    val folder = _video.value?.let(Places::keyOf) ?: return
+    if (folder in app.settings.now.lectures) app.settings.change { it.copy(lectures = it.lectures + (folder to speed)) }
   }
 
   // Line by line

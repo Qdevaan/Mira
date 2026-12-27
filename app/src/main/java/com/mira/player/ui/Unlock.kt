@@ -28,7 +28,7 @@ import com.mira.player.tr
 
 /** Fingerprint, face, or the way the phone itself is unlocked. Null if the phone has no lock at all. */
 @Composable
-private fun rememberUnlock(title: String, onOk: () -> Unit): (() -> Unit)? {
+internal fun rememberUnlock(title: String, onOk: () -> Unit): (() -> Unit)? {
   val context = LocalContext.current
   val keyguard = context.getSystemService(KeyguardManager::class.java)
   val old = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) onOk() }

@@ -64,8 +64,10 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -137,6 +139,12 @@ class PlayerActivity : ComponentActivity(), Frame {
     // Not again when Android makes the screen anew
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
+    // Children only see what was chosen for them, and only as long as there is time
+    lifecycleScope.launch {
+      combine(App.app.settings.flow, App.app.watchedOver.leftMs, player.video) { settings, left, video -> settings.kids.on && (left == 0L || video?.let(settings.kids::may) != true) }.first { it }
+      player.setPaused(true)
+      finish()
+    }
     if (Ears.possible) App.app.hearing.goOn()
 
     // Before the video opens, so that it doesn't have to turn afterwards

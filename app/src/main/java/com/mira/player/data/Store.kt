@@ -211,6 +211,9 @@ data class Settings(
   val lockPersonal: Boolean = false,
   /** Says once why the camera's videos are on a page of their own. */
   val tipPersonal: Boolean = true,
+  /** Folders of lectures, by [Places.keyOf], each with the speed that one watches all of them at. */
+  val lectures: Map<String, Double> = emptyMap(),
+  val kids: Kids = Kids(),
   /** The gestures were shown once. */
   val guided: Boolean = false,
 )

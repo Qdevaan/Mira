@@ -537,7 +537,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       ) {
         TopBar(video, Chapter.at(chapters, position.value)?.takeIf { chapters.size > 1 }?.title, frame::close, { panel = Panel.CHAPTERS }) {
           if (settings.clock) ClockAndBattery()
-          Tap(Glyphs.Options, tr("More"), tint = Over.text) { panel = Panel.MORE }
+          if (!settings.kids.on) Tap(Glyphs.Options, tr("More"), tint = Over.text) { panel = Panel.MORE }
         }
       }
       // Above the words one can tap, when there are any
@@ -583,8 +583,10 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         ) {
           // Of their own, so that what they don't need is left between them and the two at the end
           Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Act(Glyphs.Subtitles, tr("Subtitles"), wide, says = tr("Subtitles and sound")) { panel = Panel.SUBTITLES }
-            Shortcuts(player, doings, wide, { panel = it }) { touched++ }
+            if (!settings.kids.on) {
+              Act(Glyphs.Subtitles, tr("Subtitles"), wide, says = tr("Subtitles and sound")) { panel = Panel.SUBTITLES }
+              Shortcuts(player, doings, wide, { panel = it }) { touched++ }
+            }
           }
           if (player.previous != null || player.next != null) {
             Beside(Glyphs.Previous, tr("Previous video"), player.previous != null, player::playPrevious)

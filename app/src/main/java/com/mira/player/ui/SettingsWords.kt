@@ -67,6 +67,7 @@ internal object SettingsWords {
     Entry(said("Skip intros automatically"), Part.WATCHING, "opening credits"),
     Entry(said("Posters"), Part.LIBRARY, "covers films shows"),
     Entry(said("Choose folders"), Part.LIBRARY, "hide exclude include whatsapp camera dcim personal family sections tabs"),
+    Entry(said("Kids mode"), Part.LIBRARY, "children time limit pin folders parents"),
     Entry(said("Lock “Personal”"), Part.LIBRARY, "fingerprint family whatsapp camera"),
     Entry(said("Lock Mira"), Part.LIBRARY, "fingerprint password privacy"),
     Entry(said("Show all types of video files"), Part.LIBRARY, "permission all files access srt subtitles vob rmvb missing"),

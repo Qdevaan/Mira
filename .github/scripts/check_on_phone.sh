@@ -1267,6 +1267,7 @@ check_heard() {
   check_smaller
   adb shell am force-stop "$PKG"
   check_together
+  check_kids
 }
 
 # A video that is much larger than it has to be, made smaller
@@ -1297,6 +1298,46 @@ check_smaller() {
   ffprobe -hide_banner -loglevel error -show_entries stream=codec_name,width,height,duration -of csv=p=0 "$work/smaller.mp4" | tee "$OUT/smaller.txt"
   if [ "$after" = 0 ] || [ "$after" -ge "$before" ]; then fault 'The smaller video is not smaller'; fi
   if ! grep -qE '(1280,720|720,1280)' "$OUT/smaller.txt" || [ "$(grep -c . "$OUT/smaller.txt")" != 2 ]; then fault 'The smaller video is not what was asked for'; fi
+}
+
+# Children see one folder and nothing else, until the time is over
+check_kids() {
+  put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30},\"lectures\":{\"Movies/Series\":1.5}}"
+  open_app
+  sleep 3
+  shot 50-kids
+  if reads 'Got it|GOT IT'; then tap 'Got it|GOT IT'; fi
+  sleep 1
+  shot 51-kids
+  if reads 'Settings'; then fault 'Children get into the settings'; fi
+  if reads 'Inception .2010.'; then fault 'Children see what was not chosen for them'; fi
+  adb shell input keyevent BACK
+  sleep 1
+  expect 'End kids mode' 'Children get out with the back button'
+  WHICH=head tap 'Blue Planet.*'
+  plays 'For children' 52-kids-plays
+  buttons
+  shot 53-kids-buttons
+  if reads 'More' || reads 'Subtitles and sound'; then fault 'Children get at the settings of the player'; fi
+  adb shell am force-stop "$PKG"
+  put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30,\"day\":$(($(on_phone 'date +%s') / 86400)),\"usedMs\":1790000}}"
+  open_app
+  sleep 3
+  WHICH=head tap 'Blue Planet.*'
+  sleep 30
+  shot 54-kids-over
+  expect "That.s it for today." 'The time is over, but it goes on'
+  if [[ "$(state)" == PLAYING* ]]; then fault 'It still plays after the time is over'; fi
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"lectures":{"Movies/Series":1.5}}'
+  open_app
+  sleep 3
+  tab 'Folders'
+  tap 'Series'
+  sleep 2
+  shot 55-lectures
+  expect '0 of 3 watched.*' 'Nobody says how much of the course is left'
+  adb shell am force-stop "$PKG"
 }
 
 # This computer follows the phone, and then the phone follows this computer
