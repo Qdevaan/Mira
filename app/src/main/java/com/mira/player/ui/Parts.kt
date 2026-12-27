@@ -169,9 +169,12 @@ fun Choice(title: String, detail: String = "", chosen: Boolean, onChoose: () -> 
   }
 }
 
-/** Leads somewhere, or does something at once. [open] is for what shows more below it. */
+/** Leads somewhere, or does something at once. */
 @Composable
-fun Goes(title: String, detail: String = "", icon: ImageVector? = null, open: Boolean = false, onClick: () -> Unit) {
+fun Goes(title: String, detail: String = "", icon: ImageVector? = null, onClick: () -> Unit) = Goes(title, detail, icon, open = false, onClick)
+
+@Composable
+private fun Goes(title: String, detail: String, icon: ImageVector?, open: Boolean, onClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).row(),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
@@ -245,7 +248,7 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
 @Composable
 fun <T> Pick(title: String, answers: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) {
   var choosing by remember { mutableStateOf(false) }
-  Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty(), open = choosing) { choosing = !choosing }
+  Goes(title, answers.firstOrNull { it.first == chosen }?.second.orEmpty(), null, choosing) { choosing = !choosing }
   AnimatedVisibility(choosing, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
     Column(Modifier.background(colours.high)) {
       answers.forEach { (answer, text) ->

@@ -108,7 +108,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
   val busy = _busy.asStateFlow()
 
   private val wake = Channel<Unit>(Channel.CONFLATED)
-  private val running = ConcurrentHashMap<String, Job>()
+  private val running: MutableMap<String, Job> = ConcurrentHashMap()
 
   /** Whether each byte may cost something, as with mobile data. */
   private val _metered = MutableStateFlow(false)
