@@ -794,5 +794,19 @@
 "Quick Share, messengers and more": "Quick Share وتطبيقات المراسلة وغيرها",
 "A code with the address {0}": "رمز بالعنوان {0}",
 "Phones you send a video to": "الهواتف التي ترسل إليها فيديو",
-"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "تحصل على ذلك الفيديو فقط، مباشرة عبر شبكة Wi-Fi لديك، ما دامت صفحة الرمز مفتوحة."
+"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "تحصل على ذلك الفيديو فقط، مباشرة عبر شبكة Wi-Fi لديك، ما دامت صفحة الرمز مفتوحة.",
+"The TV can't play this video.": "لا يستطيع التلفاز تشغيل هذا الفيديو.",
+"The TV no longer answers.": "لم يعد التلفاز يستجيب.",
+"Play on a TV": "التشغيل على التلفاز",
+"On {0}": "على {0}",
+"No TV answers.": "لا يستجيب أي تلفاز.",
+"It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once.": "يجب أن يكون مشغّلًا وعلى شبكة Wi-Fi نفسها مع هذا الهاتف. تطلب معظم أجهزة التلفاز السماح بذلك مرة واحدة.",
+"Look again": "البحث مرة أخرى",
+"The TV's address, such as 192.168.1.20": "عنوان التلفاز، مثل 192.168.1.20",
+"Look there": "البحث هناك",
+"The TV plays it with its own player, without the subtitles and colours that you set here. It may not know rare formats.": "يشغّله التلفاز بمشغّله الخاص، من دون الترجمة والألوان التي ضبطتها هنا. وقد لا يعرف الصيغ النادرة.",
+"Volume of the TV": "مستوى صوت التلفاز",
+"Go on watching on this phone": "متابعة المشاهدة على هذا الهاتف",
+"Mira remembers where you stopped.": "يتذكر Mira أين توقفت.",
+"Open the remote control": "فتح جهاز التحكم"
 }

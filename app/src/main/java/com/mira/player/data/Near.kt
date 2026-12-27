@@ -3,6 +3,7 @@ package com.mira.player.data
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.mira.player.App
 import com.mira.player.tr
 import com.mira.player.ui.size
 import java.io.IOException
@@ -36,13 +37,12 @@ class Near(private val context: Context) {
       patienceMs = 5_000, everyone = true, secretBytes = 6,
       heads = { path ->
         val save = if (path.endsWith(SAVE)) listOf("Content-Disposition: attachment; filename*=UTF-8''" + Uri.encode(video.name)) else emptyList()
-        listOf("Content-Type: " + kindOf(video.name)) + save
+        listOf("Content-Type: " + kindOf(video.name), "transferMode.dlna.org: Streaming", "contentFeatures.dlna.org: " + Tv.FEATURES) + save
       },
       answers = { path -> if (path == "/") Doorway.Answer("text/html; charset=utf-8", page(video, name)) else null },
     ) { path ->
       if (Uri.decode(path.substringBefore('?')) != "/" + video.name) throw IOException("no such video")
-      val file = context.contentResolver.openFileDescriptor(video.uri, "r") ?: throw IOException("gone")
-      val bits = ParcelFileDescriptor.AutoCloseInputStream(file).channel.bits()
+      val bits = App.app.pcs.file(video.uri) ?: ParcelFileDescriptor.AutoCloseInputStream(context.contentResolver.openFileDescriptor(video.uri, "r") ?: throw IOException("gone")).channel.bits()
       // Who only plays it jumps around in it. That says nothing about how much is there
       if (path.endsWith(SAVE)) Counted(bits) { more -> part.value = (sent.addAndGet(more.toLong()).toFloat() / video.size.coerceAtLeast(1)).coerceAtMost(1f) } else bits
     }

@@ -1114,6 +1114,45 @@ check_keys() {
   adb shell am force-stop "$PKG"
 }
 
+# This computer is a TV. Calls to everybody don't get out of an emulated phone, so its address is typed
+check_tv() {
+  python3 .github/scripts/tv.py "$work/on-tv.mkv" > "$OUT/tv.txt" 2>&1 &
+  local tv=$!
+  hold 'Inception .2010.'
+  sleep 2
+  tap 'Play on a TV'
+  sleep 6
+  shot 26-no-tv
+  tap 'The TV.s address, such as 192.168.1.20'
+  sleep 1
+  adb shell input text '10.0.2.2'
+  adb shell input keyevent ENTER
+  expect 'Living room' 'The TV is not found'
+  shot 27-tv-found
+  tap 'Living room'
+  sleep 6
+  shot 28-remote
+  fingers 'On Living room'
+  if ! grep -q 'all of it' "$OUT/tv.txt"; then fault 'The TV does not get the video'; fi
+  if ! cmp "$work/on-tv.mkv" "$work/videos/Inception.2010.1080p.BluRay.mkv"; then fault 'The TV does not get the same file'; fi
+  if ! on_phone "dumpsys activity services $PKG" | grep -c TvService > /dev/null; then fault 'Nothing keeps the TV supplied with the screen off'; fi
+  tap 'Pause'
+  sleep 2
+  if ! grep -q Pause "$OUT/tv.txt"; then fault 'The TV does not pause'; fi
+  timeline 50
+  sleep 2
+  if ! grep -qE 'to (29|30|31)' "$OUT/tv.txt"; then fault 'The TV does not go where the finger points'; fi
+  go_back
+  sleep 1
+  expect 'On Living room' 'Outside of the page nobody sees what is on the TV'
+  shot 29-tv-bar
+  tap 'Stop'
+  sleep 3
+  if ! tail -1 "$OUT/tv.txt" | grep -q Stop; then fault 'The TV does not stop'; fi
+  if on_phone "dumpsys activity services $PKG" | grep -c 'isForeground=true' > /dev/null; then fault 'The service for the TV stays'; fi
+  kill "$tv" || true
+}
+
 # This computer is the other phone. It gets the address from the page, as a camera would, and takes the video
 check_sending() {
   local address port
@@ -1213,6 +1252,7 @@ check_learn() {
   tap 'Watch later'
   sleep 2
   check_sending
+  check_tv
   adb shell input keyevent BACK
   sleep 1
   shot 20-watch-later

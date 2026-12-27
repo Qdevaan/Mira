@@ -181,6 +181,12 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
         }
         onClose()
       }
+      if (!video.hidden) {
+        Option(tr("Play on a TV")) {
+          onClose()
+          App.app.tv.ask(video)
+        }
+      }
       if (video.address.startsWith("http")) {
         Option(tr("Share")) {
           context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, video.address), null))

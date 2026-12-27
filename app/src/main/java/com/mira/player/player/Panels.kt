@@ -296,6 +296,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       if (video?.tidy?.isEpisode == true) TileOf(Glyphs.Next, tr("Skip the intro")) { onOpen(Panel.INTRO) } else null,
       if (video?.address?.let(Web::isWeb) == true) TileOf(Glyphs.Download, tr("Download this video")) { context.startActivity(MainActivity.load(context, video!!.address)) } else null,
       if (video?.hidden != true) TileOf(Glyphs.Heart, tr("Favourite"), video?.key in hearts) { video?.let(App.app::heart) } else null,
+      video?.takeIf { !it.hidden }?.let { one -> TileOf(Glyphs.Tv, tr("Play on a TV")) { context.startActivity(MainActivity.tv(context, one)) } },
       TileOf(Glyphs.Info, tr("About this video")) { onOpen(Panel.DETAILS) },
     ),
   )

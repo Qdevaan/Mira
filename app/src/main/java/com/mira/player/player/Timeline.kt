@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,6 +66,8 @@ fun Timeline(
   onDrag: (Long) -> Unit,
   onDrop: (Long) -> Unit,
   modifier: Modifier = Modifier,
+  /** What is still to come. */
+  rest: Color = Over.rest,
 ) {
   val thickness by animateDpAsState(if (dragging) Sizes.progressHeld else Sizes.progress, tween(Motion.QUICK), label = "thickness")
   val knob by animateDpAsState(if (dragging) Sizes.playheadHeld else Sizes.playhead, tween(Motion.QUICK), label = "playhead")
@@ -81,7 +84,7 @@ fun Timeline(
     modifier.fillMaxWidth().height(Sizes.touch)
       .semantics {
         contentDescription = tr("Timeline")
-        stateDescription = "${clock(positionMs)} of ${clock(durationMs)}"
+        stateDescription = "${clock(positionMs)} / ${clock(durationMs)}"
         progressBarRangeInfo = ProgressBarRangeInfo(positionMs.toFloat(), 0f..durationMs.coerceAtLeast(1).toFloat())
         setProgress {
           onDrop(it.toLong())
@@ -121,7 +124,7 @@ fun Timeline(
     starts.forEachIndexed { index, from ->
       val to = (starts.getOrNull(index + 1)?.minus(gap)) ?: size.width
       if (to <= from) return@forEachIndexed
-      drawRoundRect(Over.rest, Offset(from, top), Size(to - from, height), round)
+      drawRoundRect(rest, Offset(from, top), Size(to - from, height), round)
       val ready = minOf(loaded * size.width, to)
       if (ready > from) drawRoundRect(Over.loaded, Offset(from, top), Size(ready - from, height), round)
       val done = minOf(here, to)

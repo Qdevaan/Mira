@@ -794,5 +794,19 @@
 "Quick Share, messengers and more": "Quick Share, mensajería y más",
 "A code with the address {0}": "Un código con la dirección {0}",
 "Phones you send a video to": "Teléfonos a los que envías un vídeo",
-"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "Reciben solo ese vídeo, directamente por tu wifi, mientras la página del código está abierta."
+"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "Reciben solo ese vídeo, directamente por tu wifi, mientras la página del código está abierta.",
+"The TV can't play this video.": "La tele no puede reproducir este vídeo.",
+"The TV no longer answers.": "La tele ya no responde.",
+"Play on a TV": "Ver en la tele",
+"On {0}": "En {0}",
+"No TV answers.": "Ninguna tele responde.",
+"It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once.": "Debe estar encendida y en la misma red wifi que este teléfono. La mayoría de las teles piden permiso una vez.",
+"Look again": "Buscar otra vez",
+"The TV's address, such as 192.168.1.20": "Dirección de la tele, por ejemplo 192.168.1.20",
+"Look there": "Buscar ahí",
+"The TV plays it with its own player, without the subtitles and colours that you set here. It may not know rare formats.": "La tele lo reproduce con su propio reproductor, sin los subtítulos ni los colores que ajustaste aquí. Puede que no conozca formatos raros.",
+"Volume of the TV": "Volumen de la tele",
+"Go on watching on this phone": "Seguir viendo en este teléfono",
+"Mira remembers where you stopped.": "Mira recuerda dónde lo dejaste.",
+"Open the remote control": "Abrir el mando"
 }

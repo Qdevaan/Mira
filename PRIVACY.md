@@ -15,6 +15,7 @@ Mira only opens these, and only for the reason next to them.
 | `en.wikipedia.org`, `upload.wikimedia.org` | Only if you turn on posters | The names of films on the main pages |
 | `api.opensubtitles.com` | Only when you look for subtitles there | The title and a checksum of that video, the language, and your own key |
 | Addresses you enter | When you play or download something from there | What every download sends |
+| Everything in your own network | When you open "Play on a TV" | The question which TVs are there. The one you choose gets that video and its title |
 | PCs in your own network | When you open "Videos on your PC" | The name and password you entered for that PC. They are kept encrypted |
 | Whoever has the code of a video you send | While the page with the code is open, and only in your own network | That one video |
 

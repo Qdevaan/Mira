@@ -113,6 +113,7 @@ private const val LINK = "link"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
 private const val COLLECTION = "collection:"
+private const val TV = "tv"
 private const val HEARTS = "hearts"
 private const val PCS = "pcs"
 
@@ -172,6 +173,15 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     App.app.downloads.start()
   }
 
+  val showing by App.app.tv.showing.collectAsState()
+  val toTv by App.app.tv.wanted.collectAsState()
+  LaunchedEffect(toTv) {
+    if (toTv) {
+      go(TV)
+      App.app.tv.wanted.value = false
+    }
+  }
+
   fun show(from: Rect? = null) {
     val grow = from?.let { ActivityOptions.makeScaleUpAnimation(view, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()).toBundle() }
     context.startActivity(Intent(context, PlayerActivity::class.java), grow)
@@ -207,20 +217,22 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val heroThere by remember { derivedStateOf { top.firstVisibleItemIndex == 0 } }
   val resumes = live ?: hero.takeIf { page != HOME || here != Tab.WATCH || !heroThere || asked != null }
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-  val bar = resumes?.takeIf { allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE }
+  val onTv = showing?.takeIf { page != TV && !typing }
+  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE }
   val tabbed = page == HOME && allowed == Allowed.YES && asked.isNullOrBlank() && !typing
 
-  Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null)) {
+  Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null || onTv != null)) {
     AnimatedContent(
       trail, Modifier.weight(1f), transitionSpec = { turn(targetState.length > initialState.length, Tongue.fromRight) }, label = "page",
     ) { way ->
       val where = way.substringAfterLast(THEN)
       val videos = all.orEmpty()
-      CompositionLocalProvider(LocalAround provides Around(above = where == HOME, below = tabbed || bar != null)) {
+      CompositionLocalProvider(LocalAround provides Around(above = where == HOME, below = tabbed || bar != null || onTv != null)) {
         pages.SaveableStateProvider(way) {
           when {
             where == SETTINGS -> SettingsPage(::back) { go(PART + it.name) }
             where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, ::back)
+            where == TV -> TvPage(::back) { play(it, listOf(it)) }
             where == PLACES -> PlacesPage(shelves?.folders.orEmpty(), ::back)
             where == LINK -> LinkPage(seen, ::back) { play(it, listOf(it)) }
             where == PRIVATE -> PrivatePage(seen, ::back, { held = it }, ::play)
@@ -294,6 +306,11 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
           }
         }
       }
+    }
+    AnimatedVisibility(onTv != null, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK))) {
+      var last by remember { mutableStateOf(onTv) }
+      if (onTv != null) last = onTv
+      last?.let { now -> TvBar(now, Modifier.barEdges(!tabbed)) { go(TV) } }
     }
     AnimatedVisibility(
       bar != null, enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.QUICK)),
@@ -447,6 +464,12 @@ private fun HomeBones() {
 private val PAUSED = MutableStateFlow(true)
 private val NOWHERE = MutableStateFlow(0L)
 
+/** Where the bar above the tabs stands. Without tabs it is the [lowest] thing, and keeps clear of the phone's own bar. */
+@Composable
+private fun Modifier.barEdges(lowest: Boolean): Modifier =
+  windowInsetsPadding(WindowInsets.safeDrawing.only(if (lowest) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
+    .padding(horizontal = Space.s).padding(bottom = if (lowest) Space.s else Dp.Hairline)
+
 /** What plays, or what one was watching last. A tap makes it as large as the screen. */
 @Composable
 private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, onOpen: (Rect) -> Unit) {
@@ -459,8 +482,7 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
   val part = if (live && duration > 0) position.toFloat() / duration else seen?.part ?: 0f
 
   Column(
-    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(if (lowest) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
-      .padding(horizontal = Space.s).padding(bottom = if (lowest) Space.s else Dp.Hairline).fillMaxWidth().clip(Radius.control).background(colours.raised).onGloballyPositioned { place = it.boundsInWindow() },
+    Modifier.barEdges(lowest).fillMaxWidth().clip(Radius.control).background(colours.raised).onGloballyPositioned { place = it.boundsInWindow() },
   ) {
     Row(
       Modifier.fillMaxWidth().clickable(onClickLabel = tr("Open the player")) { onOpen(place) }.heightIn(min = Size.play).padding(start = Space.s, end = Space.xs),

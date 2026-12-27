@@ -794,5 +794,19 @@
 "Quick Share, messengers and more": "Quick Share, मैसेंजर और बहुत कुछ",
 "A code with the address {0}": "पते {0} वाला कोड",
 "Phones you send a video to": "जिन फ़ोन को आप वीडियो भेजते हैं",
-"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "उन्हें सिर्फ़ वही वीडियो मिलता है, सीधे आपके वाई-फ़ाई से, जब तक कोड वाला पेज खुला है।"
+"Get only that video, straight over your Wi-Fi, while the page with the code is open.": "उन्हें सिर्फ़ वही वीडियो मिलता है, सीधे आपके वाई-फ़ाई से, जब तक कोड वाला पेज खुला है।",
+"The TV can't play this video.": "टीवी यह वीडियो नहीं चला सकता।",
+"The TV no longer answers.": "टीवी अब जवाब नहीं दे रहा।",
+"Play on a TV": "टीवी पर चलाएँ",
+"On {0}": "{0} पर",
+"No TV answers.": "कोई टीवी जवाब नहीं दे रहा।",
+"It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once.": "वह चालू हो और इसी फ़ोन वाले वाई-फ़ाई में हो। ज़्यादातर टीवी पर एक बार अनुमति देनी होती है।",
+"Look again": "फिर से खोजें",
+"The TV's address, such as 192.168.1.20": "टीवी का पता, जैसे 192.168.1.20",
+"Look there": "वहाँ खोजें",
+"The TV plays it with its own player, without the subtitles and colours that you set here. It may not know rare formats.": "टीवी इसे अपने प्लेयर से चलाता है, यहाँ चुने सबटाइटल और रंगों के बिना। हो सकता है वह दुर्लभ फ़ॉर्मैट न पहचाने।",
+"Volume of the TV": "टीवी की आवाज़",
+"Go on watching on this phone": "इस फ़ोन पर देखना जारी रखें",
+"Mira remembers where you stopped.": "Mira को याद रहता है कि आप कहाँ रुके थे।",
+"Open the remote control": "रिमोट खोलें"
 }

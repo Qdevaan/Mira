@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.mira.player.data.Library
 import com.mira.player.data.Links
+import com.mira.player.data.Video
 import com.mira.player.ui.Allowed
 import com.mira.player.ui.Home
 import com.mira.player.ui.Locked
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
 
   /** A link to download, from another app or from the player. */
   private fun wanted(intent: Intent) {
+    if (intent.getBooleanExtra(TV, false)) App.app.tv.wanted.value = true
     if (intent.getBooleanExtra(LINKS, false)) App.app.wanted.value = ""
     if (intent.action != Intent.ACTION_SEND) return
     val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)
@@ -121,6 +123,13 @@ class MainActivity : ComponentActivity() {
   companion object {
     /** Opens the page with the links and downloads. */
     const val LINKS = "links"
+    private const val TV = "tv"
+
+    /** Opens the remote control, or looks for a TV for this [video]. */
+    fun tv(context: Context, video: Video? = null): Intent {
+      if (video != null) App.app.tv.ask(video)
+      return Intent(context, MainActivity::class.java).putExtra(TV, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
 
     /** Shows what of the video at this address can be downloaded. */
     fun load(context: Context, address: String): Intent =

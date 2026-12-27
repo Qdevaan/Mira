@@ -23,6 +23,7 @@ import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Updating
+import com.mira.player.player.OnTv
 import com.mira.player.player.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +114,8 @@ class App : Application() {
   val pcs by lazy { Pcs(this, background) }
 
   val near by lazy { Near(this) }
+
+  val tv by lazy { OnTv(this, background) }
 
   val vault by lazy { Vault(this, library, background) }
 

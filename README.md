@@ -17,6 +17,7 @@ A video player for Android that plays nearly everything, keeps out of the way, a
 - **Picture and sound.** Colours, shape, sharpening, equalizer, clearer voices, even volume, sound delay for Bluetooth.
 - **From elsewhere.** Links, downloads with several connections and a choice of quality and languages, and shared folders on a PC.
 - **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
+- **On the TV.** Most TVs play what the phone hands them (DLNA), and the phone is the remote control.
 - **Large screens.** Tablets, DeX and laptops, with keyboard, mouse and wheel.
 - **Private videos.** Behind your fingerprint, and encrypted if you like (AES-256).
 - **Seven languages.** English, Arabic, French, German, Hindi, Spanish and Urdu.
