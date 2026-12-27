@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Mira</string>
-    <color name="icon_background">#1A1416</color>
-    <style name="Mira" parent="android:Theme.Material.Light.NoActionBar">
+    <string name="play_link" translatable="false">Play link in Mira</string>
+    <color name="icon_background">#000000</color>
+    <!-- The background of the dark theme, see Tokens.kt. The light one is there with the first picture -->
+    <color name="window">#121212</color>
+    <style name="Mira" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
-    <style name="Mira.Player" parent="android:Theme.Material.NoActionBar">
+    <style name="Mira.Player">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
-    <color name="window">#FBF8F7</color>
 </resources>

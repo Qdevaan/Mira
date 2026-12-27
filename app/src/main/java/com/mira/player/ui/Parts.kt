@@ -1,0 +1,326 @@
+package com.mira.player.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+
+// To press
+
+/** A button that is only an icon. [text] is what is read out. */
+@Composable
+fun Tap(icon: ImageVector, text: String, modifier: Modifier = Modifier, tint: Color = colours.text, onClick: () -> Unit) {
+  Box(modifier.size(Size.touch).clip(Radius.control).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Icon(icon, text, Modifier.size(Size.icon), tint = tint)
+  }
+}
+
+/** The one round thing, and the one in the accent's colour. */
+@Composable
+fun PlayButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, size: Dp = Size.play, onClick: () -> Unit) {
+  val haptic = LocalHapticFeedback.current
+  Box(
+    modifier.size(size).clip(Radius.play).background(colours.accent).clickable(role = Role.Button) {
+      haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+      onClick()
+    },
+    contentAlignment = Alignment.Center,
+  ) { Icon(icon, text, Modifier.size(size / 2), tint = colours.onAccent) }
+}
+
+/** What one most likely wants to do here. One on a screen. [plays] gives it the accent's colour. */
+@Composable
+fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, plays: Boolean = false, onClick: () -> Unit) {
+  val ground = if (!enabled) colours.high else if (plays) colours.accent else colours.text
+  val ink = if (!enabled) colours.muted else if (plays) colours.onAccent else colours.background
+  Row(
+    modifier.heightIn(min = Size.touch).clip(Radius.control).background(ground).clickable(enabled, role = Role.Button, onClick = onClick)
+      .padding(horizontal = Space.xl, vertical = Space.m),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+  ) {
+    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
+    Text(text, color = ink, style = Type.label.strong, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+  }
+}
+
+/** Everything else that one can do. */
+@Composable
+fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+  Box(
+    modifier.heightIn(min = Size.touch).clip(Radius.control).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.m),
+    contentAlignment = Alignment.Center,
+  ) { Text(text, color = if (enabled) colours.text else colours.muted, style = Type.label.strong) }
+}
+
+// To choose
+
+@Composable
+private fun Switch(on: Boolean) {
+  val place by animateFloatAsState(if (on) 1f else 0f, tween(Motion.QUICK), label = "switch")
+  Box(Modifier.size(Size.switchWidth, Size.switchHeight).clip(Radius.play).background(if (on) colours.accent else colours.high).padding(Space.xs)) {
+    Box(
+      Modifier.size(Size.knob).graphicsLayer { translationX = place * (Size.switchWidth - Size.knob - Space.s).toPx() }
+        .background(if (on) colours.onAccent else colours.muted, Radius.play),
+    )
+  }
+}
+
+@Composable
+private fun Said(title: String, detail: String, modifier: Modifier = Modifier, chosen: Boolean = false) {
+  Column(modifier) {
+    Text(title, color = if (chosen) colours.accent else colours.text, style = if (chosen) Type.body.strong else Type.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    if (detail.isNotEmpty()) Text(detail, style = Type.caption, color = colours.muted)
+  }
+}
+
+private fun Modifier.row() = heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s)
+
+@Composable
+fun OnOff(title: String, detail: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
+  val haptic = LocalHapticFeedback.current
+  Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
+      haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+      onChange(it)
+    }.row(),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+  ) {
+    Said(title, detail, Modifier.weight(1f))
+    Switch(on)
+  }
+}
+
+@Composable
+fun Choice(title: String, detail: String = "", chosen: Boolean, onChoose: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).row(),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+  ) {
+    Said(title, detail, Modifier.weight(1f), chosen)
+    if (chosen) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent)
+  }
+}
+
+/** Leads somewhere, or does something at once. */
+@Composable
+fun Goes(title: String, detail: String = "", icon: ImageVector? = null, onClick: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).row(),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
+  ) {
+    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
+    Said(title, detail, Modifier.weight(1f))
+    Icon(Glyphs.Chevron, null, Modifier.size(Size.icon), tint = colours.muted)
+  }
+}
+
+@Composable
+fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
+  Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f))
+    Tap(Glyphs.Remove, "Less: $title", onClick = onLess)
+    Text(value, Modifier.widthIn(min = Size.time), style = Type.label.strong, textAlign = TextAlign.Center)
+    Tap(Glyphs.Add, "More: $title", onClick = onMore)
+  }
+}
+
+/** A few short answers side by side. The chosen one is underlined. */
+@Composable
+fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+  Row(modifier.fillMaxWidth().padding(horizontal = Space.l)) {
+    answers.forEach { (answer, text) ->
+      val on = answer == chosen
+      Column(
+        Modifier.weight(1f).selectable(on, role = Role.RadioButton) { onChoose(answer) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(Modifier.heightIn(min = Size.touch - Size.progress).padding(horizontal = Space.xs), contentAlignment = Alignment.Center) {
+          Text(
+            text, color = if (on) colours.accent else colours.muted, style = if (on) Type.label.strong else Type.label,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Box(Modifier.fillMaxWidth().height(Size.progress), contentAlignment = Alignment.BottomCenter) {
+          Box(Modifier.fillMaxWidth().height(if (on) Size.progress else Size.hair).background(if (on) colours.accent else colours.high))
+        }
+      }
+    }
+  }
+}
+
+/** An icon with its name below. */
+@Composable
+fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
+  Column(
+    modifier.heightIn(min = Size.play).clip(Radius.control).clickable(role = Role.Button, onClick = onClick).padding(vertical = Space.s, horizontal = Space.xs),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs),
+  ) {
+    val ink = if (on) colours.accent else colours.text
+    Icon(icon, null, Modifier.size(Size.icon), tint = ink)
+    Text(text, color = ink, style = if (on) Type.caption.strong else Type.caption, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+// To read
+
+/** Over a group of settings. */
+@Composable
+fun Heading(text: String) {
+  Text(text, Modifier.padding(start = Space.l, end = Space.l, top = Space.xl, bottom = Space.xs).semantics { heading() }, style = Type.label.strong, color = colours.muted)
+}
+
+/** Over a part of a page, with how many there are. */
+@Composable
+fun Section(text: String, count: Int? = null) {
+  Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.xl, bottom = Space.s), verticalAlignment = Alignment.Bottom) {
+    Text(text, Modifier.weight(1f).semantics { heading() }, style = Type.title)
+    if (count != null) Text("$count", style = Type.label, color = colours.muted)
+  }
+}
+
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier) {
+  Text(text, modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.label, color = colours.muted)
+}
+
+@Composable
+fun PageTitle(text: String, onBack: () -> Unit, end: @Composable () -> Unit = {}) {
+  Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+    Tap(Glyphs.Back, "Back", onClick = onBack)
+    Text(text, Modifier.weight(1f).padding(horizontal = Space.xs).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    end()
+  }
+}
+
+/** How far a video has gone. Below its picture, never on it. */
+@Composable
+fun Progress(part: Float, modifier: Modifier = Modifier) {
+  Box(modifier.fillMaxWidth().height(Size.progress).background(colours.high)) {
+    Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).height(Size.progress).background(colours.accent))
+  }
+}
+
+// To write in
+
+/** [label] stands above it when what is asked for must stay visible. */
+@Composable
+fun Field(
+  text: String, hint: String, modifier: Modifier = Modifier, icon: ImageVector? = null, label: Boolean = false, secret: Boolean = false,
+  keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, inner: Modifier = Modifier, onChange: (String) -> Unit,
+) {
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    if (label) Text(hint, style = Type.caption, color = colours.muted)
+    Row(
+      Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(Radius.control).background(colours.high).padding(start = if (icon == null) Space.l else Space.m),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+    ) {
+      if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = colours.muted)
+      Box(Modifier.weight(1f)) {
+        if (text.isEmpty() && !label) Text(hint, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicTextField(
+          text, onChange, inner.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true, textStyle = Type.body.copy(color = colours.text),
+          cursorBrush = SolidColor(colours.accent), keyboardOptions = keyboard, keyboardActions = actions,
+          visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        )
+      }
+      if (text.isNotEmpty()) Tap(Glyphs.Close, "Clear", tint = colours.muted) { onChange("") } else Box(Modifier.width(Space.xs))
+    }
+  }
+}
+
+/** A question. [no] is the way out that changes nothing. */
+@Composable
+fun Question(
+  title: String, onClose: () -> Unit, yes: String, onYes: () -> Unit, no: String? = null, busy: Boolean = false, ready: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+) {
+  AlertDialog(
+    { if (!busy) onClose() },
+    confirmButton = { Solid(yes, enabled = ready && !busy, onClick = onYes) },
+    dismissButton = no?.let { { Quiet(it, enabled = !busy, onClick = onClose) } },
+    title = { Text(title, style = Type.title, color = colours.text) },
+    text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m), content = content) },
+    shape = Radius.control, containerColor = colours.raised, tonalElevation = Dp.Hairline,
+  )
+}
+
+// What a screen shows while it has nothing to show
+
+/** Nothing there, something went wrong, or not allowed: one line, why or what to do, and one button. */
+@Composable
+fun Instead(icon: ImageVector, text: String, modifier: Modifier = Modifier, detail: String? = null, action: String? = null, onAction: () -> Unit = {}) {
+  Column(
+    modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(Space.s),
+  ) {
+    Icon(icon, null, Modifier.size(Size.iconLarge), tint = colours.muted)
+    Text(text, Modifier.widthIn(max = Size.reading).padding(top = Space.s), style = Type.body.strong, textAlign = TextAlign.Center)
+    if (detail != null) Text(detail, Modifier.widthIn(max = Size.reading), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
+    if (action != null) Solid(action, Modifier.padding(top = Space.l), onClick = onAction)
+  }
+}
+
+/** Where something will be in a moment. It stands still: it is mostly gone before one could see it move. */
+@Composable
+fun Bone(modifier: Modifier) = Box(modifier.clip(Radius.art).background(colours.high))
+
+/** A line of text that isn't there yet. */
+@Composable
+private fun BoneLine(part: Float, modifier: Modifier = Modifier) = Bone(modifier.fillMaxWidth(part).height(Space.m))
+
+/** Like [VideoRow]. */
+@Composable
+fun RowBones(count: Int, picture: Boolean = true) {
+  Column(Modifier.semantics { contentDescription = "Loading" }) {
+    repeat(count) { n ->
+      Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        if (picture) Bone(Modifier.width(Size.thumb).height(Size.thumb * 9 / 16)) else Bone(Modifier.size(Size.icon))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+          BoneLine(if (n % 2 == 0) 0.8f else 0.6f)
+          BoneLine(0.35f)
+        }
+      }
+    }
+  }
+}

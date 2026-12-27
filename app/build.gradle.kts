@@ -92,7 +92,6 @@ dependencies {
   implementation(libs.appcompat)
   implementation(libs.compose.ui)
   implementation(libs.compose.material3)
-  implementation(libs.compose.icons)
   implementation(libs.serialization.json)
   implementation(libs.mpv)
   implementation(libs.smbj)

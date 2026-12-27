@@ -1,80 +1,74 @@
 package com.mira.player.ui
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.mira.player.App
+import com.mira.player.data.Look
 
-private val Coral = Color(0xFFFF8562)
-private val CoralDeep = Color(0xFFB8401C)
+private val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, com.mira.player.data.Tint.PLAIN, true) }
 
-private val Dark = darkColorScheme(
-  primary = Coral,
-  onPrimary = Color(0xFF3B0D00),
-  primaryContainer = Color(0xFF5B2412),
-  onPrimaryContainer = Color(0xFFFFDBCF),
-  secondary = Color(0xFFE7BDB0),
-  onSecondary = Color(0xFF442A21),
-  secondaryContainer = Color(0xFF2A2422),
-  onSecondaryContainer = Color(0xFFF3E4DF),
-  background = Color(0xFF0E0D0F),
-  onBackground = Color(0xFFEFEBEA),
-  surface = Color(0xFF0E0D0F),
-  onSurface = Color(0xFFEFEBEA),
-  onSurfaceVariant = Color(0xFFABA3A1),
-  surfaceVariant = Color(0xFF242123),
-  surfaceContainerLowest = Color(0xFF0A090B),
-  surfaceContainerLow = Color(0xFF161416),
-  surfaceContainer = Color(0xFF1B191B),
-  surfaceContainerHigh = Color(0xFF242123),
-  surfaceContainerHighest = Color(0xFF2E2A2C),
-  outline = Color(0xFF6B6462),
-  outlineVariant = Color(0xFF332F30),
-)
+/** The colours of the screen one is on. */
+val colours: Palette
+  @Composable @ReadOnlyComposable
+  get() = LocalPalette.current
 
-private val Light = lightColorScheme(
-  primary = CoralDeep,
-  onPrimary = Color.White,
-  primaryContainer = Color(0xFFFFDBCF),
-  onPrimaryContainer = Color(0xFF3B0D00),
-  secondary = Color(0xFF77574C),
-  onSecondary = Color.White,
-  secondaryContainer = Color(0xFFF3E7E3),
-  onSecondaryContainer = Color(0xFF2C1610),
-  background = Color(0xFFFBF8F7),
-  onBackground = Color(0xFF1D1A19),
-  surface = Color(0xFFFBF8F7),
-  onSurface = Color(0xFF1D1A19),
-  onSurfaceVariant = Color(0xFF655C59),
-  surfaceVariant = Color(0xFFEFE8E6),
-  surfaceContainerLowest = Color.White,
-  surfaceContainerLow = Color(0xFFF6F1EF),
-  surfaceContainer = Color(0xFFF1EBE9),
-  surfaceContainerHigh = Color(0xFFEBE4E2),
-  surfaceContainerHighest = Color(0xFFE5DDDB),
-  outline = Color(0xFF8A807D),
-  outlineVariant = Color(0xFFDAD1CE),
-)
+/** The colour Android takes from the wallpaper, for dark and for light. */
+fun phoneTint(context: Context): Pair<Color, Color>? = if (Build.VERSION.SDK_INT < 31) null else
+  Color(context.getColor(android.R.color.system_accent1_200)) to Color(context.getColor(android.R.color.system_accent1_700))
 
-private val Rounded = Shapes(
-  small = RoundedCornerShape(12.dp),
-  medium = RoundedCornerShape(18.dp),
-  large = RoundedCornerShape(26.dp),
-)
-
-/** Over a video everything is dark, whatever the phone is set to. */
 @Composable
-fun MiraTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-  val colors = if (dark) Dark else Light
-  MaterialTheme(colorScheme = colors, shapes = Rounded) {
-    // Text that says nothing about its colour would be black otherwise
-    CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+fun rememberPalette(video: Boolean = false): Palette {
+  val settings by App.app.settings.flow.collectAsState()
+  val context = LocalContext.current
+  val phoneIsDark = isSystemInDarkTheme()
+  // Over a video everything is dark, whatever the rest is
+  val look = if (video && settings.look != Look.BLACK) Look.DARK else settings.look
+  return remember(look, settings.tint, phoneIsDark) { paletteOf(look, settings.tint, phoneIsDark, phoneTint(context)) }
+}
+
+/** What Android's own parts look like, such as menus, is told to them here once. */
+@Composable
+fun MiraTheme(palette: Palette, content: @Composable () -> Unit) {
+  val of = if (palette.dark) darkColorScheme() else lightColorScheme()
+  val scheme = remember(palette) {
+    of.copy(
+      primary = palette.accent, onPrimary = palette.onAccent, primaryContainer = palette.high, onPrimaryContainer = palette.text,
+      secondary = palette.text, onSecondary = palette.background, secondaryContainer = palette.high, onSecondaryContainer = palette.text,
+      background = palette.background, onBackground = palette.text, surface = palette.background, onSurface = palette.text,
+      surfaceVariant = palette.high, onSurfaceVariant = palette.muted, surfaceTint = palette.raised,
+      surfaceContainerLowest = palette.background, surfaceContainerLow = palette.raised, surfaceContainer = palette.raised,
+      surfaceContainerHigh = palette.raised, surfaceContainerHighest = palette.high,
+      outline = palette.muted, outlineVariant = palette.high, error = palette.error,
+    )
+  }
+  MaterialTheme(scheme, shapes = SHAPES, typography = TYPE) {
+    CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
   }
 }
+
+private val SHAPES = Shapes(extraSmall = Radius.control, small = Radius.control, medium = Radius.control, large = Radius.control, extraLarge = Radius.control)
+
+private val TYPE = Typography(
+  displayLarge = Type.display, displayMedium = Type.display, displaySmall = Type.display,
+  headlineLarge = Type.display, headlineMedium = Type.display, headlineSmall = Type.title,
+  titleLarge = Type.title, titleMedium = Type.body.strong, titleSmall = Type.label.strong,
+  bodyLarge = Type.body, bodyMedium = Type.label, bodySmall = Type.caption,
+  labelLarge = Type.label.strong, labelMedium = Type.caption, labelSmall = Type.caption,
+)
