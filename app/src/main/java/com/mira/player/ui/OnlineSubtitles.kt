@@ -58,8 +58,8 @@ fun SubtitleKey(onDone: () -> Unit = {}) {
   Column {
     Note("OpenSubtitles.com asks every app for a key. It is free: make an account there, then a “consumer”, and paste its key here. Only once.")
     Quiet("Get a key") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.opensubtitles.com/en/consumers"))) } }
-    Field(typed, "The key", Modifier.padding(horizontal = Space.l)) { typed = it }
-    Solid("Use it", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = typed.isNotBlank()) {
+    Field(typed, "Paste the key here", Modifier.padding(horizontal = Space.l)) { typed = it }
+    Solid("Save key", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = typed.isNotBlank()) {
       App.app.settings.change { it.copy(subtitleKey = typed.trim()) }
       onDone()
     }

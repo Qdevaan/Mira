@@ -74,7 +74,7 @@ internal fun FolderPage(videos: List<Video>, seen: Map<String, Seen>, onBack: ()
         }
       }
     }
-    if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "There is nothing in here any more.", action = "Go back", onAction = onBack) }
+    if (sorted.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "This is empty now.", action = "Go back", onAction = onBack) }
     items(sorted, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, sorted) } }
   }
 }
@@ -92,7 +92,7 @@ internal fun CollectionPage(name: String, videos: List<Video>, seen: Map<String,
   var asking by remember { mutableStateOf(false) }
   Rows {
     whole("title") { PageTitle(name, onBack) { Tap(Glyphs.Delete, "Delete the collection") { asking = true } } }
-    if (videos.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "There is nothing in here any more.", action = "Go back", onAction = onBack) }
+    if (videos.isEmpty()) whole("nothing") { Instead(Glyphs.Folder, "This is empty now.", action = "Go back", onAction = onBack) }
     items(videos, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
   }
   if (asking) {
@@ -195,7 +195,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
       }
       if (video.far || video.id != null) return@Column
       if (video.hidden) {
-        Option("Put it back where it was") {
+        Option("Move back to its folder") {
           App.app.vault.giveBack(video)
           onClose()
         }
@@ -203,7 +203,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart
         return@Column
       }
       val later by App.app.later.flow.collectAsState()
-      Option(if (video.key in later) "Not on “Watch later” any more" else "Watch later") {
+      Option(if (video.key in later) "Remove from “Watch later”" else "Watch later") {
         App.app.later.change { if (video.key in it) it - video.key else listOf(video.key) + it }
         onClose()
       }

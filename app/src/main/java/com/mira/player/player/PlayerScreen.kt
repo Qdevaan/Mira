@@ -638,7 +638,7 @@ private fun Controls(
       Text(now, Modifier.widthIn(min = Size.time), color = Over.text, style = Type.label)
       timeline(Modifier.weight(1f))
       Box(
-        Modifier.widthIn(min = Size.time).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = "What is left, or how long it is", role = Role.Button, onClick = onWhole),
+        Modifier.widthIn(min = Size.time).heightIn(min = Size.touch).clip(Radius.control).clickable(onClickLabel = "Switch between remaining time and length", role = Role.Button, onClick = onWhole),
         contentAlignment = Alignment.CenterEnd,
       ) { Text(whole, color = Over.muted, style = Type.label, textAlign = TextAlign.End, maxLines = 1) }
     }

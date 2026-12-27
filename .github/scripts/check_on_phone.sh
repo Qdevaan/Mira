@@ -230,7 +230,7 @@ check_codecs() {
   local file
   open_app
   tap 'Settings'
-  tap 'What Mira can play'
+  tap 'Supported formats'
   sleep 4
   shot 0-all
   adb shell input swipe 540 1900 540 700 300
@@ -760,10 +760,10 @@ check_extras() {
   buttons
   tap 'Subtitles and sound'
   sleep 1
-  tap 'Search what was said'
+  tap 'Search the dialogue'
   sleep 3
   shot 3-what-was-said
-  tap 'A word you remember' || true
+  tap 'Search for a word' || true
   adb shell input text later
   sleep 2
   shot 4-search
@@ -803,9 +803,9 @@ check_extras() {
   shot 7-settings
   tap 'Clean up'
   sleep 2
-  tap 'Twice'
+  tap 'Duplicates'
   sleep 2
-  tap 'Pick all but one of each'
+  tap 'Select all but one of each'
   sleep 1
   shot 8-clean-up
   expect 'Delete 1 video, .*' 'Clean up does not offer to delete the copy'
@@ -928,15 +928,15 @@ check_more() {
   sleep 1
   adb shell input keyevent MEDIA_PLAY
   sleep 1
-  tap 'Begin the part here[^"]*'
+  tap 'Start the part here[^"]*'
   before=$(state)
   before="${before#* }"
   sleep 3
-  tap 'End it here[^"]*'
+  tap 'End the part here[^"]*'
   sleep 15
   shot 14-repeat
   is_at $((before / 1000 - 4)) $((before / 1000 + 14)) 'Repeating'
-  tap 'Save this part as a video'
+  tap 'Save this part as a clip'
   sleep 6
   if ! on_phone 'ls /sdcard/Movies/Mira/' | grep -q 'Blue Planet.*mp4'; then
     fault 'The clip was not saved'
@@ -1000,7 +1000,7 @@ check_learn() {
   tap 'Mark 0:3.'
   sleep 1
   shot 19-bookmarks
-  expect 'Bookmark' 'The bookmark is not there'
+  expect 'Unnamed bookmark' 'The bookmark is not there'
   adb shell am force-stop "$PKG"
 
   # Where nothing is to be heard
@@ -1108,7 +1108,7 @@ put_intro_by_hand() {
   sleep 1
   tap 'Skip the intro'
   sleep 1
-  tap 'It begins here[^"]*'
+  tap 'The intro starts here[^"]*'
   sleep 1
   shot 5-mark-the-intro
   expect 'Marked at 0:3.' 'The beginning of the intro was not marked'
@@ -1384,7 +1384,7 @@ check_private() {
 
   hold 'Blue Planet, episode 3'
   sleep 2
-  tap 'Put it back where it was'
+  tap 'Move back to its folder'
   sleep 4
   if ! on_phone "ls '$film' 2>/dev/null" | grep -q .; then fault 'The private video did not come back'; fi
   adb shell locksettings clear --old 1111 > /dev/null || true
@@ -1531,7 +1531,7 @@ check_posters() {
   sleep 2
   shot 4-show
   expect 'From TVmaze' 'Nobody says where the text comes from'
-  tap 'Wrong one[?]'
+  tap 'Wrong poster[?]'
   sleep 1
   shot 5-not-this-one
   if reads 'From TVmaze'; then fault 'A wrong poster stays'; fi
@@ -1712,7 +1712,7 @@ check_look() {
   sleep 1
   shot 23-settings
   fingers 'Settings'
-  tap 'Look'
+  tap 'Appearance'
   sleep 1
   fingers 'Look'
   tap 'Yellow'
@@ -1853,7 +1853,7 @@ check_packed() {
   tap 'Old letters.srt'
   sleep 2
   shot 9-panel-chosen
-  tap 'Timing of the subtitles'
+  tap 'Subtitle timing'
   sleep 1
   shot 10-timing
   tap 'Too early'
@@ -1985,10 +1985,10 @@ check_packed() {
   adb shell input text 'gamma'
   sleep 1
   shot 60-search
-  expect 'Dark parts' 'The search does not find a setting by another name'
-  tap 'Dark parts'
+  expect 'Shadows' 'The search does not find a setting by another name'
+  tap 'Shadows'
   sleep 1
-  expect 'Strength of colours' 'The search does not lead to the page'
+  expect 'Saturation' 'The search does not lead to the page'
 }
 
 # A new version, from a server that behaves like GitHub does with a private project
@@ -2004,9 +2004,9 @@ check_update() {
   open_app
   sleep 4
   tap 'Settings'
-  tap 'New versions'
+  tap 'Updates'
   sleep 1
-  tap 'Look for a new version'
+  tap 'Check for updates'
   sleep 3
   shot 1-no-key
   expect "Mira's project on GitHub is private.*" 'Nobody says that a key is needed'
@@ -2014,10 +2014,10 @@ check_update() {
     tap '(Key for GitHub|Use another key)'
     sleep 1
     shot "2-$now"
-    tap 'The key'
+    tap 'Paste the key here'
     adb shell input text "$now"
     sleep 1
-    tap 'Use it'
+    tap 'Save key'
     sleep 4
     shot "3-$now"
     if [ "$now" = wrong ]; then expect "GitHub doesn't accept the key.*" 'Nobody says that the key is wrong'; fi
@@ -2189,7 +2189,7 @@ check_load() {
   tap 'Pause'
   sleep 2
   shot 4-paused
-  tap 'Go on'
+  tap 'Resume'
   sleep 4
   # The app is thrown out in the middle, and opened again
   adb shell am force-stop "$PKG"

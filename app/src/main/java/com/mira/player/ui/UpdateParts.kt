@@ -56,23 +56,23 @@ internal fun UpdateSettings() {
     is Updating.State.Ready -> {
       if (now.release.news.isNotEmpty()) Note("New in ${now.release.name}:\n${now.release.news}")
       Solid("Install Mira ${now.release.name}", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), Glyphs.Update, onClick = install)
-      Note("Mira closes for it. Open it again afterwards: your videos, settings and places all stay.")
+      Note("Mira closes to install it. Your videos, settings and positions stay.")
     }
     is Updating.State.Getting -> {
       Note("Getting Mira ${now.release.name}")
       Progress(now.part, Modifier.padding(horizontal = Space.l))
     }
-    Updating.State.Looking -> Note("Looking for a new version")
-    Updating.State.Newest -> Note("It is the newest one.")
+    Updating.State.Looking -> Note("Checking for updates")
+    Updating.State.Newest -> Note("You have the latest version.")
     is Updating.State.Failed -> Note(now.why)
     is Updating.State.NoKey -> Note(if (now.refused) "GitHub doesn't accept the key. It may have run out, or not be for Mira's project." else "Mira's project on GitHub is private, so it only opens with a key.")
     Updating.State.Idle -> if (notes.at > 0) Note("Looked for a new one ${DateUtils.getRelativeTimeSpanString(notes.at).toString().replaceFirstChar { it.lowercase() }}.")
   }
   if (state !is Updating.State.Ready) {
-    Solid("Look for a new version", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = state != Updating.State.Looking && state !is Updating.State.Getting) { updating.look() }
+    Solid("Check for updates", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), enabled = state != Updating.State.Looking && state !is Updating.State.Getting) { updating.look() }
   }
-  OnOff("Get new versions by itself", "Looks when you open Mira, and downloads over Wi-Fi", notes.auto) { on -> updating.notes.change { it.copy(auto = on) } }
-  Goes(if (notes.key.isEmpty()) "Key for GitHub" else "Use another key", if (notes.key.isEmpty()) "Needed once, while the project is private" else "There is one. It never leaves this phone, except to GitHub") { writing = true }
+  OnOff("Update automatically", "Checks when you open Mira and downloads over Wi-Fi", notes.auto) { on -> updating.notes.change { it.copy(auto = on) } }
+  Goes(if (notes.key.isEmpty()) "Key for GitHub" else "Use another key", if (notes.key.isEmpty()) "Needed once, because the project is private" else "Set. It is only ever sent to GitHub") { writing = true }
   if (writing) GitHubKey(notes.key.isNotEmpty()) { writing = false }
 }
 
@@ -80,14 +80,14 @@ internal fun UpdateSettings() {
 private fun GitHubKey(has: Boolean, onClose: () -> Unit) {
   val context = LocalContext.current
   var typed by remember { mutableStateOf("") }
-  Question("Key for GitHub", onClose, "Use it", {
+  Question("Key for GitHub", onClose, "Save key", {
     App.app.updating.useKey(typed)
     onClose()
   }, "Not now", ready = typed.isNotBlank()) {
     Note("1. Tap “Make a key” and sign in to GitHub.\n2. Under “Repository access” pick “Only select repositories”, then Mira.\n3. Under “Permissions”, “Contents” has to say “Read-only”.\n4. Generate it, copy it and paste it here.")
     Quiet("Make a key") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PAGE))) } }
-    Field(typed, "The key", secret = true) { typed = it }
-    if (has) Quiet("Forget the old one") {
+    Field(typed, "Paste the key here", secret = true) { typed = it }
+    if (has) Quiet("Remove the old key") {
       App.app.updating.useKey("")
       onClose()
     }

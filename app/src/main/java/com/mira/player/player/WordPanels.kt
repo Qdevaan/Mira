@@ -76,8 +76,8 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
         val here = remember(now) { Lines.at(now.lines, player.positionMs.value - later) }
         val list = rememberLazyListState((here - 2).coerceAtLeast(0))
         LaunchedEffect(asked) { if (asked.isNotBlank()) list.scrollToItem(0) else list.scrollToItem((here - 2).coerceAtLeast(0)) }
-        Field(asked, "A word you remember", Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
-        if (found.isEmpty()) Note("Nobody says that in this video.")
+        Field(asked, "Search for a word", Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
+        if (found.isEmpty()) Note("No match in this video.")
         LazyColumn(state = list) {
           itemsIndexed(found) { _, line ->
             val current = now.lines.getOrNull(here) === line
@@ -158,7 +158,7 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   }
   if (offers?.isEmpty() == true) Note("There are none in ${languageName(language)} for this video.")
   offers?.forEach { offer ->
-    val about = listOfNotNull("Made for this file".takeIf { offer.exact }, "${offer.downloads} downloads", "with sounds described".takeIf { offer.forDeaf }).joinToString(", ")
+    val about = listOfNotNull("Made for this file".takeIf { offer.exact }, "${offer.downloads} downloads", "for the hearing impaired".takeIf { offer.forDeaf }).joinToString(", ")
     Goes(offer.release, about) {
       ask {
         val file = withContext(Dispatchers.IO) {
@@ -185,13 +185,13 @@ fun IntroPanel(player: Player) {
   val intro = intros[com.mira.player.data.Show.keyOf(tidy.title)]
 
   Note("Go to where the intro begins and tap the first one. Do the same where it ends. Every episode of ${tidy.title} then gets a button to skip it.")
-  Goes("It begins here, at ${clock(position)}", intro?.startMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
+  Goes("The intro starts here, at ${clock(position)}", intro?.startMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
     player.markIntro { it.copy(startMs = position) }
   }
-  Goes("It ends here, at ${clock(position)}", intro?.endMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
+  Goes("The intro ends here, at ${clock(position)}", intro?.endMs?.let { "Marked at ${clock(it)}" } ?: "Not marked yet") {
     player.markIntro { it.copy(endMs = position) }
   }
   if (intro?.startMs != null && intro.endMs != null && !intro.whole) Note("The end has to come after the beginning, by no more than ten minutes.")
-  OnOff("Skip intros without asking", on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
-  if (intro != null) Quiet("Forget the marks") { player.markIntro { null } }
+  OnOff("Skip intros automatically", on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
+  if (intro != null) Quiet("Remove the marks") { player.markIntro { null } }
 }

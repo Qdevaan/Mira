@@ -72,10 +72,10 @@ internal fun Formats() {
   if (Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles()) {
     val context = LocalContext.current
     Heading("Rare files")
-    Goes("Show every kind of video file", "Android hides kinds it doesn't know, such as VOB and RMVB, until you allow “access to all files”") {
+    Goes("Show all types of video files", "Android hides some types, such as VOB and RMVB, until you allow “access to all files”") {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }
-  Heading("What nobody can play")
-  Note("Videos that are locked by their makers, such as those saved inside of the apps of Netflix or Disney+.")
+  Heading("What can't be played")
+  Note("Copy-protected videos, such as downloads inside the Netflix or Disney+ apps.")
 }

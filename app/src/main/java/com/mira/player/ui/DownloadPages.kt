@@ -76,7 +76,7 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
       if (offering.file != null) {
         val file = offering.file
         Heading("Quality")
-        Choice("As it is", listOf(file.extension.uppercase(), size(file.size).takeIf { file.size > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), true) {}
+        Choice("Original", listOf(file.extension.uppercase(), size(file.size).takeIf { file.size > 0 }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), true) {}
         Note(if (file.sound) "This is only sound. It goes into your music." else "This link is a single file, so there is one quality. All its sound and subtitles come along.")
       }
       if (offering.pictures.isNotEmpty()) {
@@ -143,7 +143,7 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
   val said = when (one.stage) {
     Stage.WAITING -> if (waits) "Waits for Wi-Fi" else "Waiting"
     Stage.LOADING -> if (here == null) "Starting" else listOfNotNull(amount, "${size(here.speed)}/s", left(here)).joinToString(", ")
-    Stage.JOINING -> "Putting it together"
+    Stage.JOINING -> "Joining video and sound"
     Stage.PAUSED -> listOfNotNull("Paused", one.trouble, amount.takeIf { held > 0 }).joinToString(". ")
     Stage.FAILED -> one.trouble ?: "It didn't work."
     Stage.DONE -> one.trouble ?: "Saved, ${listOf(one.label, size(one.held)).filter { it.isNotEmpty() }.joinToString(", ")}"
@@ -158,7 +158,7 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
         Text(said, style = Type.caption, color = if (one.stage == Stage.FAILED) colours.error else colours.muted)
       }
       when (one.stage) {
-        Stage.PAUSED -> Tap(Glyphs.Download, "Go on") { App.app.downloads.goOn(one.id) }
+        Stage.PAUSED -> Tap(Glyphs.Download, "Resume") { App.app.downloads.goOn(one.id) }
         Stage.FAILED -> Tap(Glyphs.Replay, "Try again") { App.app.downloads.goOn(one.id) }
         Stage.DONE -> Tap(Glyphs.Play, "Play", onClick = onOpen)
         Stage.WAITING -> if (waits) Tap(Glyphs.Download, "Download now anyway") { App.app.downloads.goAnyway(one.id) } else Tap(Glyphs.Pause, "Pause") { App.app.downloads.pause(one.id) }

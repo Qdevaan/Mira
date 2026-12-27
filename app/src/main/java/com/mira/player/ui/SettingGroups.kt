@@ -67,7 +67,7 @@ internal fun SubtitleLetters(onMove: (() -> Unit)?) {
   val look = now().subtitleLook
   fun set(how: (SubtitleLook) -> SubtitleLook) = change { it.copy(subtitleLook = how(it.subtitleLook)) }
 
-  Heading("Size and place")
+  Heading("Size and position")
   Slide("Size", (look.scale * 100).roundToInt(), 40..300, "${(look.scale * 100).roundToInt()}%", 100) { size -> set { it.copy(scale = size / 100.0) } }
   OneOf(
     listOf(10 to "Top", SubtitleLook.MIDDLE to "Middle", 100 to "Bottom"),
@@ -80,30 +80,30 @@ internal fun SubtitleLetters(onMove: (() -> Unit)?) {
 
   Heading("Colour")
   OneOf(listOf(Ink.WHITE to "White", Ink.YELLOW to "Yellow", Ink.CYAN to "Cyan", Ink.GREEN to "Green", Ink.GREY to "Grey"), look.colour) { ink -> set { it.copy(ink = ink) } }
-  Heading("Behind them")
+  Heading("Outline and background")
   OneOf(listOf(Edge.OUTLINE to "Outline", Edge.SHADOW to "Shadow", Edge.BOX to "Dark box", Edge.NONE to "Nothing"), look.border) { edge -> set { it.copy(edge = edge) } }
-  Heading("Letters")
-  val names = mapOf(Letters.PLAIN to "Plain", Letters.SERIF to "Book", Letters.TYPEWRITER to "Typed", Letters.HANDWRITING to "Written")
+  Heading("Font")
+  val names = mapOf(Letters.PLAIN to "Plain", Letters.SERIF to "Serif", Letters.TYPEWRITER to "Typewriter", Letters.HANDWRITING to "Handwritten")
   if (LetterFiles.offered.size > 1) OneOf(LetterFiles.offered.map { it to names.getValue(it) }, look.letters) { letters -> set { it.copy(letters = letters) } }
   OnOff("Bold", on = look.bold) { on -> set { it.copy(bold = on) } }
-  OnOff("Also change styled subtitles", "Those that bring colours and places of their own, as anime does", look.everywhere) { on -> set { it.copy(everywhere = on) } }
-  OnOff("Only what is said", "Leaves out [door creaks] and who is speaking", look.onlySpeech) { on -> set { it.copy(onlySpeech = on) } }
+  OnOff("Override styled subtitles", "For subtitles with a look of their own, as in anime", look.everywhere) { on -> set { it.copy(everywhere = on) } }
+  OnOff("Hide sound descriptions", "Removes notes such as [door creaks] and the speaker's name", look.onlySpeech) { on -> set { it.copy(onlySpeech = on) } }
   if (look != SubtitleLook()) Quiet("Reset") { set { SubtitleLook() } }
 }
 
 @Composable
 internal fun SubtitleLanguages() {
   val settings = now()
-  Heading("Which ones")
-  OneOf(listOf(Shown.ON to "Always", Shown.FOREIGN to "If foreign", Shown.OFF to "Never"), settings.shown) { shown -> change { it.copy(shown = shown) } }
+  Heading("When to show")
+  OneOf(listOf(Shown.ON to "Always", Shown.FOREIGN to "Foreign only", Shown.OFF to "Never"), settings.shown) { shown -> change { it.copy(shown = shown) } }
   Note(
     when (settings.shown) {
-      Shown.ON -> "Subtitles are there when a video begins, if it has some."
-      Shown.FOREIGN -> "Only if the sound isn't in the language you want."
-      Shown.OFF -> "Until you turn them on. Each video remembers what you chose."
+      Shown.ON -> "Subtitles are on when a video starts, if it has any."
+      Shown.FOREIGN -> "Only when the sound isn't in your language."
+      Shown.OFF -> "Off until you turn them on. Each video remembers your choice."
     },
   )
-  Pick("Subtitles in", languages("Your phone's language"), settings.textLanguage) { language -> change { it.copy(textLanguage = language) } }
+  Pick("Subtitle language", languages("Your phone's language"), settings.textLanguage) { language -> change { it.copy(textLanguage = language) } }
 }
 
 // Sound
@@ -128,18 +128,18 @@ private fun <T> Presets(answers: List<Pair<T, String>>, chosen: T, onChoose: (T)
 internal fun SoundTaste() {
   val settings = now()
   Heading("Clearer voices")
-  OneOf(listOf(Voices.OFF to "Off", Voices.CLEARER to "Clearer", Voices.MUCH_CLEARER to "Much"), settings.voices) { voices -> change { it.copy(voices = voices) } }
+  OneOf(listOf(Voices.OFF to "Off", Voices.CLEARER to "Clearer", Voices.MUCH_CLEARER to "Stronger"), settings.voices) { voices -> change { it.copy(voices = voices) } }
   Note("Speech gets louder than music and noise.")
-  OnOff("Even volume", "Quiet scenes louder, loud ones quieter", settings.evenVolume) { on -> change { it.copy(evenVolume = on) } }
-  OnOff("Skip silence", "Goes four times as fast where nothing is to be heard", settings.skipSilence) { on -> change { it.copy(skipSilence = on) } }
-  OnOff("Softer on headphones", "Mixes a little of each side into the other, as in a room", settings.headphones) { on -> change { it.copy(headphones = on) } }
-  OnOff("Mono", "Both ears hear everything", settings.mono) { on -> change { it.copy(mono = on) } }
+  OnOff("Even volume", "Makes quiet scenes louder and loud ones quieter", settings.evenVolume) { on -> change { it.copy(evenVolume = on) } }
+  OnOff("Skip silence", "Plays silent parts at four times the speed", settings.skipSilence) { on -> change { it.copy(skipSilence = on) } }
+  OnOff("Softer on headphones", "Blends left and right a little, as in a room", settings.headphones) { on -> change { it.copy(headphones = on) } }
+  OnOff("Mono", "Both ears get the full sound", settings.mono) { on -> change { it.copy(mono = on) } }
   Slide("Balance", settings.balance, -100..100, if (settings.balance == 0) "Middle" else if (settings.balance < 0) "Left ${-settings.balance}" else "Right ${settings.balance}") { side -> change { it.copy(balance = side) } }
 }
 
 @Composable
 internal fun SoundLanguage() {
-  Pick("Sound in", languages("As the video begins"), now().soundLanguage) { language -> change { it.copy(soundLanguage = language) } }
+  Pick("Sound language", languages("The video's own choice"), now().soundLanguage) { language -> change { it.copy(soundLanguage = language) } }
 }
 
 // Picture
@@ -156,15 +156,15 @@ internal fun PictureColours() {
   fun signed(value: Int) = if (value > 0) "+$value" else "$value"
   Slide("Brightness", look.brightness, -100..100, signed(look.brightness)) { value -> set { it.copy(brightness = value) } }
   Slide("Contrast", look.contrast, -100..100, signed(look.contrast)) { value -> set { it.copy(contrast = value) } }
-  Slide("Strength of colours", look.colour, -100..100, if (look.colour == -100) "Black and white" else signed(look.colour)) { value -> set { it.copy(colour = value) } }
-  Slide("Dark parts", look.gamma, -100..100, signed(look.gamma)) { value -> set { it.copy(gamma = value) } }
-  Slide("Tone", look.hue, -100..100, signed(look.hue)) { value -> set { it.copy(hue = value) } }
+  Slide("Saturation", look.colour, -100..100, if (look.colour == -100) "Black and white" else signed(look.colour)) { value -> set { it.copy(colour = value) } }
+  Slide("Shadows", look.gamma, -100..100, signed(look.gamma)) { value -> set { it.copy(gamma = value) } }
+  Slide("Tint", look.hue, -100..100, signed(look.hue)) { value -> set { it.copy(hue = value) } }
 }
 
 @Composable
 internal fun PictureTaste() {
   val settings = now()
-  Heading("Sharper")
+  Heading("Sharpen")
   OneOf(listOf(Sharper.OFF to "Off", Sharper.ON to "On", Sharper.DRAWN to "Anime"), settings.sharper) { how -> change { it.copy(sharper = how) } }
   Note(
     when (settings.sharper) {
@@ -173,13 +173,13 @@ internal fun PictureTaste() {
       Sharper.DRAWN -> "Made for anime and cartoons, with Anime4K. Uses a lot of battery. If the video stutters, take “On”."
     },
   )
-  Heading("Easy on the eyes")
+  Heading("Eye comfort")
   OneOf(listOf(Comfort.OFF to "Off", Comfort.SOFT to "Soft", Comfort.STRONG to "Strong"), settings.comfort) { how -> change { it.copy(comfort = how) } }
   Note("Warmer colours and less glare, for watching in the dark.")
-  OnOff("Cut off black bars", "Those that are part of the video itself", settings.cutBars) { on -> change { it.copy(cutBars = on) } }
-  OnOff("Light beside the picture", "The colours of the video in its black bars", on = settings.glow) { on -> change { it.copy(glow = on) } }
-  OnOff("Smoother motion", "Evens out the pictures for fast screens. Uses more battery", settings.smooth) { on -> change { it.copy(smooth = on) } }
-  OnOff("Remove fine lines", "For old recordings of television, where moving things look combed", settings.deinterlace) { on -> change { it.copy(deinterlace = on) } }
+  OnOff("Crop black bars", "Only bars that are part of the video itself", settings.cutBars) { on -> change { it.copy(cutBars = on) } }
+  OnOff("Ambient light", "The video's colours glow in the black bars", on = settings.glow) { on -> change { it.copy(glow = on) } }
+  OnOff("Smoother motion", "Fills in frames for fast screens. Uses more battery", settings.smooth) { on -> change { it.copy(smooth = on) } }
+  OnOff("Deinterlace", "For old TV recordings with combed edges on moving things", settings.deinterlace) { on -> change { it.copy(deinterlace = on) } }
 }
 
 @Composable
@@ -234,17 +234,17 @@ internal const val MOST_SHORTCUTS = 4
 internal fun PlayerHabits() {
   val settings = now()
   Heading("Gestures")
-  OnOff("Swipe up and down", "Brightness at one side, volume at the other", settings.swipeLevels) { on -> change { it.copy(swipeLevels = on) } }
+  OnOff("Swipe up and down", "Brightness on one side, volume on the other", settings.swipeLevels) { on -> change { it.copy(swipeLevels = on) } }
   if (settings.swipeLevels) OneOf(listOf(false to "Brightness left", true to "Volume left"), settings.swapSides) { swap -> change { it.copy(swapSides = swap) } }
   OnOff("Swipe sideways to seek", on = settings.swipeSeek) { on -> change { it.copy(swipeSeek = on) } }
   OnOff("Pinch to zoom", on = settings.pinch) { on -> change { it.copy(pinch = on) } }
-  OnOff("Double tap to skip", "In the middle it pauses", settings.doubleTap) { on -> change { it.copy(doubleTap = on) } }
-  Heading("A double tap skips")
+  OnOff("Double tap to skip", "A double tap in the middle pauses", settings.doubleTap) { on -> change { it.copy(doubleTap = on) } }
+  Heading("Double tap skips by")
   OneOf(listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
-  Heading("Holding a finger down plays at")
+  Heading("Press and hold to speed up")
   OneOf(listOf(0.0 to "Off", 1.5 to "1.5×", 2.0 to "2×", 3.0 to "3×", 4.0 to "4×"), settings.holdSpeed) { speed -> change { it.copy(holdSpeed = speed) } }
 
-  Heading("Buttons at the top")
+  Heading("Quick buttons")
   Note("Up to $MOST_SHORTCUTS, to have them at hand. Everything is under “More” too.")
   Shortcut.entries.chunked(4).forEach { row ->
     Row(Modifier.padding(horizontal = Space.s)) {
@@ -257,26 +257,26 @@ internal fun PlayerHabits() {
     }
   }
 
-  Heading("On the screen")
+  Heading("Hide buttons after")
   OneOf(listOf(2, 4, 6, 10).map { it to "$it s" }, settings.hideAfter) { seconds -> change { it.copy(hideAfter = seconds) } }
-  Note("Then the buttons go away by themselves.")
-  OnOff("Time that is left", "At the right of the timeline. A tap on it changes it too", settings.remaining) { on -> change { it.copy(remaining = on) } }
+  Note("After this time the buttons disappear.")
+  OnOff("Show remaining time", "At the end of the timeline. You can also tap the time to switch", settings.remaining) { on -> change { it.copy(remaining = on) } }
   OnOff("Clock and battery", "At the top, with the buttons", settings.clock) { on -> change { it.copy(clock = on) } }
 }
 
 @Composable
 internal fun Beginnings() {
   val settings = now()
-  Heading("When a video begins")
-  OnOff("Go on where I was", on = settings.goOn) { on -> change { it.copy(goOn = on) } }
+  Heading("When a video starts")
+  OnOff("Resume where I stopped", on = settings.goOn) { on -> change { it.copy(goOn = on) } }
   Heading("Speed of new videos")
   OneOf(listOf(1.0, 1.25, 1.5, 1.75, 2.0).map { it to times(it) }, settings.startSpeed) { speed -> change { it.copy(startSpeed = speed) } }
-  Heading("Turning the phone")
-  OneOf(listOf(Turning.VIDEO to "Fits the video", Turning.SIDEWAYS to "Sideways", Turning.PHONE to "Like the phone"), settings.turning) { how -> change { it.copy(turning = how) } }
+  Heading("Rotation")
+  OneOf(listOf(Turning.VIDEO to "Fit the video", Turning.SIDEWAYS to "Landscape", Turning.PHONE to "Same as phone"), settings.turning) { how -> change { it.copy(turning = how) } }
 
   Heading("While you watch")
-  OnOff("Play the next episode by itself", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
-  OnOff("Small window when you leave", "The video goes on over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
+  OnOff("Autoplay the next episode", on = settings.playNext) { on -> change { it.copy(playNext = on) } }
+  OnOff("Small window when you leave", "The video keeps playing over your other apps", settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
   OnOff("What did they say?", "Skipping back shows subtitles for the part you missed", settings.helpWhenSkippingBack) { on -> change { it.copy(helpWhenSkippingBack = on) } }
-  OnOff("Skip intros without asking", "Where the video has chapters, or where you marked one", settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
+  OnOff("Skip intros automatically", "When the video has chapters, or you marked the intro", settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
 }

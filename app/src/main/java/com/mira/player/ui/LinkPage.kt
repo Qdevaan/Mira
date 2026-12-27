@@ -161,7 +161,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
         val busy = checking != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
           Solid(if (busy && !looking) "Checking the link" else "Play", Modifier.weight(1f), Glyphs.Play, enabled = !busy && typed.isNotBlank(), plays = true, onClick = ::go)
-          Solid(if (looking) "Looking what is there" else "Download", Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
+          Solid(if (looking) "Checking what is available" else "Download", Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
         Text(
           "For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work.",

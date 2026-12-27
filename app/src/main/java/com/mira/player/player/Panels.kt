@@ -83,9 +83,9 @@ import kotlin.math.roundToInt
 
 enum class Panel(val title: String) {
   SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video"),
-  SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro"),
+  SAID("Search the dialogue"), ONLINE("Subtitles online"), INTRO("Skip the intro"),
   LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Learn a language"), MARKS("Bookmarks"),
-  LETTERS("Look of the subtitles"), TIMING("Timing of the subtitles"), EQUALIZER("Equalizer"), COLOURS("Colours"), SHAPE("Shape"), SPEED("Speed"), HABITS("Player settings");
+  LETTERS("Subtitle style"), TIMING("Subtitle timing"), EQUALIZER("Equalizer"), COLOURS("Colours"), SHAPE("Shape"), SPEED("Speed"), HABITS("Player settings");
 
   /** Where the arrow leads back to. */
   val behind: Panel?
@@ -178,12 +178,12 @@ fun SubtitlesAndSound(player: Player, onOpen: (Panel) -> Unit) {
     if (subtitles.any { it.isText }) {
       Goes("Learn a language", listOfNotNull("On".takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", ")) { onOpen(Panel.SECOND) }
     }
-    if (subtitles.any { it.isText }) Goes("Search what was said") { onOpen(Panel.SAID) }
+    if (subtitles.any { it.isText }) Goes("Search the dialogue") { onOpen(Panel.SAID) }
 
     if (subtitles.isNotEmpty()) {
-      Heading("Your way")
-      Goes("Look of the subtitles", "Size, place, width, colours and letters", Glyphs.Letters) { onOpen(Panel.LETTERS) }
-      Goes("Timing of the subtitles", if (delay == 0.0) "Too early or too late, strange letters" else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep) { onOpen(Panel.TIMING) }
+      Heading("Customise")
+      Goes("Subtitle style", "Size, position, colours and font", Glyphs.Letters) { onOpen(Panel.LETTERS) }
+      Goes("Subtitle timing", if (delay == 0.0) "Too early or late, unreadable characters" else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Sleep) { onOpen(Panel.TIMING) }
     }
   } else {
     val audio = tracks.filter { it.kind == TrackKind.AUDIO }
@@ -302,7 +302,7 @@ fun Details(player: Player) {
   // Once: these don't change while one reads them
   val details by produceState<List<Pair<String, String>>?>(null) { value = player.details() }
   if (details == null) RowBones(5, picture = false)
-  if (details?.isEmpty() == true) Note("Nothing is known of this video yet.")
+  if (details?.isEmpty() == true) Note("There is no information about this video yet.")
   details?.forEach { (name, value) ->
     Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
       Text(name, style = Type.caption, color = colours.muted)

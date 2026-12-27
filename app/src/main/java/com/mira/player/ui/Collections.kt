@@ -29,7 +29,7 @@ fun CollectionsOf(video: Video, onClose: () -> Unit) {
   }
 
   Question("Collections", onClose, if (name.isBlank()) "Done" else "Add", ::finish) {
-    if (all.isEmpty()) Text("Put videos together that belong together. This is your first collection.")
+    if (all.isEmpty()) Text("Group videos that belong together. This is your first collection.")
     Column { all.forEach { (title, inside) -> OnOff(title, on = video.key in inside) { App.app.collections.change { it.turned(title, video.key) } } } }
     Field(
       name, "New collection", keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

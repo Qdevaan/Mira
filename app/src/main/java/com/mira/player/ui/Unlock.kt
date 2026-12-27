@@ -73,7 +73,7 @@ fun Locked(title: String, padding: PaddingValues, onBack: (() -> Unit)?, onOk: (
       if (unlock != null) {
         Instead(Glyphs.Lock, "$title is locked.".takeIf { onBack == null } ?: "These videos are locked.", action = "Unlock", onAction = unlock)
       } else {
-        Instead(Glyphs.Lock, "Your phone has no screen lock.", detail = "Set one first, such as a PIN or a fingerprint. Without it anyone could look here.", action = "Set one") {
+        Instead(Glyphs.Lock, "Your phone has no screen lock.", detail = "Set one first, such as a PIN or a fingerprint. Without it, anyone could look in here.", action = "Open settings") {
           runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         }
       }

@@ -35,7 +35,7 @@ import com.mira.player.data.Video
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Kind(val text: String) { WATCHED("Watched"), COPIES("Twice"), LARGE("Large") }
+private enum class Kind(val text: String) { WATCHED("Watched"), COPIES("Duplicates"), LARGE("Large") }
 
 /** What takes up room and may not be needed. Only what one picks goes. */
 @Composable
@@ -70,15 +70,15 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
           Instead(
             Glyphs.Check,
             when (kind) {
-              Kind.WATCHED -> "There is nothing here that you have finished."
-              Kind.COPIES -> "No video is on your phone twice."
+              Kind.WATCHED -> "You haven't finished any videos yet."
+              Kind.COPIES -> "There are no duplicate videos."
               Kind.LARGE -> "No video is larger than 1 GB."
             },
             action = "Go back", onAction = onBack,
           )
         }
       } else if (kind == Kind.COPIES) {
-        item("pick") { Quiet("Pick all but one of each") { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
+        item("pick") { Quiet("Select all but one of each") { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
       }
       items(shown, { it.address }) { video -> PickRow(video, video.address in picked) { on -> picked = if (on) picked + video.address else picked - video.address } }
     }

@@ -87,7 +87,7 @@ fun AboutIt(poster: Poster, onWrong: () -> Unit, modifier: Modifier = Modifier) 
     )
     Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
       Small("From ${poster.from}") { open(context, poster.page) }
-      Small("Wrong one?", onWrong)
+      Small("Wrong poster?", onWrong)
     }
   }
 }

@@ -52,9 +52,9 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
       items(all.filter { there -> own.none { it.host == there.host } }, { "near " + it.host }) { pc ->
         Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc }
       }
-      item("again") { Goes("Look again", if (all.isEmpty()) "No PC was found that shares a folder" else "", Glyphs.Search) { again++ } }
+      item("again") { Goes("Search again", if (all.isEmpty()) "No PC was found that shares a folder" else "", Glyphs.Search) { again++ } }
     }
-    item("other") { Goes("Type the address", "If your PC doesn't show up", Glyphs.Add) { adding = FoundPc("", "") } }
+    item("other") { Goes("Enter the address", "If your PC doesn't show up", Glyphs.Add) { adding = FoundPc("", "") } }
     item("how") {
       Note(
         "To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN.",
@@ -129,7 +129,7 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
     } else {
       if (listing.folders.isEmpty() && listing.videos.isEmpty()) {
         whole("nothing") {
-          Instead(Glyphs.Folder, if (path.isEmpty()) "This PC shares no folders with you." else "There are no videos in this folder.", action = "Look again") { again++ }
+          Instead(Glyphs.Folder, if (path.isEmpty()) "This PC shares no folders with you." else "There are no videos in this folder.", action = "Search again") { again++ }
         }
       }
       items(listing.folders, { "folder $it" }) { name -> PlaceRow(name) { onFolder(if (path.isEmpty()) name else "$path/$name") } }
@@ -138,7 +138,7 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
   }
   if (signing) SignIn(FoundPc(pc.host, pc.name), pc, { signing = false }) { signing = false }
   if (asking) {
-    Question("Forget “${pc.name}”?", { asking = false }, "Forget it", {
+    Question("Forget “${pc.name}”?", { asking = false }, "Forget", {
       asking = false
       App.app.pcs.forget(pc)
       onGone()

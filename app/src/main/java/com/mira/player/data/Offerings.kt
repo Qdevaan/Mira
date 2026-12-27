@@ -141,7 +141,7 @@ object Offerings {
       val only = Hls.playlist(text, base)
       if (only.locked) throw Trouble(LOCKED)
       if (!only.ended) throw Trouble(LIVE)
-      return Offering(address, nameOf(address), pictures = listOf(Rendition("only", "As it is") { only.pieces }), seconds = only.seconds)
+      return Offering(address, nameOf(address), pictures = listOf(Rendition("only", "Original") { only.pieces }), seconds = only.seconds)
     }
     val master = Hls.master(text, base)
     if (master.locked) throw Trouble(LOCKED)
@@ -219,7 +219,7 @@ object Offerings {
   private fun quality(height: Int, rate: Double, bitrate: Long): String = when {
     height > 0 -> "${height}p" + if (rate > 31) " ${rate.roundToInt()}" else ""
     bitrate > 0 -> "${bitrate / 1000} kbit/s"
-    else -> "As it is"
+    else -> "Original"
   }
 
   fun named(language: String?, name: String?): String {

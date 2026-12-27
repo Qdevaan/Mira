@@ -51,17 +51,17 @@ import kotlinx.coroutines.withContext
 
 /** The groups of settings, each on a page of its own. */
 enum class Part(val title: String, val detail: String, val icon: ImageVector) {
-  LOOK("Look", "Dark, light and colours", Glyphs.Palette),
+  LOOK("Appearance", "Dark, light and colours", Glyphs.Palette),
   SUBTITLES("Subtitles", "Size, place, colours and languages", Glyphs.Subtitles),
   SOUND("Sound", "Equalizer, voices and languages", Glyphs.Equalizer),
   PICTURE("Picture", "Colours, sharpness and decoding", Glyphs.Contrast),
-  GESTURES("Gestures and buttons", "What fingers do, and what stands in the player", Glyphs.Swipe),
-  WATCHING("Watching", "How videos begin and go on", Glyphs.Play),
+  GESTURES("Gestures and buttons", "Swipes, taps and quick buttons", Glyphs.Swipe),
+  WATCHING("Watching", "Resuming, speed and rotation", Glyphs.Play),
   LIBRARY("Library and privacy", "Posters, a lock and subtitle files", Glyphs.Videos),
-  LOADING("Downloads", "How many connections", Glyphs.Download),
-  UPDATES("New versions", "Mira gets them by itself", Glyphs.Update),
-  BACKUP("Backup", "Take everything to another phone", Glyphs.Save),
-  FORMATS("What Mira can play", "Every kind of video and sound", Glyphs.Info),
+  LOADING("Downloads", "Speed and mobile data", Glyphs.Download),
+  UPDATES("Updates", "Mira updates itself", Glyphs.Update),
+  BACKUP("Backup", "Move everything to another phone", Glyphs.Save),
+  FORMATS("Supported formats", "Video, sound and subtitles", Glyphs.Info),
 }
 
 @Composable
@@ -72,14 +72,14 @@ fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, o
     Field(asked, "Search the settings", Modifier.padding(horizontal = Space.l, vertical = Space.s), Glyphs.Search) { asked = it }
     if (asked.isNotBlank()) {
       val found = SettingsWords.find(asked)
-      if (found.isEmpty()) Note("There is no setting like that.")
+      if (found.isEmpty()) Note("No setting found.")
       found.forEach { one -> Goes(one.title, one.part.title, one.part.icon) { onPart(one.part) } }
       return@Column
     }
     Heading("Your videos")
-    Goes("Videos on your PC", "Over your Wi-Fi, without copying them", Glyphs.Computer, onPcs)
+    Goes("Videos on your PC", "Over Wi-Fi, without copying them", Glyphs.Computer, onPcs)
     Goes("Private videos", "Behind your fingerprint", Glyphs.Lock, onPrivate)
-    Goes("Clean up", "Watched, twice on the phone, or very large", Glyphs.Delete, onCleanUp)
+    Goes("Clean up", "Watched, duplicate and very large videos", Glyphs.Delete, onCleanUp)
     Heading("Settings")
     Part.entries.forEach { part -> Goes(part.title, part.detail, part.icon) { onPart(part) } }
     Note(
@@ -138,18 +138,18 @@ private fun tell(context: Context, text: String) = Toast.makeText(context, text,
 @Composable
 private fun LookSettings() {
   val settings = now()
-  OneOf(listOf(Look.DARK to "Dark", Look.BLACK to "Black", Look.LIGHT to "Light", Look.PHONE to "Like phone"), settings.look) { look -> change { it.copy(look = look) } }
-  Heading("One colour")
+  OneOf(listOf(Look.DARK to "Dark", Look.BLACK to "Black", Look.LIGHT to "Light", Look.PHONE to "Same as phone"), settings.look) { look -> change { it.copy(look = look) } }
+  Heading("Accent colour")
   Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
-  Note("For the play button, for how far a video has gone, and for what is chosen.")
+  Note("Used for the play button, progress and whatever is selected.")
 }
 
 @Composable
 private fun LibrarySettings() {
   val context = LocalContext.current
   val settings = now()
-  OnOff("Posters", "For your films and shows. Looks up their names at TVmaze and Wikipedia", settings.posters) { on -> change { it.copy(posters = on) } }
-  OnOff("Lock Mira", "Asks for your fingerprint when you were away for a minute", settings.lock) { on ->
+  OnOff("Posters", "For films and shows. Looks up their names on TVmaze and Wikipedia", settings.posters) { on -> change { it.copy(posters = on) } }
+  OnOff("Lock Mira", "Asks for your fingerprint after a minute away", settings.lock) { on ->
     if (on && !context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
       tell(context, "Your phone needs a screen lock first, such as a PIN or a fingerprint")
     } else {
@@ -158,7 +158,7 @@ private fun LibrarySettings() {
     }
   }
   if (Build.VERSION.SDK_INT >= 30) {
-    Goes("Show every kind of video file", if (Library.mayReadAllFiles()) "Allowed" else "Android hides rare ones, and subtitle files, until you allow “access to all files”") {
+    Goes("Show all types of video files", if (Library.mayReadAllFiles()) "Allowed" else "Android hides rare types and subtitle files until you allow “access to all files”") {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }
@@ -171,7 +171,7 @@ private fun OnlineSettings() {
   SubtitleLanguage()
   var writing by remember { mutableStateOf(false) }
   if (settings.subtitleKey.isEmpty() && BuildConfig.SUBTITLE_KEY.isEmpty()) {
-    Goes("Set it up", "Needs a free key from them, once") { writing = true }
+    Goes("Set up", "Needs a free key, only once") { writing = true }
   } else {
     Note("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download.")
     if (settings.subtitleKey.isNotEmpty()) Goes("Use another key") { writing = true }
@@ -181,15 +181,15 @@ private fun OnlineSettings() {
 
 @Composable
 private fun LoadingSettings() {
-  Heading("Connections for a download")
+  Heading("Connections per download")
   OneOf(listOf(1, 4, 8, 16).map { it to "$it" }, now().connections) { count -> change { it.copy(connections = count) } }
-  Note("More are faster where a server is slow with each. Mira uses fewer if a server doesn't want that many.")
-  Heading("Downloads at the same time")
+  Note("More can be faster on slow servers. Mira uses fewer if a server limits them.")
+  Heading("Simultaneous downloads")
   OneOf(listOf(1, 2, 3, 4).map { it to "$it" }, now().downloads) { count ->
     change { it.copy(downloads = count) }
     App.app.downloads.start()
   }
-  OnOff("Also over mobile data", "Otherwise downloads wait for Wi-Fi, unless you say so for one", now().loadAnywhere) { on ->
+  OnOff("Allow mobile data", "When off, downloads wait for Wi-Fi unless you allow one", now().loadAnywhere) { on ->
     change { it.copy(loadAnywhere = on) }
     App.app.downloads.start()
   }
@@ -202,18 +202,18 @@ private fun BackupSettings() {
   val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
     if (to != null) scope.launch {
       val fine = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(App.app.backup().text().toByteArray()) } }.isSuccess }
-      tell(context, if (fine) "The backup is saved" else "The backup can't be written there")
+      tell(context, if (fine) "Backup saved" else "The backup can't be saved there")
     }
   }
   val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
     if (from != null) scope.launch {
       val old = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { Backup.read(it.readBytes().decodeToString()) } }.getOrNull() }
       if (old != null) App.app.bringBack(old)
-      tell(context, if (old != null) "Everything is back" else "This is no backup of Mira")
+      tell(context, if (old != null) "Backup restored" else "This isn't a Mira backup")
     }
   }
-  Goes("Save a backup", "Where you were in your videos, bookmarks, collections and settings. Not the videos") { save.launch("Mira backup.json") }
-  Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+  Goes("Save a backup", "Positions, bookmarks, collections and settings, but not the videos") { save.launch("Mira backup.json") }
+  Goes("Restore a backup", "Adds to what is already here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 }
 
 private fun nameOf(tint: Tint, dark: Boolean) = when (tint) {

@@ -56,7 +56,7 @@ fun LooksPanel(player: Player) {
   // Only where there is something to choose
   if (hdr && player.canShine) {
     val resting = settings.comfort != Comfort.OFF
-    OnOff("HDR brightness", if (resting) "Rests while “Easy on the eyes” is on" else "Bright scenes really shine. Uses more battery", settings.hdr && !resting) { on ->
+    OnOff("HDR brightness", if (resting) "Paused while “Eye comfort” is on" else "Shows bright scenes at full brightness. Uses more battery", settings.hdr && !resting) { on ->
       player.settings { it.copy(hdr = on, comfort = if (on) Comfort.OFF else it.comfort) }
     }
   }
@@ -69,26 +69,26 @@ fun LooksPanel(player: Player) {
 @Composable
 fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
   val shape by player.shape.collectAsState()
-  Heading("On the screen")
+  Heading("Picture size")
   OneOf(listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch"), if (shape.stretched) "stretch" else if (filled) "fill" else "fit") { how ->
     if (shape.stretched != (how == "stretch")) player.shape { it.copy(stretched = how == "stretch") }
     if (filled != (how == "fill")) onFill()
   }
   Note(
     when {
-      shape.stretched -> "Fills the screen, but faces get wider or thinner."
-      filled -> "Fills the screen, and cuts off what doesn't fit."
-      else -> "All of the picture."
+      shape.stretched -> "Fills the screen, but distorts the picture."
+      filled -> "Fills the screen and crops what doesn't fit."
+      else -> "Shows the whole picture."
     },
   )
-  Heading("Shape of the picture")
-  listOf(listOf(null to "As it is", "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
+  Heading("Aspect ratio")
+  listOf(listOf(null to "Original", "16:9" to "16:9", "4:3" to "4:3", "1:1" to "1:1"), listOf("1.85:1" to "1.85:1", "2.39:1" to "2.39:1", "3:2" to "3:2", "9:16" to "9:16")).forEach { row ->
     OneOf(row, shape.aspect) { aspect -> player.shape { it.copy(aspect = aspect) } }
   }
   Note("For videos that look squeezed.")
-  Heading("Turn the picture")
-  OneOf(listOf(0 to "As it is", 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
-  OnOff("Mirror", "Left becomes right, to dance or train along", shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
+  Heading("Rotate the picture")
+  OneOf(listOf(0 to "Original", 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
+  OnOff("Mirror", "Swaps left and right, to follow a dance or a workout", shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
   if (shape != Player.Shape()) Quiet("Reset") { player.shape { Player.Shape() } }
 }
 
@@ -112,14 +112,14 @@ fun TimingPanel(player: Player) {
     { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
     { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
   )
-  Heading("Off by more and more?")
+  Heading("Drifting out of sync?")
   val way = if (drift > 1.0002) 1 else if (drift < 0.9998) -1 else 0
   OneOf(listOf(0 to "No", 1 to "Too early", -1 to "Too late"), way) { how ->
     player.setSubtitleSpeed(if (how == 0) 1.0 else Drift.COMMON.last().first.let { if (how > 0) it else 1 / it })
   }
   if (way != 0) OneOf(Drift.COMMON, Drift.common(drift)) { speed -> speed?.let { player.setSubtitleSpeed(if (way > 0) it else 1 / it) } }
   Note(
-    if (way == 0) "For subtitles that fit at the beginning, but not later. They were made for a version that runs a little faster or slower."
+    if (way == 0) "For subtitles that fit at the start but not later. They were made for a slightly faster or slower version."
     else "If this doesn't fit, try another number, or match two places.",
   )
   val anchor by player.anchor.collectAsState()
@@ -135,9 +135,9 @@ fun TimingPanel(player: Player) {
   if (first != null) Quiet("Start over", onClick = player::forgetAnchor)
   // Those inside of a video say what they are
   if (tracks.any { it.kind == TrackKind.SUBTITLES && it.selected && it.isText && it.file != null }) {
-    Heading("Strange characters")
+    Heading("Unreadable characters")
     Pick("Text encoding", LETTERS, letters) { player.setLetters(it) }
-    Note("For older files that show signs instead of letters.")
+    Note("For older files that show symbols instead of letters.")
   }
 }
 
@@ -174,12 +174,12 @@ fun RepeatPanel(player: Player) {
   val from = loop.fromMs
   val to = loop.toMs
   when {
-    from == null -> Goes("Begin the part here, at ${clock(position)}", "To play a part again and again", onClick = player::markLoop)
-    to == null -> Goes("End it here, at ${clock(position)}", "It began at ${clock(from)}", onClick = player::markLoop)
+    from == null -> Goes("Start the part here, at ${clock(position)}", "Repeats a part of the video", onClick = player::markLoop)
+    to == null -> Goes("End the part here, at ${clock(position)}", "Starts at ${clock(from)}", onClick = player::markLoop)
     else -> {
       Goes("Stop repeating", "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
       if (video?.hidden != true && video?.uri?.scheme in setOf("content", "file")) {
-        Goes(if (cutting) "Cutting" else "Save this part as a video", "In “Movies”, folder “Mira”. The quality stays the same") {
+        Goes(if (cutting) "Saving the clip" else "Save this part as a clip", "In “Movies”, folder “Mira”. The quality stays the same") {
           if (!cutting) {
             cutting = true
             player.cutClip { fine ->
@@ -205,7 +205,7 @@ fun SecondPanel(player: Player) {
   val tracks by player.tracks.collectAsState()
   val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText }
   val second = subtitles.firstOrNull { it.second }
-  OnOff("Line by line", "A swipe goes to the next line or back. Pause, and you can tap any word to look it up", settings.learn) { on -> player.settings { it.copy(learn = on) } }
+  OnOff("Line by line", "Swipe to move between lines. Pause and tap a word to look it up", settings.learn) { on -> player.settings { it.copy(learn = on) } }
   if (subtitles.size < 2) return
   Heading("A second language at the top")
   Choice("Off", chosen = second == null) { player.chooseSecond(null) }
@@ -219,7 +219,7 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
   val position by player.positionMs.collectAsState()
   var note by remember { mutableStateOf("") }
   val marks = all[video?.key].orEmpty()
-  Field(note, "Note, if you like", Modifier.padding(horizontal = Space.l)) { note = it }
+  Field(note, "Note (optional)", Modifier.padding(horizontal = Space.l)) { note = it }
   Solid("Mark ${clock(position)}", Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
     player.mark(position, note.trim())
     note = ""
@@ -234,7 +234,7 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
       Text(clock(mark.atMs), Modifier.widthIn(min = Size.time), color = colours.muted, style = Type.label)
-      Text(mark.note.ifEmpty { "Bookmark" }, Modifier.weight(1f))
+      Text(mark.note.ifEmpty { "Unnamed bookmark" }, Modifier.weight(1f))
       Tap(Glyphs.Close, "Remove ${clock(mark.atMs)}") { player.unmark(mark) }
     }
   }

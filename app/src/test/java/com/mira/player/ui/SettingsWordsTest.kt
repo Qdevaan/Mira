@@ -18,9 +18,9 @@ class SettingsWordsTest {
 
   @Test
   fun `other names lead there too`() {
-    assertEquals("Dark parts", SettingsWords.find("gamma").first().title)
+    assertEquals("Shadows", SettingsWords.find("gamma").first().title)
     assertEquals("Size", SettingsWords.find("Size").first().title)
-    assertTrue(SettingsWords.find("subtitles font").any { it.title == "Letters" })
+    assertTrue(SettingsWords.find("subtitles font").any { it.title == "Font" })
     assertTrue(SettingsWords.find("xyz").isEmpty())
   }
 }

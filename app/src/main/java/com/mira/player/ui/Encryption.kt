@@ -45,7 +45,7 @@ internal fun Encryption() {
       Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text("${if (it.closing) "Encrypting" else "Decrypting"}: ${(it.part * 100).roundToInt()} %")
         Progress(it.part)
-        Text("You can watch meanwhile. Keep Mira open until it is done.", style = Type.caption, color = colours.muted)
+        Text("You can keep watching. Leave Mira open until it is done.", style = Type.caption, color = colours.muted)
       }
     }
     OnOff("Encrypt private videos", "No other app and no PC can open them, even if somebody finds the files.", on) {
@@ -128,7 +128,7 @@ internal fun NeedsCode() {
   }
   if (lost) {
     Question(
-      "Begin with a new private folder?", { lost = false }, "Begin anew", {
+      "Start with a new private folder?", { lost = false }, "Start again", {
         lost = false
         App.app.vault.putAside()
       }, "Go back",

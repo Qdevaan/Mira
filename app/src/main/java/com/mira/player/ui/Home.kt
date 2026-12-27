@@ -208,7 +208,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
           }
           allowed != Allowed.YES -> Ask(allowed, onAllow)
           trouble && all == null -> Instead(
-            Glyphs.Error, "Android doesn't say which videos there are.", Modifier.padding(spacing()), "This mostly passes by itself.", "Try again",
+            Glyphs.Error, "Android didn't send the list of videos.", Modifier.padding(spacing()), "This usually goes away by itself.", "Try again",
           ) { library.refresh() }
           where == HOME -> {
             if (all == null || shelves == null) {
@@ -408,12 +408,12 @@ private fun Start(
       }
     }
     if (updating is Updating.State.Ready || updating is Updating.State.Getting) whole("update") { UpdateRow() }
-    if (Library.mayReadSome(context)) whole("some") { Goes("Mira only sees the videos you picked", "Tap to pick others, or to allow all", onClick = onAllow) }
+    if (Library.mayReadSome(context)) whole("some") { Goes("Mira only sees the videos you selected", "Tap to select more, or to allow all", onClick = onAllow) }
     if (Build.VERSION.SDK_INT >= 30 && settings.tipFiles && !Library.mayReadAllFiles() && !Library.mayReadSome(context)) {
       whole("files") {
         Row(Modifier.padding(end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) {
-            Goes("Is a video missing?", "Android hides rare kinds, such as VOB and RMVB, until you allow it") { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+            Goes("Is a video missing?", "Android hides some types, such as VOB and RMVB, until you allow it") { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
           }
           Tap(Glyphs.Close, "Don't show this again", tint = colours.muted) { App.app.settings.change { it.copy(tipFiles = false) } }
         }
