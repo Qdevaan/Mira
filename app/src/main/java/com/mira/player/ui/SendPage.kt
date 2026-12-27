@@ -94,9 +94,9 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
 
 /** Dark on light, whatever the app looks like: some cameras can't read it the other way round. */
 @Composable
-internal fun Code(text: String) {
+internal fun Code(text: String, small: Boolean = false) {
   val code = remember(text) { Qr.of(text) }
-  Canvas(Modifier.background(Over.text, Radius.control).padding(Space.xl).size(Size.code).semantics { contentDescription = tr("A code with the address {0}", text) }) {
+  Canvas(Modifier.background(Over.text, Radius.control).padding(if (small) Space.l else Space.xl).size(if (small) Size.codeSmall else Size.code).semantics { contentDescription = tr("A code with the address {0}", text) }) {
     val one = size.width / code.size
     code.forEachIndexed { y, row ->
       row.forEachIndexed { x, dark ->

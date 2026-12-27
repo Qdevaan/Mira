@@ -46,12 +46,12 @@ fun TogetherPanel() {
     }
     is Together.State.Leads -> {
       Column(wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        Code(now.page)
-        Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), color = colours.muted, textAlign = TextAlign.Center)
-        SelectionContainer { Text(held(now.page), style = Type.label) }
+        Code(now.page, small = true)
         Text(if (now.others == 0) tr("Nobody is there yet.") else trn(now.others, "One is watching with you", "{0} are watching with you"), style = Type.label.strong)
+        if (now.others == 0) Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
       }
       Quiet(tr("Stop"), wide) { together.end() }
+      SelectionContainer(wide) { Text(held(now.page), Modifier.fillMaxWidth(), style = Type.label, color = colours.muted, textAlign = TextAlign.Center) }
     }
     is Together.State.Follows -> {
       Note(if (now.lost) tr("The other phone doesn't answer any more.") else tr("This phone follows the other one. Pausing and skipping happens there."))

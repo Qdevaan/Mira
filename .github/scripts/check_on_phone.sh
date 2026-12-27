@@ -600,7 +600,8 @@ def send(*events):
     for kind, code, value in events: print(f'sendevent {device} {kind} {code} {value}')
 def finger(slot, x, y):
     a, b = at(x, y)
-    send((3, 47, slot), (3, 53, a), (3, 54, b))
+    # Without pressure Android takes it for a finger above the glass
+    send((3, 47, slot), (3, 53, a), (3, 54, b), (3, 48, 100), (3, 58, 512))
 def show(): send((0, 0, 0))
 send((3, 47, 0), (3, 57, 11)); finger(0, 1100, 640); send((1, 330, 1)); show()
 for x in range(1100, 960, -20): finger(0, x, 640); show()
@@ -609,13 +610,16 @@ send((3, 47, 1), (3, 57, 12)); finger(1, 1400, 640); show()
 for step in range(14): finger(0, 960 - step * 25, 640); finger(1, 1400 + step * 25, 640); show()
 send((3, 47, 0), (3, 57, 4294967295), (3, 47, 1), (3, 57, 4294967295), (1, 330, 0)); show()
 PY
+  on_phone "getevent -pl $screen" > "$OUT/fingers.txt"
   adb push "$work/pinch.sh" /data/local/tmp/pinch.sh > /dev/null
   pause
   before=$(state)
-  adb shell sh /data/local/tmp/pinch.sh
+  # What of it reaches Android
+  adb shell "timeout 6 getevent -l $screen > /data/local/tmp/fingers.txt & sh /data/local/tmp/pinch.sh"
   sleep 0.4
   shot 5-pinched
   sleep 1.5
+  on_phone 'cat /data/local/tmp/fingers.txt | head -120' >> "$OUT/fingers.txt" || true
   after=$(state)
   echo "Before the pinch $before, after it $after" | tee -a "$OUT/positions.txt"
   if [ "${before#* }" != "${after#* }" ]; then fault "A pinch goes somewhere else in the video ($before, then $after)"; fi
@@ -1316,7 +1320,9 @@ check_kids() {
   expect 'End kids mode' 'Children get out with the back button'
   WHICH=head tap 'Blue Planet.*'
   plays 'For children' 52-kids-plays
-  buttons
+  # Not with "buttons": what that looks for isn't there for children
+  pause
+  if ! reads 'Play|Pause'; then adb shell input tap 1200 300; sleep 1; fi
   shot 53-kids-buttons
   if reads 'More' || reads 'Subtitles and sound'; then fault 'Children get at the settings of the player'; fi
   adb shell am force-stop "$PKG"
@@ -1355,14 +1361,17 @@ check_together() {
   sleep 3
   shot 42-code
   look
-  address=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*http://[0-9.]*:[0-9]*/[0-9a-f]*/' | head -1 | sed 's/.*http:/http:/')
+  address=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'http://[0-9.]*:[0-9]*/[0-9a-f]*/' | head -1) || true
   port=$(sed -E 's|.*:([0-9]+)/.*|\1|' <<< "$address")
   if [ -z "$port" ]; then fault 'There is no address to watch together'; return 0; fi
   adb forward tcp:9001 "tcp:$port" > /dev/null
   address="http://127.0.0.1:9001/$(cut -d/ -f4 <<< "$address")"
+  # It was paused to get at the buttons
+  adb shell input keyevent MEDIA_PLAY
+  sleep 2
   curl -s "$address/" > "$OUT/together.html" || true
   if ! grep -q 'Watch in Mira' "$OUT/together.html"; then fault 'The others do not get the page'; fi
-  told=$(curl -s "$address/now?me=one")
+  told=$(curl -s "$address/now?me=one") || true
   echo "It says $told" | tee -a "$OUT/together.txt"
   if ! grep -q '"path":"/Blue.Planet.S01E01.1080p.x264.mkv"' <<< "$told" || ! grep -q '"paused":false' <<< "$told"; then fault "The phone that leads says $told"; fi
   if [ "$(curl -s "$address/Blue.Planet.S01E01.1080p.x264.mkv?with" | cmp - "$work/videos/Blue.Planet.S01E01.1080p.x264.mkv" && echo same)" != same ]; then fault 'The others do not get the video'; fi

@@ -123,6 +123,9 @@ object Size {
   /** A code that another phone reads with its camera. */
   val code = 220.dp
 
+  /** Where there is less room, such as beside a video. */
+  val codeSmall = 144.dp
+
   /** The picture on which one sets the gestures. */
   val sketch = 184.dp
 }
