@@ -266,6 +266,15 @@ private fun LoadingSettings() {
     change { it.copy(loadAnywhere = on) }
     App.app.downloads.start()
   }
+  val context = LocalContext.current
+  Heading(tr("Web pages"))
+  Note(tr("If you sign in to a page under “Downloads”, only that page knows. It is remembered on this phone, and never in a backup."))
+  Box(Modifier.padding(horizontal = Space.s)) {
+    Quiet(tr("Sign out of web pages")) {
+      Browser.forget()
+      tell(context, tr("Signed out of all pages"))
+    }
+  }
 }
 
 @Composable

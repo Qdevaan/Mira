@@ -121,6 +121,12 @@ class PlayerActivity : ComponentActivity(), Frame {
 
   private var turnedByHand = false
 
+  /** By what the phone knows of the video, so that nothing turns once it is open, or else by what is on the screen. */
+  private fun turnToFit() {
+    val known = player.video.value?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toDouble() / it.height }
+    (known ?: player.aspect.value)?.let(::turnFor)
+  }
+
   /** The buttons of the floating window. */
   private val floatingPressed = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -148,7 +154,7 @@ class PlayerActivity : ComponentActivity(), Frame {
     if (Ears.possible) App.app.hearing.goOn()
 
     // Before the video opens, so that it doesn't have to turn afterwards
-    player.video.value?.takeIf { it.width > 0 && it.height > 0 }?.let { turnFor(it.width.toDouble() / it.height) }
+    turnToFit()
 
     hideBars()
     window.attributes = window.attributes.apply {
@@ -182,7 +188,14 @@ class PlayerActivity : ComponentActivity(), Frame {
     player.aspect.filterNotNull().onEach { aspect ->
       if (!turnedByHand && !small) turnFor(aspect)
     }.launchIn(lifecycleScope)
+    var before = player.video.value?.address
     player.video.onEach { video ->
+      // The button is for the video one looks at. The next one lies or stands as it was made again
+      if (video != null && video.address != before) {
+        before = video.address
+        turnedByHand = false
+        if (!small) turnToFit()
+      }
       // Stopped from the bar in the app, while this is the small window
       if (video == null && !isFinishing) return@onEach finish()
       val flag = WindowManager.LayoutParams.FLAG_SECURE
@@ -294,6 +307,8 @@ class PlayerActivity : ComponentActivity(), Frame {
     small = isInPictureInPictureMode
     // The floating window was closed
     if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+    // Another video may have begun in the small one
+    if (!isInPictureInPictureMode && !turnedByHand) player.aspect.value?.let(::turnFor)
   }
 
   private fun hideBars() {

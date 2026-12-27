@@ -25,6 +25,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self.github(path)
         if self.headers.get("Authorization"):
             print("with a key", flush=True)
+        # As some do it: only for who was on the page before
+        if path.startswith("/guarded/") and ("pass=yes" not in self.headers.get("Cookie", "") or not self.headers.get("Referer")):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         slow = path.startswith("/slow/")
         file = os.path.join(root, path.removeprefix("/slow").lstrip("/"))
         if not os.path.isfile(file):
@@ -47,6 +53,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(last - first + 1))
             self.send_header("Content-Type", TYPES.get(os.path.splitext(file)[1], "application/octet-stream"))
             self.send_header("ETag", f'"{size}"')
+            if path.endswith("cat.html"):
+                self.send_header("Set-Cookie", "pass=yes; HttpOnly; Path=/")
             self.end_headers()
             if self.command == "HEAD":
                 return

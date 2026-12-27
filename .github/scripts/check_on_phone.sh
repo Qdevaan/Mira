@@ -16,6 +16,9 @@
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
 # "show" takes the pictures for the first page of the project, with films that anybody may use,
 # "heard" lets the phone write down what is said, for which it needs the internet once,
+# "pages" saves videos from web pages, some made here and some real ones,
+# "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
+# "stress" uses it without any plan, throws it out again and again, and opens files that are broken,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -1504,7 +1507,7 @@ check_sending() {
 
 # The other half of it, on a phone of its own
 check_learn() {
-  local at before
+  local at before try
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 3
   adb shell am force-stop "$PKG"
@@ -1515,11 +1518,17 @@ check_learn() {
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   first_picture $((before + 1))
   sleep 4
-  adb shell input swipe 1500 400 700 400 300
-  sleep 2
+  # On a phone that is too busy, a swipe may have no way in between, and then is a tap
+  for try in 1 2 3; do
+    adb shell input swipe 1500 400 700 400 500
+    sleep 2
+    at=$(state)
+    if [ "${at#* }" -ge 30000 ]; then break; fi
+    sleep 4
+  done
   pause
   sleep 1
-  is_at 30 40 'A swipe to the next line'
+  is_at 30 50 'A swipe to the next line'
   shot 17-line-by-line
   expect 'later' 'The words of the line can not be tapped'
   tap 'later'
@@ -2220,7 +2229,10 @@ check_look() {
   tap 'Play'
   sleep 5
   shot 6-a-page
-  expect 'This is a web page, not a video.*' 'A web page is not told from a video'
+  expect 'Open a post and start its video.*' 'A web page is not told from a video'
+  fingers 'A page'
+  tap 'Close the page'
+  sleep 1
   tap 'Clear'
   adb shell input text 'http://10.0.2.2:8000/Open.Sea.2021.mp4'
   sleep 1
@@ -2667,7 +2679,7 @@ check_many() {
   shot 3-folder
   on_phone "dumpsys gfxinfo $PKG reset" > /dev/null
   for n in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input swipe 540 1900 540 400 120
+    adb shell input swipe 540 1900 540 400 300
     sleep 0.4
   done
   shot 4-the-runner
@@ -2691,9 +2703,9 @@ check_many() {
   sleep 2
   if ! reads 'A rather long name for a home video.*'; then fault 'The long list shows nothing after scrolling'; fi
   # To the end at once, by its handle
-  adb shell input swipe 540 400 540 1900 80
+  adb shell input swipe 540 400 540 1900 250
   sleep 0.3
-  adb shell input swipe 540 400 540 1900 80
+  adb shell input swipe 540 400 540 1900 250
   sleep 0.2
   shot 6-before-the-run
   # Where the handle is, a few hundred videos from the top
@@ -2879,7 +2891,10 @@ check_load() {
   sleep 1
   press 'Stop it'
   sleep 2
-  WHICH=head tap 'Clear from the list'
+  WHICH=head tap 'Options'
+  sleep 1
+  shot 25-options
+  tap 'Clear or delete'
   sleep 1
   shot 25-clear
   expect 'Only clear the list' 'Nobody says what happens to the file'
@@ -2910,6 +2925,385 @@ check_load() {
   tap 'From OpenSubtitles.com'
   sleep 1
   shot 42-key
+}
+
+# Opens a page in the app, waits until it sees the video, and saves it. <address> <name of the picture>
+from_page() {
+  local try
+  adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'$1'" -n "$PKG/.MainActivity" > /dev/null
+  for try in $(seq 20); do
+    if on_phone 'cat /data/local/tmp/ui.xml 2> /dev/null' | grep -q 'Download this video' && ! reads 'Open a post and start its video.*'; then break; fi
+    look
+    sleep 1
+  done
+  shot "$2-page"
+  tap 'Download this video'
+  wait_for 20 'Name'
+  shot "$2-choose"
+}
+
+check_pages() {
+  local web="$work/web" folder=/sdcard/Movies/Mira name address n
+  bash "$(dirname "$0")/make_streams.sh" "$web"
+  bash "$(dirname "$0")/make_pages.sh" "$web"
+  python3 "$(dirname "$0")/serve.py" "$web" 8000 > "$OUT/server.txt" 2>&1 &
+  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+  adb shell am force-stop "$PKG"
+
+  # The section on its own
+  open_app
+  tab 'Downloads'
+  shot 1-nothing-yet
+  fingers 'Downloads'
+  expect 'Nothing downloaded yet.' 'Nobody says that nothing was downloaded yet'
+
+  # One that puts its video together from a stream with qualities
+  from_page http://10.0.2.2:8000/tide.html 2-stream
+  fingers 'What to download'
+  expect '360p' 'The qualities of a stream on a page are not there'
+  tap 'Download, about [^"]*'
+  wait_for 60 'Saved, 720p.*'
+  shot 3-saved
+  name=$(on_phone "ls $folder" | grep '^someone, The tide' | grep mp4 | head -1)
+  if [ -z "$name" ]; then fault "It is not named after who made it: $(on_phone "ls $folder" | tr '\n' ' ')"; fi
+  adb pull "$folder/$name" "$work/page-stream.mp4" > /dev/null || fault 'The video of the page is not in Movies/Mira'
+  arrived 'A stream on a page' "$work/page-stream.mp4" 'audio:eng video:und' 20
+
+  # One with the picture and the sound in files of their own, of which it only gets pieces
+  from_page http://10.0.2.2:8000/reel.html 4-pieces
+  expect '720p' 'The quality of a video in pieces is not there'
+  tap 'Download, about [^"]*'
+  for n in $(seq 40); do
+    if on_phone "ls $folder" | grep -q 'A reel'; then break; fi
+    sleep 1
+  done
+  sleep 2
+  shot 5-saved
+  name=$(on_phone "ls $folder" | grep 'A reel' | head -1)
+  adb pull "$folder/$name" "$work/page-reel.mp4" > /dev/null || fault 'The video in pieces is not in Movies/Mira'
+  arrived 'A video in pieces' "$work/page-reel.mp4" 'audio:und video:und' 12
+
+  # One whose server only gives it to who was on its page
+  from_page http://10.0.2.2:8000/cat.html 6-guarded
+  tap 'Download, [^"]*'
+  sleep 8
+  shot 7-saved
+  name=$(on_phone "ls $folder" | grep 'A cat' | head -1)
+  adb pull "$folder/$name" "$work/page-cat.mp4" > /dev/null || fault 'The guarded video is not in Movies/Mira'
+  if ! cmp "$work/page-cat.mp4" "$web/guarded/cat.mp4"; then fault 'The guarded video is not the same as on the server'; fi
+
+  # What came before stays there, also after the app was closed, and after a file is gone
+  adb shell am force-stop "$PKG"
+  open_app
+  tab 'Downloads'
+  expect 'Downloaded' 'There is no history'
+  sleep 2
+  shot 8-history
+  fingers 'The history'
+  WHICH=head tap 'Options'
+  sleep 1
+  shot 9-options
+  expect 'Open the page' 'The way back to the page is missing'
+  adb shell input keyevent BACK
+  sleep 1
+  on_phone "content delete --uri content://media/external/video/media --where \"_display_name='$name'\"" > /dev/null || true
+  on_phone "rm -f '$folder/$name'" || true
+  adb shell am force-stop "$PKG"
+  open_app
+  tab 'Downloads'
+  sleep 2
+  expect 'No longer on your phone. Tap to download it again.' 'Nobody says that a file is gone'
+  shot 10-gone
+  # A page is forgotten with all it kept
+  adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'https://youtu.be/abc'" -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  expect 'YouTube keeps its videos to itself.*' 'Nobody says why YouTube is left out'
+  shot 11-closed
+
+  # Real ones. They may keep a computer in a data centre out, so this is only written down
+  n=20
+  while read -r name address; do
+    adb shell am force-stop "$PKG"
+    adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'$address'" -n "$PKG/.MainActivity" > /dev/null
+    sleep 25
+    shot "$n-$name"
+    if reads 'Continue on web'; then
+      tap 'Continue on web'
+      sleep 15
+      shot "$n-$name-on"
+    fi
+    if reads 'Open a post and start its video.*'; then
+      echo "$name: the page shows no video here" | tee -a "$OUT/positions.txt"
+    else
+      WHICH=tail tap 'Download this video'
+      sleep 12
+      shot "$n-$name-choose"
+      if reads 'Name'; then
+        tap 'Download[^"]*'
+        sleep 15
+        shot "$n-$name-saved"
+        echo "$name: $(on_phone "ls -l $folder | tail -1")" | tee -a "$OUT/positions.txt"
+      else
+        echo "$name: it can't be asked for from here" | tee -a "$OUT/positions.txt"
+      fi
+    fi
+    n=$((n + 1))
+  done <<'L'
+tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173
+x https://x.com/oshtru/status/1577855540407197696
+instagram https://www.instagram.com/reel/Chunk8-jurw/
+L
+}
+
+# Whether the screen lies or stands
+lies() { [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; }
+
+# <when> Whether the screen is as the video that plays now
+fits() {
+  local title try as
+  for try in $(seq 12); do
+    title=$(on_phone 'dumpsys media_session' | grep -A 14 "package=$PKG" | grep -oE 'description=(wide|tall)[^,]*' | head -1)
+    if lies; then as=lies; else as=stands; fi
+    case "$title/$as" in *wide*/lies | *tall*/stands)
+      echo "$1: ${title#description=} $as" | tee -a "$OUT/positions.txt"
+      return 0 ;;
+    esac
+    sleep 1
+  done
+  shot "turned-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
+  fault "$1: ${title:-nothing} plays, and the screen $as"
+}
+
+# <what for> What the app needs while nobody looks: time of the processor, connections, and what keeps the phone awake
+at_rest() {
+  local pid uid before after seconds=40 sockets services locks
+  sleep 15
+  pid=$(on_phone "pidof $PKG")
+  uid=$(on_phone "stat -c %u /data/data/$PKG")
+  services=$(on_phone "dumpsys activity services $PKG" | grep -c 'ServiceRecord{' || true)
+  locks=$(on_phone 'dumpsys power' | sed -n '/^Wake Locks/,/^$/p' | grep -c 'Mira' || true)
+  if [ -z "$pid" ]; then
+    echo "| $1 | not even running | 0 | $services | $locks |" | tee -a "$OUT/rest.md"
+    return 0
+  fi
+  before=$(on_phone "cut -d ' ' -f 14,15 /proc/$pid/stat" | tr ' ' '+')
+  sleep $seconds
+  after=$(on_phone "cut -d ' ' -f 14,15 /proc/$pid/stat" | tr ' ' '+')
+  # State 0A only listens
+  sockets=$(on_phone "cat /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6" | awk -v u="$uid" '$8 == u' | wc -l)
+  echo "| $1 | $(((after) - (before)))0 ms in $seconds s | $sockets | $services | $locks |" | tee -a "$OUT/rest.md"
+  if [ $(((after) - (before))) -gt $((seconds * 2)) ]; then
+    fault "$1, the app works although nobody uses it: $(((after) - (before)))0 ms in $seconds s"
+    on_phone "top -H -b -n 1 -p $pid | head -20" > "$OUT/busy-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
+  fi
+  if [ "$sockets" != 0 ]; then fault "$1, $sockets connections are open"; fi
+  if [ "$services" != 0 ]; then fault "$1, a service is running"; fi
+  if [ "$locks" != 0 ]; then fault "$1, the app keeps the phone awake"; fi
+}
+
+check_rest() {
+  local n
+  adb shell mkdir -p "$MOVIES/Shapes"
+  for n in 1 2 3 4; do
+    if [ $((n % 2)) = 1 ]; then make_shape "wide $n" 1280x720; else make_shape "tall $n" 720x1280; fi
+  done
+  # As a phone makes them: lying in the file, with a note that it was held upright
+  ffmpeg -hide_banner -loglevel error -y -display_rotation 90 -i "$work/wide 1.mp4" -c copy "$work/tall 5.mp4" < /dev/null
+  adb push "$work/tall 5.mp4" "$MOVIES/Shapes/" > /dev/null
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
+  sleep 3
+  adb shell am force-stop "$PKG"
+  open_app
+  tab 'Folders'
+  tap 'Shapes'
+  sleep 2
+  WHICH=head tap 'wide 1'
+  sleep 6
+  fits 'A video that lies'
+  shot 1-wide
+  for n in 1 2 3 4 5; do
+    adb shell input keyevent MEDIA_NEXT
+    sleep 4
+    fits "The next one, $n"
+    if [ $n = 2 ]; then
+      # By the button. It stays for this video, and the next one is as it was made again
+      if lies; then before=lies; else before=stands; fi
+      if lies; then buttons; else buttons 540 500; fi
+      tap 'More'
+      sleep 1
+      tap 'Rotate'
+      sleep 3
+      shot 2-by-the-button
+      if lies; then as=lies; else as=stands; fi
+      if [ "$as" = "$before" ]; then fault 'The button does not turn the video'; fi
+      adb shell input keyevent MEDIA_PLAY
+      sleep 4
+      if lies; then as=lies; else as=stands; fi
+      if [ "$as" = "$before" ]; then fault 'What was turned with the button turns back by itself'; fi
+      echo "By the button: from $before to $as" | tee -a "$OUT/positions.txt"
+    fi
+  done
+  adb shell am force-stop "$PKG"
+  for n in 'tall 5' 'wide 3' 'tall 2'; do
+    open_video "$MOVIES/Shapes/$n.mp4"
+    sleep 6
+    fits "From another app, $n"
+    adb shell am force-stop "$PKG"
+  done
+  shot 3-tall
+
+  # Nothing of it is running while nobody uses it
+  printf '| When | Processor | Connections | Services | Keeps awake |\n|---|---|---|---|---|\n' > "$OUT/rest.md"
+  open_app
+  sleep 5
+  adb shell input keyevent HOME
+  at_rest 'The app was opened and left'
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 10
+  pause
+  adb shell input keyevent HOME
+  at_rest 'A video was paused and left'
+  adb shell am force-stop "$PKG"
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 8
+  adb shell input keyevent BACK
+  closed
+  adb shell input keyevent HOME
+  at_rest 'A video was closed and the app left'
+  open_app
+  adb shell input keyevent POWER
+  at_rest 'The screen went off'
+  adb shell input keyevent WAKEUP
+  adb shell wm dismiss-keyguard || true
+  sleep 2
+  # A page that plays something stops with the app
+  bash "$(dirname "$0")/make_streams.sh" "$work/web"
+  bash "$(dirname "$0")/make_pages.sh" "$work/web"
+  python3 "$(dirname "$0")/serve.py" "$work/web" 8000 > "$OUT/server.txt" 2>&1 &
+  adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/cat.html'" -n "$PKG/.MainActivity" > /dev/null
+  sleep 10
+  adb shell input keyevent HOME
+  at_rest 'A web page was open and the app left'
+  # It has nothing planned for later either
+  if on_phone 'dumpsys alarm' | grep -E "^ *(ELAPSED|RTC).*$PKG"; then fault 'An alarm is set'; fi
+  if on_phone "dumpsys jobscheduler" | grep -E "JOB #.*$PKG"; then fault 'A job is planned'; fi
+  cat "$OUT/rest.md"
+}
+
+# <name> <size>
+make_shape() {
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=$2:r=25:d=40" -f lavfi -i 'sine=f=330:d=40' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/$1.mp4" < /dev/null
+  adb push "$work/$1.mp4" "$MOVIES/Shapes/" > /dev/null
+}
+
+# <when> How much memory, how many threads and open files the app has
+weighs() {
+  local pid
+  pid=$(on_phone "pidof $PKG")
+  if [ -z "$pid" ]; then
+    echo "| $1 | not running | | |" | tee -a "$OUT/weight.md"
+    return 0
+  fi
+  WEIGHT=$(on_phone "dumpsys meminfo $PKG" | grep -m 1 -oE 'TOTAL PSS: +[0-9]+' | grep -oE '[0-9]+')
+  THREADS=$(on_phone "ls /proc/$pid/task | wc -l")
+  FILES=$(on_phone "ls /proc/$pid/fd | wc -l")
+  echo "| $1 | $((WEIGHT / 1024)) MB | $THREADS | $FILES |" | tee -a "$OUT/weight.md"
+}
+
+check_stress() {
+  local n first threads files bad="$work/bad" name seed
+  printf '| When | Memory | Threads | Open files |\n|---|---|---|---|\n' > "$OUT/weight.md"
+
+  # Files that are none, or only a part of one
+  mkdir -p "$bad"
+  adb shell mkdir -p "$MOVIES/Broken"
+  name="$work/videos/Inception.2010.1080p.BluRay.mkv"
+  : > "$bad/empty.mp4"
+  head -c 300000 /dev/urandom > "$bad/noise.mkv"
+  echo 'This is no video' > "$bad/text.mp4"
+  head -c 200000 "$name" > "$bad/cut off.mkv"
+  python3 - "$name" "$bad/damaged.mkv" <<'PY'
+import random, sys
+random.seed(5)
+all = bytearray(open(sys.argv[1], "rb").read())
+for _ in range(4000):
+    all[random.randrange(2000, len(all))] = random.randrange(256)
+open(sys.argv[2], "wb").write(all)
+PY
+  python3 - "$name" "$bad/no beginning.mkv" <<'PY'
+import sys
+open(sys.argv[2], "wb").write(open(sys.argv[1], "rb").read()[500000:])
+PY
+  for name in "$bad"/*; do adb push "$name" "$MOVIES/Broken/" > /dev/null; done
+  for name in "$bad"/*; do
+    name=$(basename "$name")
+    open_video "$MOVIES/Broken/$name"
+    sleep 8
+    shot "1-broken-$(echo "${name%.*}" | tr ' ' '-')"
+    if [ -z "$(on_phone "pidof $PKG")" ]; then fault "The app is gone after \"$name\""; fi
+    adb shell input keyevent BACK
+    sleep 1
+    adb shell input keyevent BACK
+    sleep 1
+  done
+
+  # The same video again and again. Whatever isn't given back adds up
+  for n in $(seq 16); do
+    open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+    sleep 5
+    adb shell input keyevent BACK
+    sleep 1.5
+    if [ $n = 6 ]; then
+      weighs 'After 6 videos'
+      first=${WEIGHT:-0} threads=${THREADS:-0} files=${FILES:-0}
+    fi
+  done
+  weighs 'After 16 videos'
+  if [ "${WEIGHT:-0}" -gt $((first + 80000)) ]; then fault "Ten videos leave $(((WEIGHT - first) / 1024)) MB behind"; fi
+  if [ "${THREADS:-0}" -gt $((threads + 12)) ]; then fault "Ten videos leave $((THREADS - threads)) threads behind"; fi
+  if [ "${FILES:-0}" -gt $((files + 40)) ]; then fault "Ten videos leave $((FILES - files)) files open"; fi
+
+  # Turned, sent away and called back while it plays, and short of memory
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 5
+  for n in 1 2 3 4 5 6; do
+    adb shell input keyevent HOME
+    sleep 0.7
+    adb shell am start -n "$PLAYER" > /dev/null
+    sleep 1
+    adb shell settings put system font_scale "$([ $((n % 2)) = 1 ] && echo 1.3 || echo 1.0)"
+    adb shell "am send-trim-memory $PKG RUNNING_CRITICAL" > /dev/null 2>&1 || true
+    adb shell cmd uimode night "$([ $((n % 2)) = 1 ] && echo no || echo yes)" > /dev/null
+    sleep 1
+  done
+  adb shell input keyevent MEDIA_PLAY
+  plays 'After being turned, sent away and called back' 2-after-all-that
+  adb shell am force-stop "$PKG"
+
+  # Without any plan: thousands of taps, swipes, pinches and keys, always the same ones, so that a crash can be found again
+  for seed in 7 21 42; do
+    adb shell am start -n "$PKG/.MainActivity" > /dev/null
+    sleep 3
+    timeout 110 adb shell "monkey -p $PKG -s $seed --throttle 35 --pct-touch 45 --pct-motion 25 --pct-pinchzoom 8 --pct-nav 6 --pct-majornav 6 --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-rotation 6 2500" > "$OUT/monkey-$seed.txt" 2>&1 || true
+    shot "3-monkey-$seed"
+    if grep -E "CRASH: $PKG|NOT RESPONDING: $PKG" "$OUT/monkey-$seed.txt"; then
+      fault "Without a plan (seed $seed), the app breaks: $(grep -m 1 -E '// (Short|Long) Msg' "$OUT/monkey-$seed.txt")"
+      sed -n '/CRASH/,/^$/p' "$OUT/monkey-$seed.txt" | head -40
+    fi
+    grep -E 'Events injected|Monkey finished|monkey aborted' "$OUT/monkey-$seed.txt" | head -2 | tee -a "$OUT/positions.txt"
+    adb shell settings put system user_rotation 0
+    adb shell am unstick > /dev/null 2>&1 || true
+    unpin
+    adb shell am force-stop "$PKG"
+  done
+  weighs 'At the end'
+
+  # And it still works
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{}'
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  plays 'After all of it' 4-after-all
+  cat "$OUT/weight.md"
 }
 
 # The words of the app in the language that is tried
@@ -2967,7 +3361,7 @@ check_words() {
       go_back
     done
     go_back
-    tap "$(say 'Play a link')"
+    tap "$(say 'Downloads')"
     sleep 1
     look
     page "$language-7-link"
@@ -3015,7 +3409,7 @@ adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; stress) check_stress ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

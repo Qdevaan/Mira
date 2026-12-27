@@ -38,6 +38,8 @@ internal fun AboutMira() {
   Fact(tr("Phones you send a video to"), tr("Get only that video, straight over your Wi-Fi, while the page with the code is open."))
   Fact(tr("Links and PCs you enter"), tr("Contacted only to play or download what you asked for."))
 
+  Fact(tr("Pages you open under “Downloads”"), tr("Are the page itself, as in any browser. What you type there goes to the page and nobody else."))
+
   Heading(tr("What Mira may do"))
   Fact(tr("See your videos"), tr("To list and play them."))
   Fact(tr("See all files"), tr("Off until you allow it. For rare types, subtitle files and private videos."))

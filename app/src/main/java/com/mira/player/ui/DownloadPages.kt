@@ -1,38 +1,61 @@
 package com.mira.player.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.mira.player.said
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.BuildConfig
+import com.mira.player.Tongue
 import com.mira.player.data.Codec
 import com.mira.player.data.Names
 import com.mira.player.data.Offering
+import com.mira.player.data.Pages
 import com.mira.player.data.Rendition
+import com.mira.player.data.Video
 import com.mira.player.loading.Download
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Stage
 import com.mira.player.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 
 private fun about(bytes: Long) = if (bytes > 0) tr("about {0}", size(bytes)) else ""
@@ -130,10 +153,74 @@ internal fun ChoosePage(offering: Offering, onBack: () -> Unit, onLoad: (String,
   if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Done"), { writing = false }) { SubtitleKey { writing = false } }
 }
 
-/** One that is going on, waits, or is finished. */
+/** Asks what of the video one wants, and for what Android needs to be asked before it can begin. */
+@Composable
+internal fun ChooseAndLoad(offering: Offering, onBack: () -> Unit, onDone: () -> Unit) {
+  val context = LocalContext.current
+  // Without it, downloads go on, but nobody sees how far they are
+  val tell = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onDone() }
+  ChoosePage(offering, onBack) { name, picture, sounds, subtitles, online, anywhere ->
+    App.app.downloads.add(offering, name, picture, sounds, subtitles, online, anywhere)
+    fun without(permission: String) = context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+    when {
+      Build.VERSION.SDK_INT >= 33 && without(Manifest.permission.POST_NOTIFICATIONS) -> tell.launch(Manifest.permission.POST_NOTIFICATIONS)
+      Build.VERSION.SDK_INT < 29 && without(Manifest.permission.WRITE_EXTERNAL_STORAGE) -> tell.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+      else -> onDone()
+    }
+  }
+}
+
+/** One that is finished, for as long as nobody clears the list. The file may be gone in the meantime. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit, onRemove: () -> Unit) {
+internal fun DoneRow(one: Download, video: Video?, onPage: (() -> Unit)?, onAgain: () -> Unit, onRemove: () -> Unit, onPlay: () -> Unit) {
+  val context = LocalContext.current
+  var choosing by remember { mutableStateOf(false) }
+  val gone by produceState(false, one.saved, video) {
+    value = video == null && withContext(Dispatchers.IO) { runCatching { context.contentResolver.openAssetFileDescriptor(Uri.parse(one.saved), "r")!!.close() }.isFailure }
+  }
+  val day = remember(one.at) { DateFormat.getDateInstance(DateFormat.MEDIUM, Tongue.locale).format(Date(one.at)) }
+  val from = one.page?.let(Pages::nameOf)
+  val about = listOfNotNull(one.label, size(one.held), from, day).filter { it.isNotEmpty() }.joinToString(", ")
+  val open = if (gone) onAgain else onPlay
+  Row(
+    Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = tr("Options"), onLongClick = { choosing = true }, onClick = open).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
+  ) {
+    Box(Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f).clip(Radius.art).background(colours.high), contentAlignment = Alignment.Center) {
+      if (video != null) Thumb(video, Modifier.matchParentSize()) else Icon(if (gone) Glyphs.Download else if (one.sound) Glyphs.Headphones else Glyphs.Movie, null, Modifier.size(Size.icon), tint = colours.muted)
+    }
+    Column(Modifier.weight(1f)) {
+      Text(remember(one.name) { Names.of(one.name).label }, color = if (gone) colours.muted else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(if (gone) tr("No longer on your phone. Tap to download it again.") else one.trouble ?: tr("Saved, {0}", about), style = Type.caption, color = colours.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Box {
+      Tap(Glyphs.Options, tr("Options"), tint = colours.muted) { choosing = true }
+      Menu(choosing, { choosing = false }) {
+        @Composable
+        fun line(text: String, icon: ImageVector, does: () -> Unit) = MenuRow(text, icon) {
+          choosing = false
+          does()
+        }
+        if (!gone) {
+          line(tr("Play"), Glyphs.Play, onPlay)
+          line(tr("Share"), Glyphs.Forward) {
+            val send = Intent(Intent.ACTION_SEND).setType(if (one.sound) "audio/*" else "video/*").putExtra(Intent.EXTRA_STREAM, Uri.parse(one.saved)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+          }
+        }
+        if (onPage != null) line(tr("Open the page"), Glyphs.Link, onPage)
+        if (onPage == null || gone) line(tr("Download again"), Glyphs.Download, onAgain)
+        line(tr("Clear or delete"), Glyphs.Delete, onRemove)
+      }
+    }
+  }
+}
+
+/** One that is going on, waits, or didn't work. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun GoingRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit, onRemove: () -> Unit) {
   val here = now
   // Read, so that the row changes with the network
   val metered by App.app.downloads.metered.collectAsState()
@@ -148,7 +235,7 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
     Stage.JOINING -> tr("Joining video and sound")
     Stage.PAUSED -> listOfNotNull(tr("Paused"), one.trouble, amount.takeIf { held > 0 }).joinToString(". ")
     Stage.FAILED -> one.trouble ?: tr("It didn't work.")
-    Stage.DONE -> one.trouble ?: tr("Saved, {0}", listOf(one.label, size(one.held)).filter { it.isNotEmpty() }.joinToString(", "))
+    Stage.DONE -> ""
   }
   Column(
     Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = tr("Remove"), onLongClick = onRemove, onClick = onOpen).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
@@ -162,11 +249,10 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
       when (one.stage) {
         Stage.PAUSED -> Tap(Glyphs.Download, tr("Resume")) { App.app.downloads.goOn(one.id) }
         Stage.FAILED -> Tap(Glyphs.Replay, tr("Try again")) { App.app.downloads.goOn(one.id) }
-        Stage.DONE -> Tap(Glyphs.Play, tr("Play"), onClick = onOpen)
         Stage.WAITING -> if (waits) Tap(Glyphs.Download, tr("Download now anyway")) { App.app.downloads.goAnyway(one.id) } else Tap(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
         else -> Tap(Glyphs.Pause, tr("Pause")) { App.app.downloads.pause(one.id) }
       }
-      Tap(Glyphs.Close, if (one.stage == Stage.DONE) tr("Clear from the list") else tr("Stop"), tint = colours.muted, onClick = onRemove)
+      Tap(Glyphs.Close, tr("Stop"), tint = colours.muted, onClick = onRemove)
     }
     if (going || one.stage == Stage.PAUSED) Progress(part, Modifier.padding(end = Space.m))
   }

@@ -15,6 +15,7 @@ import com.mira.player.data.Codec
 import com.mira.player.data.Kept
 import com.mira.player.data.Line
 import com.mira.player.data.Lines
+import com.mira.player.data.Loose
 import com.mira.player.data.Names
 import com.mira.player.data.Offering
 import com.mira.player.data.Offerings
@@ -24,6 +25,7 @@ import com.mira.player.data.Rendition
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Trouble
+import com.mira.player.data.Web
 import com.mira.player.data.bits
 import com.mira.player.tr
 import com.mira.player.ui.size
@@ -88,6 +90,12 @@ data class Download(
   val parts: List<Long> = emptyList(),
   /** One said that this one needn't wait for Wi-Fi. */
   val anywhere: Boolean = false,
+  /** The web page it came from, and whose post that is. */
+  val page: String? = null,
+  val by: String? = null,
+  /** Only until it is finished: the files that belong together. */
+  val loose: List<Loose> = emptyList(),
+  val seconds: Double = 0.0,
 )
 
 /** Gets videos from the internet, a few at a time, each over several connections. */
@@ -187,6 +195,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       id = at.toString(36), address = offering.address, name = Offerings.clean(name), at = at, picture = picture?.id, sounds = sounds.map { it.id }, subtitles = subtitles.map { it.id },
       online = online, label = if (offering.file != null) offering.file.extension.uppercase() else picture?.label ?: tr("Sound"), size = offering.size(picture, sounds).coerceAtLeast(0),
       single = offering.file != null, sound = offering.file?.sound ?: (picture == null), anywhere = anywhere,
+      page = offering.page, by = offering.by, loose = offering.loose, seconds = offering.seconds,
     )
     kept.change { listOf(one) + it }
     start()
@@ -206,6 +215,9 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     start()
   }
 
+  /** What was finished once. The files stay where they are. */
+  fun forget() = kept.change { all -> all.filter { it.stage != Stage.DONE } }
+
   /** What is finished stays on the phone, unless one wants it gone [too]. */
   fun remove(id: String, too: Boolean = false) {
     val one = kept.now.firstOrNull { it.id == id } ?: return
@@ -224,10 +236,11 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
   private suspend fun work(one: Download) {
     change(one.id) { if (it.stage == Stage.WAITING) it.copy(stage = Stage.LOADING, trouble = null) else it }
     if (kept.now.none { it.id == one.id && it.stage == Stage.LOADING }) return
+    one.page?.let { page -> (one.loose.map { it.address } + one.address).forEach { Web.belongs(it, page) } }
     try {
       val (saved, name) = if (one.single) single(one) else stream(one)
       val none = online(one, saved, name)
-      change(one.id) { it.copy(stage = Stage.DONE, saved = saved.toString(), part = 1f, trouble = none, place = null, parts = emptyList()) }
+      change(one.id) { it.copy(stage = Stage.DONE, saved = saved.toString(), part = 1f, trouble = none, place = null, parts = emptyList(), loose = emptyList(), at = System.currentTimeMillis()) }
       Loading.tell(context, kept.now.firstOrNull { it.id == one.id } ?: return)
     } catch (stopped: CancellationException) {
       throw stopped
@@ -340,7 +353,8 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
   private class Track(val pieces: List<Piece>, val files: List<File>, val kind: Char)
 
   private suspend fun stream(one: Download): Pair<Uri, String> {
-    val offering = Offerings.of(one.address, Build.VERSION.SDK_INT >= 34)
+    val newPhone = Build.VERSION.SDK_INT >= 34
+    val offering = if (one.loose.isNotEmpty()) Offerings.loose(one.address, one.name, one.loose, one.seconds, newPhone) else Offerings.of(one.address, newPhone)
     val picture = one.picture?.let { id -> offering.pictures.firstOrNull { it.id == id } ?: offering.pictures.firstOrNull { it.label == one.label } ?: throw Trouble(tr("This quality isn't there any more.")) }
     val sounds = offering.sounds.filter { it.id in one.sounds }
     if (picture == null && sounds.isEmpty()) throw Trouble(tr("This sound isn't there any more."))
@@ -374,6 +388,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     val whole = all.sumOf { if (it.third == SUBTITLES) 0.0 else it.first.seconds }.coerceAtLeast(1.0)
     val seconds = AtomicLong(all.sumOf { if (it.second.exists() && it.third != SUBTITLES) (it.first.seconds * 1000).toLong() else 0 })
     fun part() = (seconds.get() / 1000 / whole).toFloat().coerceIn(0f, 1f) * LOADED
+    one.page?.let { page -> all.mapTo(HashSet()) { it.first.address.substringBefore('?') }.forEach { Web.belongs(it, page) } }
     val parts = all.withIndex().filter { !it.value.second.exists() }.map { (n, it) -> Part(n, it.first.address, it.first.from, if (it.first.length >= 0) it.first.from + it.first.length - 1 else -1) }
     loading(one, parts, size, held::get, ::part, { it.copy(size = size) }) { part ->
       val (piece, file, kind) = all[part.index]

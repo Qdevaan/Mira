@@ -383,6 +383,15 @@ fun Section(text: String, count: Int? = null, onOpen: (() -> Unit)? = null) {
   }
 }
 
+/** A short way to somewhere. [says] is what a screen reader reads, if the word alone isn't enough. */
+@Composable
+fun Pill(text: String, says: String = text, onClick: () -> Unit) {
+  Box(
+    Modifier.heightIn(min = Size.touch).clip(Radius.play).background(colours.raised).clickable(role = Role.Button, onClickLabel = says, onClick = onClick).padding(horizontal = Space.l, vertical = Space.s),
+    contentAlignment = Alignment.Center,
+  ) { Text(text, style = Type.label.strong) }
+}
+
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier) {
   Text(text, modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.label, color = colours.muted)

@@ -29,8 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,9 +53,31 @@ import kotlin.math.abs
 
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
 enum class Tab(private val english: String) {
-  WATCH(said("Watch")), SHOWS(said("Shows")), FOLDERS(said("Folders")), PERSONAL(said("Personal"));
+  WATCH(said("Watch")), SHOWS(said("Shows")), FOLDERS(said("Folders")), DOWNLOADS(said("Downloads")), PERSONAL(said("Personal"));
 
   val title: String get() = tr(english)
+}
+
+/** Where each tab begins and how wide it is, by how long its name is. [small] is by how much the names had to shrink. */
+internal class TabPlaces(val starts: List<Float>, val widths: List<Float>, val small: Float) {
+  /** The same between two of them, for as long as a finger is on its way. */
+  fun at(page: Float): Pair<Float, Float> {
+    val from = page.toInt().coerceIn(starts.indices)
+    val to = (from + 1).coerceAtMost(starts.lastIndex)
+    val part = (page - from).coerceIn(0f, 1f)
+    return starts[from] + (starts[to] - starts[from]) * part to widths[from] + (widths[to] - widths[from]) * part
+  }
+
+  companion object {
+    fun of(names: List<Float>, room: Float, gap: Float): TabPlaces {
+      val free = room - gap * names.size
+      val small = (free / names.sum().coerceAtLeast(1f)).coerceAtMost(1f)
+      // What is left over goes to all of them
+      val more = (free - names.sum() * small) / names.size
+      val widths = names.map { it * small + gap + more }
+      return TabPlaces(widths.runningFold(0f, Float::plus).dropLast(1), widths, small)
+    }
+  }
 }
 
 /** The pill is exactly where the pages are, also while a finger still moves them. */
@@ -63,31 +88,34 @@ internal fun TabBar(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) {
   val density = LocalDensity.current
   val style = Type.label.strong
   val words = tabs.map { it.title }
-  val widest = remember(words, density) { words.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } }
+  val names = remember(words, density) { words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() } }
   Box(
     Modifier.fillMaxWidth().background(colours.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.l, vertical = Space.s),
     contentAlignment = Alignment.Center,
   ) {
     BoxWithConstraints(Modifier.widthIn(max = Size.reading).fillMaxWidth().height(Size.track).clip(Radius.play).background(colours.high)) {
-      val wide = maxWidth / tabs.size
-      val room = with(density) { (wide - Space.l).toPx() }
-      val fitting = if (widest > room) style.smaller(room / widest) else style
-      val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+      val places = remember(names, maxWidth, density) { with(density) { TabPlaces.of(names, maxWidth.toPx(), Space.l.toPx()) } }
+      val fitting = if (places.small < 1f) style.smaller(places.small) else style
+      val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
       val pill = colours.accent
-      Box(
-        Modifier.size(wide, Size.track).graphicsLayer { translationX = towards * (state.currentPage + state.currentPageOffsetFraction) * wide.toPx() }
-          .padding(Space.xs).background(pill, Radius.play),
-      )
-      Row(Modifier.fillMaxWidth()) {
+      val edge = with(density) { Space.xs.toPx() }
+      Row(
+        Modifier.fillMaxWidth().drawBehind {
+          val (start, wide) = places.at(state.currentPage + state.currentPageOffsetFraction)
+          val left = if (mirrored) size.width - start - wide else start
+          val high = size.height - edge * 2
+          drawRoundRect(pill, Offset(left + edge, edge), androidx.compose.ui.geometry.Size(wide - edge * 2, high), CornerRadius(high / 2))
+        },
+      ) {
         tabs.forEachIndexed { n, tab ->
           val near = (1f - abs(state.currentPage + state.currentPageOffsetFraction - n)).coerceIn(0f, 1f)
           Box(
-            Modifier.weight(1f).height(Size.track).clip(Radius.play).selectable(state.targetPage == n, role = Role.Tab) {
+            Modifier.weight(places.widths[n]).height(Size.track).clip(Radius.play).selectable(state.targetPage == n, role = Role.Tab) {
               haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
               onPick(n)
             },
             contentAlignment = Alignment.Center,
-          ) { Text(tab.title, color = lerp(colours.text, colours.onAccent, near), style = fitting, maxLines = 1, overflow = TextOverflow.Clip) }
+          ) { Text(tab.title, color = lerp(colours.text, colours.onAccent, near), style = fitting, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
         }
       }
     }
@@ -96,7 +124,7 @@ internal fun TabBar(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) {
 
 /** The name of the page. The magnifying glass opens up into the field, over all of it. */
 @Composable
-internal fun TopRow(title: String, asked: String?, onAsk: (String?) -> Unit, onLink: () -> Unit, onSettings: () -> Unit) {
+internal fun TopRow(title: String, asked: String?, onAsk: (String?) -> Unit, onSettings: () -> Unit) {
   val open = asked != null
   val part by animateFloatAsState(if (open) 1f else 0f, Motion.settle(), label = "search")
   val first = remember { FocusRequester() }
@@ -110,17 +138,16 @@ internal fun TopRow(title: String, asked: String?, onAsk: (String?) -> Unit, onL
         Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.display.atMost(1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The glass itself stands over this place
         Box(Modifier.size(Size.touch))
-        Tap(Glyphs.Link, tr("Play a link"), onClick = onLink)
         Tap(Glyphs.Settings, tr("Settings"), onClick = onSettings)
       }
     }
     if (open || part > 0f) {
       val wide = maxWidth - Space.s
-      Box(Modifier.padding(end = Space.s).offset(x = -(Size.touch * 2 - Space.s) * (1f - part)).width(Size.touch + (wide - Size.touch) * part), contentAlignment = Alignment.CenterStart) {
+      Box(Modifier.padding(end = Space.s).offset(x = -(Size.touch - Space.s) * (1f - part)).width(Size.touch + (wide - Size.touch) * part), contentAlignment = Alignment.CenterStart) {
         SearchField(asked.orEmpty(), part, Modifier.focusRequester(first)) { onAsk(it) }
       }
     } else {
-      Tap(Glyphs.Search, tr("Search your videos"), Modifier.offset(x = -(Size.touch * 2))) { onAsk("") }
+      Tap(Glyphs.Search, tr("Search your videos"), Modifier.offset(x = -Size.touch)) { onAsk("") }
     }
   }
 }

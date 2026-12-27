@@ -40,6 +40,11 @@ class Offering(
   val sounds: List<Rendition> = emptyList(),
   val subtitles: List<Rendition> = emptyList(),
   val seconds: Double = 0.0,
+  /** Where the picture and the sound are files of their own. */
+  val loose: List<Loose> = emptyList(),
+  /** The web page it was found on, and whose post that is. */
+  val page: String? = null,
+  val by: String? = null,
 ) {
   fun soundsOf(picture: Rendition?) =
     if (picture == null) sounds.distinctBy { it.label } else sounds.filter { it.id != Offerings.ONLY_SOUND && (picture.sounds == null || it.sounds == picture.sounds) }
@@ -71,7 +76,7 @@ object Offerings {
       val status = connection.responseCode
       val type = connection.contentType.orEmpty().substringBefore(';').trim().lowercase()
       val path = connection.url.path.orEmpty().lowercase()
-      Links.trouble(address, status, type)?.let { throw Trouble(it) }
+      Links.trouble(address, status, type)?.let { throw if (it == tr(Links.PAGE)) IsPage() else Trouble(it) }
       if (status !in 200..299) throw Refused(status)
       return when {
         "mpegurl" in type || path.endsWith(".m3u8") || path.endsWith(".m3u") -> hls(address, newPhone)
@@ -131,7 +136,7 @@ object Offerings {
   }
 
   private val LIVE = said("This is live. It can be played, but there is no end to download to.")
-  private val LOCKED = said("This stream is locked by its makers. It can't be downloaded.")
+  internal val LOCKED = said("This stream is locked by its makers. It can't be downloaded.")
 
   private fun hls(address: String, newPhone: Boolean): Offering {
     val (text, base) = Web.text(address).let { (at, text) -> text to at }
@@ -216,6 +221,24 @@ object Offerings {
         Rendition("${one.language}|${one.name}", named(one.language, one.name), one.language) { one.pieces }
       },
       seconds = list.seconds,
+    )
+  }
+
+  /** Of files that have only the picture or only the sound. All of them are the same video. */
+  internal fun loose(address: String, name: String, all: List<Loose>, seconds: Double, newPhone: Boolean = true): Offering {
+    val time = seconds.coerceAtLeast(1.0)
+    fun rate(one: Loose) = (one.size * 8 / time).toLong()
+    val pictures = Codec.fitting(all.filter { it.picture }, newPhone) { it.codecs }
+    val sound = all.filter { !it.picture }.let { some -> some.filter { Codec.container(it.codecs) == Codec.Container.MP4 }.ifEmpty { some } }.maxByOrNull { it.size }
+    fun pieces(one: Loose): () -> List<Piece> = { listOf(Piece(one.address, seconds = time)) }
+    return Offering(
+      address, name,
+      pictures = pictures.sortedWith(compareByDescending<Loose> { min(it.width, it.height) }.thenByDescending { it.size }).distinctBy { Triple(it.width, it.height, it.size) }.map { one ->
+        val height = min(one.width, one.height)
+        Rendition("${one.width}x${one.height}-${one.size}", quality(height, 0.0, rate(one)), bitrate = rate(one), codecs = one.codecs, height = height, pieces = pieces(one))
+      },
+      sounds = listOfNotNull(sound?.let { Rendition("sound", tr("Sound"), bitrate = rate(it), codecs = it.codecs, standard = true, pieces = pieces(it)) }),
+      seconds = time, loose = all,
     )
   }
 

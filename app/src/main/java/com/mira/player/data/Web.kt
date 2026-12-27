@@ -4,9 +4,10 @@ import com.mira.player.tr
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /** Something that one can be told as it is. */
-class Trouble(message: String) : IOException(message)
+open class Trouble(message: String) : IOException(message)
 
 /** The server said no. */
 class Refused(val status: Int) : IOException(tr("The server refuses ({0}).", status))
@@ -15,6 +16,17 @@ internal object Web {
   const val AGENT = "Mira (Android video player)"
   private const val WAIT = 15_000
   private const val MOST_TEXT = 32 * 1024 * 1024
+
+  /** Which page each server's videos belong to, by the server's name. Some only give them to who comes from there, as the page itself does. */
+  private val pages = ConcurrentHashMap<String, String>()
+
+  /** What such a page left for this address with the app's own browser, as any browser sends it along. */
+  @Volatile var cookies: (String) -> String? = { null }
+
+  fun belongs(address: String, page: String) {
+    val host = Pages.host(address)
+    if (host.isNotEmpty() && isWeb(page)) pages[host] = page
+  }
 
   fun isWeb(address: String) = address.startsWith("https://", ignoreCase = true) || address.startsWith("http://", ignoreCase = true)
 
@@ -37,6 +49,10 @@ internal object Web {
       connection.setRequestProperty("Accept-Encoding", "identity")
       // Only for the server they are meant for. Where it sends one on to, a password has no business
       if (step == 0) extra.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+      pages[Pages.host(at)]?.let { page ->
+        connection.setRequestProperty("Referer", "https://${Pages.host(page)}/")
+        cookies(at)?.let { connection.setRequestProperty("Cookie", it) }
+      }
       if (from > 0 || to >= 0) {
         connection.setRequestProperty("Range", "bytes=$from-${if (to >= 0) to else ""}")
         if (same != null) connection.setRequestProperty("If-Range", same)

@@ -39,14 +39,16 @@ object Links {
     return if (last.isEmpty() || NO_NAME.matches(last)) host.ifEmpty { address } else last
   }
 
+  /** Whether this looks like the address of a video itself. */
+  fun isMedia(address: String) = MEDIA.containsMatchIn(address.substringBefore('?').substringBefore('#'))
+
   /** Why this can't be a video, going by what the server says. Null if it may be one. */
   fun trouble(address: String, status: Int, type: String?): String? {
-    val path = address.substringBefore('?').substringBefore('#')
     return when {
       status == 404 || status == 410 -> tr("There is nothing at this address any more.")
       status == 401 || status == 403 -> tr("This address wants you to sign in, which Mira can't do.")
       status >= 500 -> tr("The server has a problem. Try again later.")
-      type?.startsWith("text/html", ignoreCase = true) == true && !MEDIA.containsMatchIn(path) -> PAGE
+      type?.startsWith("text/html", ignoreCase = true) == true && !isMedia(address) -> PAGE
       else -> null
     }
   }

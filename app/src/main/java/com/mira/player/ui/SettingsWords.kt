@@ -74,6 +74,7 @@ internal object SettingsWords {
     Entry(said("Connections per download"), Part.LOADING, "speed faster"),
     Entry(said("Simultaneous downloads"), Part.LOADING, "parallel several two"),
     Entry(said("Allow mobile data"), Part.LOADING, "wifi metered cellular"),
+    Entry(said("Sign out of web pages"), Part.LOADING, "cookies login instagram tiktok facebook browser privacy"),
     Entry(said("Update automatically"), Part.UPDATES, "update github upgrade"),
     Entry(said("Save a backup"), Part.BACKUP, "export"),
     Entry(said("Restore a backup"), Part.BACKUP, "restore import"),

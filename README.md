@@ -24,7 +24,8 @@ A video player for Android that plays nearly everything, keeps out of the way, a
 - **Subtitles as you like them.** Size, place, colour, font, wrapping, timing; two at once for learning a language; search in what was said; from OpenSubtitles.com.
 - **Subtitles for videos that have none.** The phone listens and writes them down, also translated into English. No sound leaves it.
 - **Picture and sound.** Colours, shape, sharpening, equalizer, clearer voices, even volume, sound delay for Bluetooth.
-- **From elsewhere.** Links, downloads with several connections and a choice of quality and languages, and shared folders on a PC.
+- **Downloads.** Share a post from Instagram, TikTok, X, Facebook or almost any page to Mira, and save its video without a watermark. Several connections, a choice of quality and languages, and a list of everything you downloaded.
+- **From elsewhere.** Links, streams, and shared folders on a PC.
 - **Smaller.** Makes a copy that takes less room, with the phone's own chip, and tells beforehand how large it will be.
 - **Watch together.** Two phones in the same Wi-Fi show the same moment, each with its own headphones. One leads, the other follows.
 - **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
@@ -35,7 +36,7 @@ A video player for Android that plays nearly everything, keeps out of the way, a
 - **Private videos.** Behind your fingerprint, and encrypted if you like (AES-256).
 - **Seven languages.** English, Arabic, French, German, Hindi, Spanish and Urdu.
 
-Mira doesn't play pages such as YouTube's, and doesn't download what is locked or encrypted.
+Mira leaves YouTube alone, and doesn't download what is locked or encrypted. Please only save what you are allowed to keep.
 
 ## Privacy
 

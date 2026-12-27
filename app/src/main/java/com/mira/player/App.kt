@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
+import android.webkit.CookieManager
 import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
@@ -21,6 +22,7 @@ import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
+import com.mira.player.data.Web
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Shrinking
 import com.mira.player.loading.Updating
@@ -42,6 +44,8 @@ class App : Application() {
     super.onCreate()
     app = this
     speak()
+    // The app's own browser isn't even started for this, unless something comes from a page that was open in it
+    Web.cookies = { address -> runCatching { CookieManager.getInstance().getCookie(address) }.getOrNull() }
     registerActivityLifecycleCallbacks(Leaving(
       left = {
         unlocked.value = false

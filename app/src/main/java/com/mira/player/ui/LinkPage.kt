@@ -1,15 +1,13 @@
 package com.mira.player.ui
 
-import android.Manifest
 import android.content.ClipboardManager
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,8 +32,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.mira.player.App
+import com.mira.player.data.IsPage
 import com.mira.player.data.Links
 import com.mira.player.data.Offerings
+import com.mira.player.data.Pages
 import com.mira.player.data.Seen
 import com.mira.player.data.Trouble
 import com.mira.player.data.Video
@@ -49,9 +49,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plays or downloads what is somewhere on the internet, or at home, by its address. */
+/**
+ * Everything that comes from the internet: a field for a new link, what is on its way, and what came before. As one of the tabs it has no
+ * way back. [onBrowse] opens a page with a video in it, [onChoose] asks what of a video one wants.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Video) -> Unit) {
+internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: (String) -> Unit, onChoose: () -> Unit, onPlay: (Video) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val recent by App.app.links.flow.collectAsState()
@@ -64,17 +68,15 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   var held by remember { mutableStateOf<Video?>(null) }
   val first = remember { FocusRequester() }
   // Somebody who comes back to a list wants to see it, and not the keyboard over it
-  LaunchedEffect(Unit) { if (recent.isEmpty() && App.app.downloads.all.value.isEmpty() && App.app.wanted.value == null) first.requestFocus() }
+  LaunchedEffect(Unit) { if (onBack != null && recent.isEmpty() && App.app.downloads.all.value.isEmpty() && App.app.wanted.value == null) first.requestFocus() }
 
   val wanted by App.app.wanted.collectAsState()
   val downloads by App.app.downloads.all.collectAsState()
   val now by App.app.downloads.now.collectAsState()
   val videos by App.app.library.videos.collectAsState()
-  val offering by App.app.offered.collectAsState()
   var looking by remember { mutableStateOf(false) }
   var removing by remember { mutableStateOf<Download?>(null) }
-  // Without it, downloads go on, but nobody sees how far they are
-  val tell = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+  var forgetting by remember { mutableStateOf(false) }
 
   fun change(text: String) {
     typed = text
@@ -90,15 +92,29 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
     return Links.find(typed) ?: null.also { trouble = tr("This isn't a link. It has to begin with something like https://") }
   }
 
-  /** Asks what can be downloaded there. */
+  /** Asks what can be downloaded there. If it is a page, one sees it, because only the page itself knows where its video is. */
   fun load() {
     val address = address() ?: return
+    if (Pages.isClosed(address)) {
+      trouble = tr("YouTube keeps its videos to itself, so Mira can't download them.")
+      never = true
+      App.app.wanted.value = null
+      return
+    }
+    if (Pages.isOne(address) && !Links.isMedia(address)) {
+      App.app.wanted.value = null
+      return onBrowse(address)
+    }
     looking = true
+    App.app.offered.value = null
     checking = scope.launch {
       try {
         App.app.offered.value = withContext(Dispatchers.IO) { Offerings.of(address, Build.VERSION.SDK_INT >= 34) }
       } catch (stopped: CancellationException) {
         throw stopped
+      } catch (page: IsPage) {
+        App.app.wanted.value = null
+        return@launch onBrowse(address)
       } catch (failed: Exception) {
         trouble = Fetch.why(failed)
         never = failed is Trouble
@@ -107,6 +123,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
       looking = false
       // Not before: turning the phone in the meantime makes this page anew, which then has to know
       App.app.wanted.value = null
+      if (App.app.offered.value != null) onChoose()
     }
   }
 
@@ -123,26 +140,24 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
 
   fun go() {
     val address = address() ?: return
+    if (Pages.isOne(address) && !Links.isMedia(address)) return onBrowse(address)
     checking = scope.launch {
       val found = withContext(Dispatchers.IO) { Links.check(address) }
       checking = null
-      if (found == null) onPlay(App.app.link(address)) else trouble = found
+      if (found == null) onPlay(App.app.link(address)) else if (found == tr(Links.PAGE)) onBrowse(address) else trouble = found
     }
   }
 
-  offering?.let { found ->
-    BackHandler { App.app.offered.value = null }
-    return ChoosePage(found, { App.app.offered.value = null }) { name, picture, sounds, subtitles, online, anywhere ->
-      App.app.downloads.add(found, name, picture, sounds, subtitles, online, anywhere)
-      App.app.offered.value = null
-      change("")
-      if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) tell.launch(Manifest.permission.POST_NOTIFICATIONS)
-      if (Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) tell.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-    }
+  /** Once more, from where it came. */
+  fun again(one: Download) {
+    if (one.page != null) onBrowse(one.page) else App.app.wanted.value = one.address
   }
 
+  val going = downloads.filter { it.stage != Stage.DONE }
+  val done = remember(downloads) { downloads.filter { it.stage == Stage.DONE }.sortedByDescending { it.at } }
+  val known = remember(videos) { videos?.associateBy { it.address } }
   Rows {
-    whole("title") { PageTitle(tr("Play or download a link"), onBack) }
+    if (onBack != null) whole("title") { PageTitle(tr("Play or download a link"), onBack) }
     whole("field") {
       Column(Modifier.padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -165,24 +180,24 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
           Loads(tr("Download"), if (looking) -1f else null, tr("Checking what is available"), Modifier.weight(1f), Glyphs.Download, enabled = !busy && !never && typed.isNotBlank(), onClick = ::load)
         }
         Text(
-          tr("For links to a video file or a stream, such as .mp4, .mkv or .m3u8. You can also share a link to Mira from your browser. Pages like YouTube's don't work."),
+          tr("Works with posts, pages with a video, video files and streams. Or tap “Share” in any app and choose Mira."),
           style = Type.label, color = colours.muted,
         )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+          Pages.KNOWN.forEach { (name, page) -> Pill(name, tr("Open {0}", name)) { onBrowse(page) } }
+        }
       }
     }
-    if (downloads.isNotEmpty()) whole("downloads") { Section(tr("Downloads"), downloads.size) }
-    items(downloads, { "download " + it.id }) { one ->
-      DownloadRow(one, now[one.id], {
-        val saved = one.saved
-        if (saved != null) {
-          onPlay(videos?.firstOrNull { it.address == saved } ?: App.app.library.outside(Uri.parse(saved)))
-        } else if (one.stage == Stage.PAUSED || one.stage == Stage.FAILED) {
-          App.app.downloads.goOn(one.id)
-        } else {
-          App.app.downloads.pause(one.id)
-        }
-      }) { removing = one }
+    if (going.isNotEmpty()) whole("going") { Section(tr("On the way"), going.size) }
+    items(going, { "download " + it.id }) { one ->
+      GoingRow(one, now[one.id], { if (one.stage == Stage.PAUSED || one.stage == Stage.FAILED) App.app.downloads.goOn(one.id) else App.app.downloads.pause(one.id) }) { removing = one }
     }
+    if (done.isNotEmpty()) whole("done") { Section(tr("Downloaded"), done.size) }
+    items(done, { "download " + it.id }) { one ->
+      DoneRow(one, known?.get(one.saved), one.page?.let { page -> { onBrowse(page) } }, { again(one) }, { removing = one }) { onPlay(known?.get(one.saved) ?: App.app.library.outside(Uri.parse(one.saved))) }
+    }
+    if (done.size > SOME) whole("forget") { Box(Modifier.padding(horizontal = Space.s)) { Quiet(tr("Clear the history")) { forgetting = true } } }
+    if (downloads.isEmpty() && onBack == null) whole("none") { Instead(Glyphs.Download, tr("Nothing downloaded yet."), detail = tr("Everything you download is listed here.")) }
     if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links"), recent.size) }
     items(recent, { it.address }) { link ->
       val video = link.video(seen[link.address]?.durationMs ?: 0)
@@ -206,5 +221,12 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
       removing = null
     }, tr("Keep it"), final = true) { Text(tr("What is there of “{0}” already is deleted.", one.name)) }
   }
+  if (forgetting) Question(tr("Clear the history?"), { forgetting = false }, tr("Clear"), {
+    App.app.downloads.forget()
+    forgetting = false
+  }, tr("Keep it")) { Text(tr("The files stay on your phone.")) }
   held?.let { video -> Options(video, seen[video.key], { held = null }, onSend = {}, onShrink = {}) { onPlay(App.app.link(video.address)) } }
 }
+
+/** From so many on, one may want to empty the list. */
+private const val SOME = 3

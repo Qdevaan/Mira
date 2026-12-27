@@ -111,6 +111,10 @@ private const val KIDS = "kids"
 private const val PRIVATE = "private"
 private const val CLEAN_UP = "clean up"
 private const val LINK = "link"
+private const val CHOOSE = "choose"
+
+/** With the address of the page. */
+private const val BROWSE = "browse:"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
 private const val COLLECTION = "collection:"
@@ -169,6 +173,14 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     if (gone != trail) pages.removeState(gone)
   }
 
+  /** To where one came from, without what was only on the way to a download. */
+  fun chosen() {
+    var left = trail
+    while (left.substringAfterLast(THEN).let { it == CHOOSE || it.startsWith(BROWSE) }) left = left.substringBeforeLast(THEN, HOME)
+    trail = left
+    App.app.offered.value = null
+  }
+
   LaunchedEffect(wanted) {
     if (wanted != null && page != LINK) trail = HOME + THEN + LINK
     // Android only lets downloads begin while the app can be seen
@@ -220,7 +232,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val resumes = live ?: hero.takeIf { page != HOME || here != Tab.WATCH || !heroThere || asked != null }
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val onTv = showing?.takeIf { page != TV && !typing }
-  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE && page != SETTINGS && page != PLACES && page != KIDS && !page.startsWith(PART) && !page.startsWith(SEND) && !page.startsWith(SHRINK) }
+  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != CHOOSE && !page.startsWith(BROWSE) && page != PRIVATE && page != SETTINGS && page != PLACES && page != KIDS && !page.startsWith(PART) && !page.startsWith(SEND) && !page.startsWith(SHRINK) }
   val tabbed = page == HOME && allowed == Allowed.YES && asked.isNullOrBlank() && !typing
 
   Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null || onTv != null)) {
@@ -237,7 +249,12 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
             where == TV -> TvPage(::back) { play(it, listOf(it)) }
             where == PLACES -> PlacesPage(shelves?.folders.orEmpty(), ::back)
             where == KIDS -> KidsSetup(shelves?.folders.orEmpty(), ::back)
-            where == LINK -> LinkPage(seen, ::back) { play(it, listOf(it)) }
+            where == LINK -> LinkPage(seen, ::back, { go(BROWSE + it) }, { go(CHOOSE) }) { play(it, listOf(it)) }
+            where.startsWith(BROWSE) -> BrowsePage(where.removePrefix(BROWSE), ::back) { go(CHOOSE) }
+            where == CHOOSE -> {
+              val found = remember { App.app.offered.value }
+              if (found != null) ChooseAndLoad(found, ::back, ::chosen) else LaunchedEffect(Unit) { back() }
+            }
             where == PRIVATE -> PrivatePage(seen, ::back, { held = it }, ::play)
             where == PCS -> PcsPage(::back) { go("$PC${it.id}|") }
             where.startsWith(PC) -> {
@@ -246,12 +263,12 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
               if (pc != null) PcPage(pc, where.substringAfter('|'), seen, ::back, { go("$PC${pc.id}|$it") }, { trail = HOME }, { held = it }, ::play)
             }
             where == HOME -> Column {
-              TopRow(here.title, asked, { asked = it }, { go(LINK) }, { go(SETTINGS) })
+              TopRow(here.title, asked, { asked = it }) { go(SETTINGS) }
               val settings by App.app.settings.flow.collectAsState()
               val unlocked by App.app.unlocked.collectAsState()
               val shut = settings.lockPersonal && !unlocked
               when {
-                allowed != Allowed.YES -> Ask(allowed, onAllow)
+                allowed != Allowed.YES -> Ask(allowed, onAllow) { go(LINK) }
                 trouble && all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                   Instead(Glyphs.Error, tr("Android didn't send the list of videos."), detail = tr("This usually goes away by itself."), action = tr("Try again")) { library.refresh() }
                 }
@@ -267,6 +284,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
                       when (tabs.getOrNull(n)) {
                         Tab.SHOWS -> ShowsTab(now, seen, { go(SHOW + it) }, { held = it }, ::play)
                         Tab.FOLDERS -> FoldersTab(now, { go(FOLDER + it) }, { go(COLLECTION + it) }, { go(HEARTS) }, { go("$PC${it.id}|") }, { go(PCS) }, { go(CLEAN_UP) }, { go(PLACES) }, onAllow)
+                        Tab.DOWNLOADS -> LinkPage(seen, null, { go(BROWSE + it) }, { go(CHOOSE) }) { play(it, listOf(it)) }
                         Tab.PERSONAL -> PersonalTab(
                           now.personal, seen, shut, state.settledPage == n, { go(FOLDER + it) }, { go(COLLECTION + it) }, { go(PRIVATE) }, { go(PLACES) }, { held = it }, ::play,
                         )
@@ -518,8 +536,8 @@ private fun NowBar(video: Video, seen: Seen?, live: Boolean, lowest: Boolean, on
 
 /** Why Mira wants to see the videos, and the way to allow it. */
 @Composable
-private fun Ask(allowed: Allowed, onAllow: () -> Unit) {
-  Box(Modifier.fillMaxSize().padding(spacing()), contentAlignment = Alignment.Center) {
+private fun Ask(allowed: Allowed, onAllow: () -> Unit, onLink: () -> Unit) {
+  Column(Modifier.fillMaxSize().padding(spacing()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
     if (allowed == Allowed.REFUSED) {
       Instead(
         Glyphs.Lock, tr("Mira isn't allowed to see your videos."), detail = tr("Android no longer asks. In the settings, open “Permissions” and allow “Photos and videos”."),
@@ -528,5 +546,7 @@ private fun Ask(allowed: Allowed, onAllow: () -> Unit) {
     } else {
       Instead(Glyphs.Videos, tr("Mira needs to see your videos to show them."), detail = tr("They stay on this phone."), action = tr("Show my videos"), onAction = onAllow)
     }
+    // Needs nothing of that
+    Quiet(tr("Play or download a link"), onClick = onLink)
   }
 }
