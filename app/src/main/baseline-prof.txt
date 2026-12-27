@@ -1,0 +1,3 @@
+# Made ready for the phone's processor when the app is installed, instead of while it is used
+HSPLcom/mira/player/**;->**(**)**
+Lcom/mira/player/**;

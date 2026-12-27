@@ -97,19 +97,27 @@ class Library(private val context: Context, scope: CoroutineScope) {
     _videos.value?.firstOrNull { it.address == uri.toString() || (uri.scheme == "file" && it.path == uri.path) }?.let { return it }
     var name = uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { null } ?: uri.toString()
     var size = 0L
+    var width = 0
+    var height = 0
     if (uri.scheme == "content") {
       runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
-          if (it.moveToFirst()) {
-            it.getString(0)?.let { given -> name = given }
-            size = it.getLong(1)
-          }
+        context.contentResolver.query(uri, null, null, null, null)?.use { row ->
+          if (!row.moveToFirst()) return@use
+          fun number(column: String) = row.getColumnIndex(column).takeIf { it >= 0 }?.let(row::getLong) ?: 0L
+          row.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(row::getString)?.let { given -> name = given }
+          size = number(OpenableColumns.SIZE)
+          // Known in time, the screen needn't turn once the video is open
+          val turned = number("orientation") % 180 != 0L
+          width = number(if (turned) "height" else "width").toInt()
+          height = number(if (turned) "width" else "height").toInt()
         }
       }
     } else if (uri.scheme == "file") {
       size = uri.path?.let { File(it).length() } ?: 0
     }
-    return Video(address = uri.toString(), name = name, path = uri.path.takeIf { uri.scheme == "file" }, size = size)
+    val video = Video(address = uri.toString(), name = name, path = uri.path.takeIf { uri.scheme == "file" }, size = size, width = width, height = height)
+    // Other apps have their own addresses for the same file
+    return (if (size > 0) _videos.value?.firstOrNull { it.key == video.key } else null) ?: video
   }
 
   companion object {

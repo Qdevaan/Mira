@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 
 /** Fingerprint, face, or the way the phone itself is unlocked. Null if the phone has no lock at all. */
 @Composable
@@ -70,7 +72,12 @@ private fun prompt(context: Context, onOk: () -> Unit) {
 fun Locked(padding: PaddingValues, onBack: () -> Unit, onOk: () -> Unit) {
   val context = LocalContext.current
   val unlock = rememberUnlock(onOk)
-  LaunchedEffect(Unit) { unlock?.invoke() }
+  val life = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(Unit) {
+    // Android answers nobody who asks from behind another app
+    life.withResumed { }
+    unlock?.invoke()
+  }
   Column(Modifier.fillMaxSize().padding(padding)) {
     PageTitle("Private videos", onBack)
     Column(

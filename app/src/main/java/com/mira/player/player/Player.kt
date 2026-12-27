@@ -24,6 +24,7 @@ import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -95,6 +96,10 @@ class Player(private val app: App) {
   private val _trouble = MutableStateFlow<String?>(null)
   val trouble: StateFlow<String?> = _trouble.asStateFlow()
 
+  /** Whether its first picture has been there. */
+  private val _started = MutableStateFlow(false)
+  val started: StateFlow<Boolean> = _started.asStateFlow()
+
   private val _ended = MutableStateFlow(false)
   val ended: StateFlow<Boolean> = _ended.asStateFlow()
 
@@ -151,6 +156,13 @@ class Player(private val app: App) {
   /** When the video was asked for, until its first picture is there. */
   private var askedAt = 0L
 
+  /** What took how long until then, for the log. */
+  private val steps = CopyOnWriteArrayList<String>()
+
+  private fun step(name: String) {
+    if (askedAt > 0) steps += "$name ${SystemClock.elapsedRealtime() - askedAt}"
+  }
+
   /** Where one wants to be, for when the way there has to be tried again. */
   @Volatile private var goingToMs = 0L
   private var chipWatch: Job? = null
@@ -195,8 +207,9 @@ class Player(private val app: App) {
         MPV.mpvEvent.MPV_EVENT_SEEK -> watchTheChip()
         MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
           chipWatch?.cancel()
-          if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms")
+          if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms (${steps.joinToString()})")
           askedAt = 0
+          _started.value = true
           // Not before: the first picture shouldn't have to share the phone with it
           if (!previewing) {
             previewing = true
@@ -234,7 +247,9 @@ class Player(private val app: App) {
 
   fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false) {
     remember()
+    steps.clear()
     askedAt = SystemClock.elapsedRealtime()
+    _started.value = false
     _video.value = video
     _queue.value = queue
     _loaded.value = false
@@ -272,6 +287,7 @@ class Player(private val app: App) {
         setPropertyDouble("video-pan-y", 0.0)
         setPropertyString("force-media-title", video.title)
         command("loadfile", source)
+        step("asked")
         setPropertyBoolean("pause", false)
         scope.launch { if (_video.value === video) this@Player.session.start() }
       }
@@ -281,6 +297,7 @@ class Player(private val app: App) {
 
   private fun onLoaded() {
     val video = _video.value ?: return
+    step("opened")
     _loaded.value = true
     val seen = app.seen.now[video.key]
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
@@ -336,6 +353,7 @@ class Player(private val app: App) {
   // The picture
 
   fun attach(surface: Surface) {
+    step("screen")
     this.surface = surface
     val again = _video.value != null && _loaded.value
     ask {
@@ -343,6 +361,7 @@ class Player(private val app: App) {
       setOptionString("force-window", "yes")
       setPropertyString("vo", "gpu")
       if (again) setPropertyString("vid", "auto")
+      step("engine")
     }
     waitingForSurface?.invoke()
     waitingForSurface = null
@@ -354,6 +373,7 @@ class Player(private val app: App) {
     ask { setPropertyString("android-surface-size", "${width}x$height") }
     // While it plays the next picture fits by itself. A picture that stands still has to be drawn once more
     redraw?.cancel()
+    if (!paused.value || !_started.value) return
     redraw = scope.launch {
       delay(250)
       ask {
@@ -365,6 +385,7 @@ class Player(private val app: App) {
 
   fun detach() {
     if (surface == null) return
+    step("screen gone")
     surface = null
     val loaded = _loaded.value
     val done = CountDownLatch(1)

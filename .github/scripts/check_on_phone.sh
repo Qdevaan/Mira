@@ -193,7 +193,7 @@ check_formats() {
 
 # Taps what has this text or description. The last one if there are several, or the first with WHICH=head.
 tap() {
-  local bounds
+  local bounds wanted="$1"
   adb shell rm -f /data/local/tmp/ui.xml
   adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1 || true
   bounds=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | "${WHICH:-tail}" -n 1 |
@@ -206,6 +206,13 @@ tap() {
   # shellcheck disable=SC2086
   set -- $bounds
   local x=$((($1 + $3) / 2)) y=$((($2 + $4) / 2))
+  # What is behind the phone's own bar can be seen but not touched. Then up with it, once
+  if [ $y -gt 2260 ] && [ "${AGAIN:-}" != yes ]; then
+    adb shell input swipe 540 1700 540 1000 600
+    sleep 1
+    AGAIN=yes tap "$wanted"
+    return
+  fi
   if [ "${HOLD:-}" = yes ]; then adb shell input swipe $x $y $x $y 900; else adb shell input tap $x $y; fi
 }
 
@@ -285,7 +292,7 @@ check_screens() {
   adb shell input keyevent HOME
   sleep 3
   shot 14-floating
-  if ! on_phone 'dumpsys activity activities' | grep -qi pinned; then fault 'No floating window opened'; fi
+  if ! floats; then fault 'No floating window opened'; fi
   # It is in the lower right
   CROP=iw*0.4:ih*0.1:iw*0.5:ih*0.82 plays 'In the floating window' 15-floating
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
@@ -343,6 +350,30 @@ check_screens() {
   shot 25-home-light
 }
 
+floats() {
+  local try
+  for try in 1 2 3 4 5 6 7 8; do
+    if on_phone 'dumpsys activity activities' > "$work/activities.txt" && grep -qiE 'pinned|mode=picture' "$work/activities.txt"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# Waits until the phone asks for the PIN, and gives it
+unlock() {
+  local try window=''
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    window=$(on_phone 'dumpsys window' | grep -m 1 mCurrentFocus || true)
+    if [[ "$window" != *"$PKG"* && "$window" != *null* && "$window" != *auncher* ]]; then break; fi
+    sleep 1
+  done
+  echo "Asks for the PIN:$window" | tee -a "$OUT/positions.txt"
+  sleep 1
+  adb shell input text 1111
+  adb shell input keyevent ENTER
+  sleep 4
+}
+
 # Whether this text is on the screen. Private pages can't be photographed, but read by the tests.
 reads() {
   adb shell rm -f /data/local/tmp/ui.xml
@@ -383,6 +414,16 @@ open_video() {
   adb shell am start -a android.intent.action.VIEW -d "'file://$1'" -t 'video/*' -n "$PLAYER" > /dev/null
 }
 
+# Waits until so many videos have shown their first picture
+first_picture() {
+  local try
+  for try in $(seq 30); do
+    if [ "$(on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after')" -ge "$1" ]; then return 0; fi
+    sleep 0.5
+  done
+  fault "Video $1 showed no picture in time"
+}
+
 middle() { sort -n | awk '{ all[NR] = $1 } END { print all[int((NR + 1) / 2)] }'; }
 
 check_speed() {
@@ -396,10 +437,13 @@ check_speed() {
   adb logcat -c || true
   for n in 1 2 3 4 5; do
     open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
-    sleep 4
+    first_picture "$n"
+    sleep 2
     adb shell input keyevent BACK
     sleep 2
   done
+  on_phone 'logcat -d -s Mira:I' | sed -n 's/.*\(first picture after .*\)/\1/p' > "$OUT/starts.txt"
+  cat "$OUT/starts.txt"
   on_phone 'logcat -d -s Mira:I' | sed -n 's/.*first picture after \([0-9]*\) ms.*/\1/p' > "$work/starts.txt"
   {
     echo '| What | Middle of 5, on a computer that plays phone |'
@@ -520,7 +564,8 @@ check_private() {
   sleep 4
   adb shell locksettings set-pin 1111 > /dev/null
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-  sleep 4
+  expect 'Search your videos' 'The app does not come back'
+  sleep 2
   tap 'Series'
   sleep 2
   hold 'Blue Planet, episode 3'
@@ -532,14 +577,15 @@ check_private() {
   if reads 'Blue Planet, episode 3'; then fault 'The private video is still in its folder'; fi
   adb shell input keyevent BACK
   sleep 1
+  # Back to the top of the page
+  adb shell input swipe 540 900 540 2000 300
+  sleep 1
   tap 'Settings'
   sleep 1
   tap 'Private videos'
   sleep 3
   if reads 'Blue Planet, episode 3'; then fault 'The private videos can be seen without unlocking'; fi
-  adb shell input text 1111
-  adb shell input keyevent ENTER
-  sleep 4
+  unlock
   expect 'Blue Planet, episode 3' 'The private video does not show after unlocking'
   tap 'Blue Planet, episode 3'
   sleep 6
@@ -554,9 +600,7 @@ check_private() {
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
   sleep 3
   if reads 'Blue Planet, episode 3'; then fault 'The private videos stay open after leaving the app'; fi
-  adb shell input text 1111
-  adb shell input keyevent ENTER
-  sleep 4
+  unlock
   hold 'Blue Planet, episode 3'
   sleep 2
   tap 'Put it back where it was'

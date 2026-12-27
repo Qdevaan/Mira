@@ -31,10 +31,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -140,7 +143,13 @@ class PlayerActivity : ComponentActivity(), Frame {
     setContent {
       MiraTheme(dark = true) {
         PlayerScreen(player, this) {
-          AndroidView({ context -> SurfaceView(context).also { screen = it }.apply { holder.addCallback(canvas) } }, Modifier.fillMaxSize())
+          // Android shows a new window only once everything in it is drawn, and the engine can't draw yet. So the window comes first
+          var shown by remember { mutableStateOf(false) }
+          LaunchedEffect(Unit) {
+            repeat(2) { withFrameNanos { } }
+            shown = true
+          }
+          if (shown) AndroidView({ context -> SurfaceView(context).also { screen = it }.apply { holder.addCallback(canvas) } }, Modifier.fillMaxSize())
         }
       }
     }

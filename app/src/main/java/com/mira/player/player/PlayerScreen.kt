@@ -78,6 +78,7 @@ import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.ui.clock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -120,6 +121,11 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   val aspect by player.aspect.collectAsState()
   val help by player.helpUntilMs.collectAsState()
   val previewReady by player.preview.ready.collectAsState()
+  var previews by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    player.started.first { it }
+    previews = true
+  }
   val settings by App.app.settings.flow.collectAsState()
   val away by player.away.collectAsState()
   val recap by player.recapUntilMs.collectAsState()
@@ -261,7 +267,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     Box(Modifier.fillMaxSize().pointerInput(Unit) { videoTouches { on } })
 
-    if (waiting || (!loaded && trouble == null)) CircularProgressIndicator(Modifier.align(Alignment.Center).size(64.dp), color = Color.White)
+    if (waiting || (!loaded && trouble == null)) Waiting(Modifier.align(Alignment.Center))
 
     Signs(sign, faster, help != null && settings.helpWhenSkippingBack)
 
@@ -283,8 +289,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       )
     }
 
-    // Without the pictures' place there would be no pictures: this is there all the time, seen or not
-    Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).padding(bottom = 104.dp)) {
+    // Without the pictures' place there would be no pictures: this is there all the time, seen or not. Only the start is left to the video
+    if (previews) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).padding(bottom = 104.dp)) {
       PreviewCard(
         player.preview, target != null && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f),
         target ?: 0L, duration, target?.let { Chapter.at(chapters, it) }?.takeIf { chapters.size > 1 }?.title,
@@ -373,6 +379,17 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       }
     }
   }
+}
+
+/** Only shown for what takes long. Most videos are there before one would notice it. */
+@Composable
+private fun Waiting(modifier: Modifier) {
+  var long by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(500)
+    long = true
+  }
+  if (long) CircularProgressIndicator(modifier.size(64.dp), color = Color.White)
 }
 
 @Composable
