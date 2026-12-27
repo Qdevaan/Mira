@@ -1,0 +1,76 @@
+package com.mira.player.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.mira.player.App
+import com.mira.player.data.Shrink
+import com.mira.player.data.Video
+import com.mira.player.held
+import com.mira.player.loading.Shrinking
+import com.mira.player.tr
+import kotlin.math.roundToInt
+
+/** A smaller copy, for when space runs out or a video is too large to send. */
+@Composable
+internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
+  val shrinking = App.app.shrinking
+  val state by shrinking.state.collectAsState()
+  val choices = remember(video) { Shrink.of(video) }
+  var side by remember(video) { mutableStateOf((choices.getOrNull(1) ?: choices.firstOrNull())?.side) }
+  val wide = Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)
+  val delete = rememberDelete { gone ->
+    if (gone) {
+      shrinking.forget()
+      onBack()
+    }
+  }
+  Rows {
+    whole("title") { PageTitle(tr("Make it smaller"), onBack) }
+    stack("video") {
+      Text(video.title, Modifier.padding(horizontal = Space.l), style = Type.title)
+      Note(listOfNotNull(size(video.size), held("${video.width} × ${video.height}").takeIf { video.height > 0 }).joinToString(", "))
+    }
+    val now = state?.takeIf { it.video.address == video.address }
+    when {
+      now is Shrinking.State.Works -> stack("works") {
+        Note(if (now.part == 0f) tr("Getting smaller") else tr("Getting smaller: {0}", held("${(now.part * 100).roundToInt()} %")))
+        Progress(now.part, Modifier.padding(horizontal = Space.l))
+        Note(tr("You can leave this page or turn off the screen. It goes on."))
+        Quiet(tr("Stop"), wide) { shrinking.stop() }
+      }
+      now is Shrinking.State.Done -> stack("done") {
+        Instead(Glyphs.Check, tr("{0} instead of {1}", size(now.bytes), size(video.size)), detail = tr("The smaller one is in “Movies”, in the folder “Mira”: {0}", now.name), action = tr("Done")) {
+          shrinking.forget()
+          onBack()
+        }
+        Note(tr("Look at it before you delete the large one."))
+        Hold(tr("Delete the large one"), wide, Glyphs.Delete, onAsk = { delete(listOf(video)) }) { delete(listOf(video)) }
+      }
+      // Another one is being made
+      state is Shrinking.State.Works -> stack("busy") { Note(tr("Another video is getting smaller. This one can follow when it is done.")) }
+      choices.isEmpty() -> stack("none") { Instead(Glyphs.Check, tr("This video is already small for what it shows."), action = tr("Go back"), onAction = onBack) }
+      else -> stack("choices") {
+        if (now is Shrinking.State.Failed) Note(now.why)
+        choices.forEach { one ->
+          val same = one.side >= minOf(video.width, video.height) && video.height > 0
+          Choice(held("${one.side}p"), (if (same) tr("As sharp as now") + ", " else "") + tr("about {0}", size(one.bytes)), one.side == side) { side = one.side }
+        }
+        Note(tr("Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it."))
+        Solid(tr("Make it smaller"), wide) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }
+      }
+    }
+  }
+}
+
+/** Several things, one below the other. */
+private fun LazyGridScope.stack(key: String, content: @Composable () -> Unit) = whole(key) { Column { content() } }

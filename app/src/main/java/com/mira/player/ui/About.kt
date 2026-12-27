@@ -52,6 +52,7 @@ internal fun AboutMira() {
     Triple("Anime4K", "MIT", "https://github.com/bloc97/Anime4K"),
     Triple("whisper.cpp, Whisper", "MIT", "https://github.com/ggml-org/whisper.cpp"),
     Triple("Jetpack Compose", "Apache 2.0", "https://developer.android.com/compose"),
+    Triple("Media3", "Apache 2.0", "https://github.com/androidx/media"),
     Triple("smbj", "Apache 2.0", "https://github.com/hierynomus/smbj"),
     Triple("Archivo", "SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),
     Triple("Material Symbols", "Apache 2.0", "https://fonts.google.com/icons"),

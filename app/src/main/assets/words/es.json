@@ -837,5 +837,19 @@
 "Write them from the speech": "Escribirlos a partir de la voz",
 "Your phone listens and writes them down": "Tu teléfono escucha y los escribe",
 "From the speech": "A partir de la voz",
-"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Da a tu teléfono lo que necesita para entender la voz, una vez, cuando quieres por primera vez que se escriban subtítulos. El sonido se queda en tu teléfono."
+"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Da a tu teléfono lo que necesita para entender la voz, una vez, cuando quieres por primera vez que se escriban subtítulos. El sonido se queda en tu teléfono.",
+"It would not get any smaller. Nothing was changed.": "No quedaría más pequeño. No se cambió nada.",
+"Your phone can't convert this video.": "Tu teléfono no puede convertir este vídeo.",
+"Make it smaller": "Hacerlo más pequeño",
+"Getting smaller": "Reduciendo",
+"Getting smaller: {0}": "Reduciendo: {0}",
+"You can leave this page or turn off the screen. It goes on.": "Puedes salir de esta página o apagar la pantalla. Sigue adelante.",
+"{0} instead of {1}": "{0} en vez de {1}",
+"The smaller one is in “Movies”, in the folder “Mira”: {0}": "El más pequeño está en «Movies», en la carpeta «Mira»: {0}",
+"Look at it before you delete the large one.": "Míralo antes de borrar el grande.",
+"Delete the large one": "Borrar el grande",
+"Another video is getting smaller. This one can follow when it is done.": "Se está reduciendo otro vídeo. Este puede ir después.",
+"This video is already small for what it shows.": "Este vídeo ya es pequeño para lo que muestra.",
+"As sharp as now": "Tan nítido como ahora",
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "Conserva el primer sonido del vídeo, pero no los subtítulos que lleva dentro. El grande se queda hasta que lo borres."
 }

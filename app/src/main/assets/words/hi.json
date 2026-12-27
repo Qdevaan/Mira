@@ -837,5 +837,19 @@
 "Write them from the speech": "बोली से लिखें",
 "Your phone listens and writes them down": "आपका फ़ोन सुनकर लिखता है",
 "From the speech": "बोली से",
-"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "आपके फ़ोन को बोली समझने के लिए ज़रूरी चीज़ देता है, एक बार, जब आप पहली बार सबटाइटल लिखवाते हैं। आवाज़ आपके फ़ोन में ही रहती है।"
+"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "आपके फ़ोन को बोली समझने के लिए ज़रूरी चीज़ देता है, एक बार, जब आप पहली बार सबटाइटल लिखवाते हैं। आवाज़ आपके फ़ोन में ही रहती है।",
+"It would not get any smaller. Nothing was changed.": "यह और छोटा नहीं होगा। कुछ नहीं बदला गया।",
+"Your phone can't convert this video.": "आपका फ़ोन यह वीडियो बदल नहीं सकता।",
+"Make it smaller": "छोटा करें",
+"Getting smaller": "छोटा हो रहा है",
+"Getting smaller: {0}": "छोटा हो रहा है: {0}",
+"You can leave this page or turn off the screen. It goes on.": "आप यह पेज छोड़ सकते हैं या स्क्रीन बंद कर सकते हैं। काम चलता रहेगा।",
+"{0} instead of {1}": "{1} के बजाय {0}",
+"The smaller one is in “Movies”, in the folder “Mira”: {0}": "छोटा वीडियो “Movies” में, “Mira” फ़ोल्डर में है: {0}",
+"Look at it before you delete the large one.": "बड़ा वीडियो हटाने से पहले इसे देख लें।",
+"Delete the large one": "बड़ा वीडियो हटाएँ",
+"Another video is getting smaller. This one can follow when it is done.": "दूसरा वीडियो छोटा हो रहा है। उसके बाद इसकी बारी आ सकती है।",
+"This video is already small for what it shows.": "यह वीडियो अपनी क्वालिटी के हिसाब से पहले ही छोटा है।",
+"As sharp as now": "अभी जितना साफ़",
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "वीडियो की पहली आवाज़ रहती है, पर अंदर के सबटाइटल नहीं। बड़ा वीडियो तब तक रहता है जब तक आप उसे हटा न दें।"
 }

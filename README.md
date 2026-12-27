@@ -17,6 +17,7 @@ A video player for Android that plays nearly everything, keeps out of the way, a
 - **Subtitles for videos that have none.** The phone listens and writes them down, also translated into English. No sound leaves it.
 - **Picture and sound.** Colours, shape, sharpening, equalizer, clearer voices, even volume, sound delay for Bluetooth.
 - **From elsewhere.** Links, downloads with several connections and a choice of quality and languages, and shared folders on a PC.
+- **Smaller.** Makes a copy that takes less room, with the phone's own chip, and tells beforehand how large it will be.
 - **To another phone.** It scans a code and gets the video straight over your Wi-Fi. It needs a browser, nothing else.
 - **On the TV.** Most TVs play what the phone hands them (DLNA), and the phone is the remote control.
 - **Large screens.** Tablets, DeX and laptops, with keyboard, mouse and wheel.
@@ -58,6 +59,7 @@ Developed by [Qdevaan](https://github.com/Qdevaan).
 | [smbj](https://github.com/hierynomus/smbj) | Apache 2.0 |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), with models of [Whisper](https://github.com/openai/whisper) by OpenAI | MIT |
 | [Jetpack Compose](https://developer.android.com/compose) | Apache 2.0 |
+| [Media3](https://github.com/androidx/media) | Apache 2.0 |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License |
 | [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |
 

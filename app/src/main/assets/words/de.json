@@ -837,5 +837,19 @@
 "Write them from the speech": "Aus dem Gesprochenen schreiben",
 "Your phone listens and writes them down": "Dein Handy hört zu und schreibt mit",
 "From the speech": "Aus dem Gesprochenen",
-"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Gibt deinem Handy, was es zum Verstehen von Sprache braucht, einmal, wenn du zum ersten Mal Untertitel schreiben lässt. Der Ton bleibt auf deinem Handy."
+"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Gibt deinem Handy, was es zum Verstehen von Sprache braucht, einmal, wenn du zum ersten Mal Untertitel schreiben lässt. Der Ton bleibt auf deinem Handy.",
+"It would not get any smaller. Nothing was changed.": "Es würde nicht kleiner. Nichts wurde geändert.",
+"Your phone can't convert this video.": "Dein Handy kann dieses Video nicht umwandeln.",
+"Make it smaller": "Kleiner machen",
+"Getting smaller": "Wird kleiner",
+"Getting smaller: {0}": "Wird kleiner: {0}",
+"You can leave this page or turn off the screen. It goes on.": "Du kannst diese Seite verlassen oder den Bildschirm ausschalten. Es geht weiter.",
+"{0} instead of {1}": "{0} statt {1}",
+"The smaller one is in “Movies”, in the folder “Mira”: {0}": "Das kleinere liegt in „Movies“, im Ordner „Mira“: {0}",
+"Look at it before you delete the large one.": "Sieh es dir an, bevor du das große löschst.",
+"Delete the large one": "Das große löschen",
+"Another video is getting smaller. This one can follow when it is done.": "Ein anderes Video wird gerade kleiner. Danach kann dieses folgen.",
+"This video is already small for what it shows.": "Dieses Video ist für das, was es zeigt, schon klein.",
+"As sharp as now": "So scharf wie jetzt",
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "Behält den ersten Ton des Videos, aber keine Untertitel, die darin sind. Das große bleibt, bis du es löschst."
 }

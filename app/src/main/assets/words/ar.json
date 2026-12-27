@@ -837,5 +837,19 @@
 "Write them from the speech": "اكتبها من الكلام",
 "Your phone listens and writes them down": "يستمع هاتفك ويكتبها",
 "From the speech": "من الكلام",
-"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "يعطي هاتفك ما يحتاجه لفهم الكلام، مرة واحدة، عندما تريد كتابة ترجمة لأول مرة. يبقى الصوت على هاتفك."
+"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "يعطي هاتفك ما يحتاجه لفهم الكلام، مرة واحدة، عندما تريد كتابة ترجمة لأول مرة. يبقى الصوت على هاتفك.",
+"It would not get any smaller. Nothing was changed.": "لن يصبح أصغر. لم يتغير شيء.",
+"Your phone can't convert this video.": "لا يستطيع هاتفك تحويل هذا الفيديو.",
+"Make it smaller": "تصغير الحجم",
+"Getting smaller": "جارٍ التصغير",
+"Getting smaller: {0}": "جارٍ التصغير: {0}",
+"You can leave this page or turn off the screen. It goes on.": "يمكنك مغادرة هذه الصفحة أو إطفاء الشاشة. سيستمر العمل.",
+"{0} instead of {1}": "{0} بدلًا من {1}",
+"The smaller one is in “Movies”, in the folder “Mira”: {0}": "النسخة الأصغر في “Movies”، في مجلد “Mira”: {0}",
+"Look at it before you delete the large one.": "شاهدها قبل حذف النسخة الكبيرة.",
+"Delete the large one": "حذف النسخة الكبيرة",
+"Another video is getting smaller. This one can follow when it is done.": "يجري تصغير فيديو آخر. يمكن أن يليه هذا بعد انتهائه.",
+"This video is already small for what it shows.": "هذا الفيديو صغير أصلًا بالنسبة إلى جودته.",
+"As sharp as now": "بنفس الوضوح الحالي",
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "يحتفظ بأول مسار صوت في الفيديو، دون الترجمة الموجودة بداخله. تبقى النسخة الكبيرة حتى تحذفها."
 }

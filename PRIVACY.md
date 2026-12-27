@@ -35,7 +35,7 @@ Other apps only see Mira's own notification and what Android shows of anything t
 | Fingerprint and screen lock | To open private videos, "Personal" or the whole app. Android does the check, Mira only learns yes or no |
 | Install apps | For new versions of Mira itself. The app checks the file, and Android only installs it with the same signature |
 | Internet, network state | For the connections above, and to wait for Wi-Fi |
-| Notifications, background work | To show how far downloads are, and to go on with only the sound |
+| Notifications, background work | To show how far downloads are, and to go on with only the sound or with making a video smaller |
 
 ## See for yourself
 

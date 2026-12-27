@@ -331,6 +331,8 @@ TXT
     make 'Breaking.Bad.S01E02.720p.mkv' 20 -c:v libx264 -c:a aac
   fi
   if [ "$PART" = heard ]; then
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1920x1080:r=25:d=20' -f lavfi -i 'sine=f=330:d=20' -pix_fmt yuv420p \
+      -c:v libx264 -preset ultrafast -b:v 24M -minrate 24M -maxrate 24M -bufsize 24M -x264-params nal-hrd=cbr -c:a aac "$work/videos/Too large.mp4" < /dev/null
     # President Kennedy in 1961, which belongs to everybody. Twice, with a pause
     curl -sfL --retry 3 -o "$work/jfk.wav" https://raw.githubusercontent.com/ggml-org/whisper.cpp/96ec4d9823e9d0211944172da35f9f29134af990/samples/jfk.wav
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x720:r=25:d=100' -i "$work/jfk.wav" -i "$work/jfk.wav" \
@@ -1250,6 +1252,40 @@ check_heard() {
   sleep 1
   expect 'From the speech' 'The new subtitles are not in the list'
   shot 6-list
+  adb shell am force-stop "$PKG"
+  open_app
+  sleep 3
+  check_smaller
+}
+
+# A video that is much larger than it has to be, made smaller
+check_smaller() {
+  local name before after
+  adb shell input swipe 540 700 540 1900 200
+  hold 'Too large'
+  sleep 2
+  shot 30-options
+  tap 'Make it smaller'
+  sleep 2
+  shot 31-smaller
+  tap 'Make it smaller'
+  sleep 3
+  shot 32-works
+  local try
+  for try in $(seq 60); do
+    if reads 'Delete the large one' || reads 'Your phone can.t convert this video.'; then break; fi
+    sleep 2
+  done
+  shot 33-done
+  expect 'Delete the large one' 'The video does not get smaller'
+  name=$(on_phone "ls $MOVIES/Mira/ | grep 'Too large'" | head -1)
+  before=$(stat -c %s "$work/videos/Too large.mp4")
+  adb pull "$MOVIES/Mira/$name" "$work/smaller.mp4" > /dev/null || true
+  after=$(stat -c %s "$work/smaller.mp4" 2> /dev/null || echo 0)
+  echo "$name: $after instead of $before" | tee -a "$OUT/positions.txt"
+  ffprobe -hide_banner -loglevel error -show_entries stream=codec_name,width,height,duration -of csv=p=0 "$work/smaller.mp4" | tee "$OUT/smaller.txt"
+  if [ "$after" = 0 ] || [ "$after" -ge "$before" ]; then fault 'The smaller video is not smaller'; fi
+  if ! grep -qE '(1280,720|720,1280)' "$OUT/smaller.txt" || [ "$(grep -c . "$OUT/smaller.txt")" != 2 ]; then fault 'The smaller video is not what was asked for'; fi
 }
 
 # This computer is a TV. Calls to everybody don't get out of an emulated phone, so its address is typed

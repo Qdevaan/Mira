@@ -22,6 +22,7 @@ import com.mira.player.data.Settings
 import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.loading.Downloads
+import com.mira.player.loading.Shrinking
 import com.mira.player.loading.Updating
 import com.mira.player.player.Hearing
 import com.mira.player.player.OnTv
@@ -117,6 +118,9 @@ class App : Application() {
   val near by lazy { Near(this) }
 
   val tv by lazy { OnTv(this, background) }
+
+  /** Its converter wants the main thread. */
+  val shrinking by lazy { Shrinking(this, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
 
   /** Writes down what is said. Only once it is asked for, or when it goes on. */
   val hearing by lazy { Hearing(this, player, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }

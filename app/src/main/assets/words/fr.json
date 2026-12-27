@@ -837,5 +837,19 @@
 "Write them from the speech": "Les écrire d'après la parole",
 "Your phone listens and writes them down": "Votre téléphone écoute et les écrit",
 "From the speech": "D'après la parole",
-"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Donne à votre téléphone ce qu'il lui faut pour comprendre la parole, une fois, quand vous voulez pour la première fois faire écrire des sous-titres. Le son reste sur votre téléphone."
+"Gives your phone what it needs to understand speech, once, when you first want subtitles written. The sound stays on your phone.": "Donne à votre téléphone ce qu'il lui faut pour comprendre la parole, une fois, quand vous voulez pour la première fois faire écrire des sous-titres. Le son reste sur votre téléphone.",
+"It would not get any smaller. Nothing was changed.": "Elle ne serait pas plus petite. Rien n'a été changé.",
+"Your phone can't convert this video.": "Votre téléphone ne peut pas convertir cette vidéo.",
+"Make it smaller": "Réduire la taille",
+"Getting smaller": "Réduction en cours",
+"Getting smaller: {0}": "Réduction en cours : {0}",
+"You can leave this page or turn off the screen. It goes on.": "Vous pouvez quitter cette page ou éteindre l'écran. Cela continue.",
+"{0} instead of {1}": "{0} au lieu de {1}",
+"The smaller one is in “Movies”, in the folder “Mira”: {0}": "La plus petite est dans « Movies », dans le dossier « Mira » : {0}",
+"Look at it before you delete the large one.": "Regardez-la avant de supprimer la grande.",
+"Delete the large one": "Supprimer la grande",
+"Another video is getting smaller. This one can follow when it is done.": "Une autre vidéo est en cours de réduction. Celle-ci pourra suivre.",
+"This video is already small for what it shows.": "Cette vidéo est déjà petite pour ce qu'elle montre.",
+"As sharp as now": "Aussi nette que maintenant",
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "Garde le premier son de la vidéo, mais pas les sous-titres qu'elle contient. La grande reste jusqu'à ce que vous la supprimiez."
 }

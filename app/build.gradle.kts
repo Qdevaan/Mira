@@ -94,6 +94,8 @@ dependencies {
   implementation(libs.compose.material3)
   implementation(libs.serialization.json)
   implementation(libs.mpv)
+  implementation(libs.media3.transformer)
+  implementation(libs.media3.effect)
   implementation(libs.smbj)
   testImplementation(libs.junit)
   testImplementation(libs.zxing)

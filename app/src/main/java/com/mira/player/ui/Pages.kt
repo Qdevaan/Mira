@@ -127,7 +127,7 @@ internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, o
 /** What one can do with a video. Comes up when it is held. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () -> Unit, onFromStart: () -> Unit) {
+internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () -> Unit, onShrink: () -> Unit, onFromStart: () -> Unit) {
   val context = LocalContext.current
   val delete = rememberDelete { onClose() }
   var needsLeave by remember { mutableStateOf(false) }
@@ -220,6 +220,10 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
       Option(tr("Send to another phone")) {
         onClose()
         onSend()
+      }
+      Option(tr("Make it smaller")) {
+        onClose()
+        onShrink()
       }
       Option(tr("Delete")) { delete(listOf(video)) }
     }
