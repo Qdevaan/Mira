@@ -2,7 +2,15 @@
 
 A video player for Android that plays nearly everything, keeps out of the way, and keeps to itself: no ads, no account, no tracking.
 
-<!-- pictures -->
+![A film in Mira, with the few buttons it has](docs/pictures/player.jpg)
+
+| Watch | Personal | Settings | Gestures |
+|---|---|---|---|
+| ![The first page](docs/pictures/watch.jpg) | ![Videos from the camera, on a page of their own](docs/pictures/personal.jpg) | ![The settings, with the accent colours](docs/pictures/settings.jpg) | ![A drawing of what each finger does](docs/pictures/gestures.jpg) |
+
+| Subtitles | Everything else |
+|---|---|
+| ![Subtitles beside the running film](docs/pictures/subtitles.jpg) | ![More: speed, sleep, sound only and the rest](docs/pictures/more.jpg) |
 
 **[Download the latest version](../../releases/latest)** (`Mira.apk`, Android 8 or newer, 64-bit). After that the app updates itself.
 
@@ -67,6 +75,10 @@ Developed by [Qdevaan](https://github.com/Qdevaan).
 | [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |
 
 Posters and descriptions come from [TVmaze](https://www.tvmaze.com) and [Wikipedia](https://en.wikipedia.org) (CC BY-SA), if you turn them on.
+
+The pictures above show [Tears of Steel](https://mango.blender.org), [Big Buck Bunny](https://peach.blender.org),
+[Elephants Dream](https://orange.blender.org) and [Sintel](https://durian.blender.org) by the Blender Foundation, licensed under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), Elephants Dream under [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/).
 
 ## Licence
 
