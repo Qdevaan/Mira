@@ -2,6 +2,8 @@ package com.mira.player.data
 
 import com.mira.player.tr
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
@@ -45,14 +47,19 @@ data class Sight(
       return Offerings.clean(listOfNotNull(by, short.ifEmpty { null }).joinToString(", "))
     }
 
-  private companion object {
-    const val MOST = 60
-    val OWN = Regex("""^/@([^/]+)""")
-    val POST = Regex("""^/([^/]+)/(?:status|reel|p)/""")
-    val WROTE = Regex(""" - (\S+) on \p{L}+ \d+, \d{4}""")
-    val QUOTED = Regex("""[“"„](.+)""")
-    val ADDRESS = Regex("""https?://\S+""")
-    val TAG = Regex("""#[\p{L}\p{N}_]+""")
+  companion object {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** What JavaScript answers is JSON, with JSON in it. Null if it is something else. */
+    fun read(answer: String?): Sight? = runCatching { json.decodeFromString(serializer(), json.decodeFromString(String.serializer(), answer!!)) }.getOrNull()
+
+    private const val MOST = 60
+    private val OWN = Regex("""^/@([^/]+)""")
+    private val POST = Regex("""^/([^/]+)/(?:status|reel|p)/""")
+    private val WROTE = Regex(""" - (\S+) on \p{L}+ \d+, \d{4}""")
+    private val QUOTED = Regex("""[“"„](.+)""")
+    private val ADDRESS = Regex("""https?://\S+""")
+    private val TAG = Regex("""#[\p{L}\p{N}_]+""")
   }
 }
 

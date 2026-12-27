@@ -61,7 +61,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -142,12 +143,12 @@ class Player(private val app: App) {
   /** As it was chosen. Where nobody speaks it may go faster. */
   private val _speed = MutableStateFlow(1.0)
   val speed: StateFlow<Double> = _speed.asStateFlow()
-  val positionMs: StateFlow<Long> = mpv.propFlow<Double>("time-pos").sample(200).map { ms(it) }
+  val positionMs: StateFlow<Long> = mpv.propFlow<Double>("time-pos").atMostEvery(200).map { ms(it) }
     .stateIn(scope, SharingStarted.Eagerly, 0L)
   val durationMs: StateFlow<Long> = mpv.propFlow<Double>("duration").map { ms(it) }.stateIn(scope, SharingStarted.Eagerly, 0L)
 
   /** Until where a video is already here. Null for what lies on the phone. */
-  val loadedMs: StateFlow<Long?> = combine(mpv.propFlow<Double>("demuxer-cache-time").sample(500), _video) { until, video ->
+  val loadedMs: StateFlow<Long?> = combine(mpv.propFlow<Double>("demuxer-cache-time").atMostEvery(500), _video) { until, video ->
     if (video?.streamed == true) ms(until) else null
   }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -324,6 +325,7 @@ class Player(private val app: App) {
 
   private fun setUp() {
     mpv.setPropertyString("idle", "yes")
+    mpv.withoutExtras()
     mpv.setOptionString("profile", "fast")
     mpv.setOptionString("vo", "null")
     mpv.setOptionString("gpu-context", "android")
@@ -1505,4 +1507,17 @@ class Player(private val app: App) {
       return if (seen.done || seen.at <= 0 || seen.positionMs < 90_000 || days < 2) null else Away(days, seen.positionMs)
     }
   }
+}
+
+/** Never more often than this, and never late with the last one. Unlike "sample" it sleeps while nothing comes, instead of looking again and again. */
+private fun <T> Flow<T>.atMostEvery(ms: Long): Flow<T> = conflate().transform {
+  emit(it)
+  delay(ms)
+}
+
+/** The engine brings menus and a console for a computer. Mira has its own, and each of these is a thread that waits for nothing. */
+internal fun MPV.withoutExtras() {
+  listOf(
+    "osc", "ytdl", "load-stats-overlay", "load-console", "load-auto-profiles", "load-select", "load-positioning", "load-commands", "load-context-menu", "clipboard-enable",
+  ).forEach { setOptionString(it, "no") }
 }

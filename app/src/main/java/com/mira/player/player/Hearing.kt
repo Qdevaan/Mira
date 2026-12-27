@@ -301,6 +301,7 @@ private class Pieces(private val app: App, private val video: Video) : AutoClose
   private val file = folder.resolve("piece.pcm")
 
   private val mpv = MPV(app, configDir = folder.path, cacheDir = folder.path).apply {
+    withoutExtras()
     setOptionString("msg-level", "all=error")
     setPropertyString("idle", "yes")
     setPropertyBoolean("pause", false)

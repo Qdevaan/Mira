@@ -3,7 +3,6 @@ package com.mira.player.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -63,12 +62,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 /** The app's own browser: only here, only for the page one opened, and gone with it. Whoever signs in does so with the page itself. */
 internal object Browser {
-  private val json = Json { ignoreUnknownKeys = true }
-
   /** Null if the phone's part for showing web pages is missing or just being renewed. */
   @SuppressLint("SetJavaScriptEnabled")
   fun make(context: Context): WebView? = runCatching {
@@ -93,10 +89,6 @@ internal object Browser {
       CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
     }
   }.getOrNull()
-
-  /** What JavaScript answers is JSON, with JSON in it. */
-  fun read(answer: String?): Sight? = runCatching { json.decodeFromString<Sight>(json.decodeFromString<String>(answer!!)) }
-    .onFailure { Log.w("Mira", "what the page says can't be read", it) }.getOrNull()
 
   /** Signs out everywhere. */
   fun forget() {
@@ -140,9 +132,8 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
       try {
         while (true) {
           delay(LOOK_MS)
-          web.evaluateJavascript(script) { answer -> Browser.read(answer)?.let { look = it } }
+          web.evaluateJavascript(script) { answer -> Sight.read(answer)?.let { look = it } }
           asked = finds.any
-          Log.i("Mira", "page: asked $asked, look ${look != null}, source ${look?.source?.length}, others ${look?.others?.size}, ${look?.width}x${look?.height}")
         }
       } finally {
         // It may be gone already

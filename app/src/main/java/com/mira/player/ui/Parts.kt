@@ -117,8 +117,8 @@ fun PlayButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, s
 
 /** The words on a button. They stay on one line: where there is no room, they get smaller, and are cut off only at the very end. */
 @Composable
-internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier) =
-  Text(text, modifier.fits(), color = ink, style = Type.label.strong, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier, style: TextStyle = Type.label.strong) =
+  Text(text, modifier.fits(), color = ink, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 
 private fun Modifier.fits() = layout { words, room ->
   val most = if (room.hasBoundedWidth) (room.maxWidth / LEAST).toInt() else Constraints.Infinity
@@ -445,13 +445,22 @@ fun Section(text: String, count: Int? = null, onOpen: (() -> Unit)? = null) {
   }
 }
 
-/** A short way to somewhere. [says] is what a screen reader reads, if the word alone isn't enough. */
+/** Ways to somewhere, side by side: a place of the same size for each, its sign, and its name below. [says] is what a screen reader reads. */
 @Composable
-fun Pill(text: String, says: String = text, onClick: () -> Unit) {
-  Box(
-    Modifier.heightIn(min = Size.touch).clip(Radius.play).background(colours.raised).clickable(role = Role.Button, onClickLabel = says, onClick = onClick).padding(horizontal = Space.l, vertical = Space.s),
-    contentAlignment = Alignment.Center,
-  ) { Name(text, colours.text) }
+fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) -> String, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    names.forEach { name ->
+      Column(
+        Modifier.weight(1f).clip(Radius.control).clickable(role = Role.Button, onClickLabel = says(name)) { onOpen(name) }.padding(bottom = Space.xs),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s),
+      ) {
+        Box(Modifier.fillMaxWidth().height(Size.play).background(colours.raised, Radius.control), contentAlignment = Alignment.Center) {
+          sign(name)?.let { Icon(it, null, Modifier.size(Size.icon), tint = colours.text) }
+        }
+        Name(name, colours.muted, style = Type.caption.strong)
+      }
+    }
+  }
 }
 
 @Composable

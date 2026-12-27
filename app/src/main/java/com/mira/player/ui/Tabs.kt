@@ -9,18 +9,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,70 +56,70 @@ import com.mira.player.tr
 import kotlin.math.abs
 
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
-enum class Tab(private val english: String) {
-  WATCH(said("Watch")), SHOWS(said("Shows")), FOLDERS(said("Folders")), DOWNLOADS(said("Downloads")), PERSONAL(said("Personal"));
+enum class Tab(private val english: String, private val sign: () -> ImageVector) {
+  WATCH(said("Watch"), { Glyphs.Watch }),
+  SHOWS(said("Shows"), { Glyphs.Videos }),
+  FOLDERS(said("Folders"), { Glyphs.Folder }),
+  DOWNLOADS(said("Downloads"), { Glyphs.Download }),
+  PERSONAL(said("Personal"), { Glyphs.Person });
 
   val title: String get() = tr(english)
+  val icon: ImageVector get() = sign()
 }
 
-/** Where each tab begins and how wide it is, by how long its name is. [small] is by how much the names had to shrink. */
-internal class TabPlaces(val starts: List<Float>, val widths: List<Float>, val small: Float) {
-  /** The same between two of them, for as long as a finger is on its way. */
-  fun at(page: Float): Pair<Float, Float> {
-    val from = page.toInt().coerceIn(starts.indices)
-    val to = (from + 1).coerceAtMost(starts.lastIndex)
-    val part = (page - from).coerceIn(0f, 1f)
-    return starts[from] + (starts[to] - starts[from]) * part to widths[from] + (widths[to] - widths[from]) * part
-  }
+/** By how much all names have to shrink, so that the longest one fits into a place. All of them, because they stand next to each other. */
+internal fun namesFit(names: List<Float>, place: Float): Float = (place / (names.maxOrNull() ?: 0f).coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-  companion object {
-    fun of(names: List<Float>, room: Float, gap: Float): TabPlaces {
-      val free = room - gap * names.size
-      val small = (free / names.sum().coerceAtLeast(1f)).coerceAtMost(1f)
-      // What is left over goes to all of them
-      val more = (free - names.sum() * small) / names.size
-      val widths = names.map { it * small + gap + more }
-      return TabPlaces(widths.runningFold(0f, Float::plus).dropLast(1), widths, small)
-    }
-  }
-}
-
-/** The pill is exactly where the pages are, also while a finger still moves them. */
+/** Along the lower edge: a place of the same width for each page. What stands behind the icon is exactly where the pages are, also while a finger still moves them. */
 @Composable
 internal fun TabBar(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) {
   val haptic = LocalHapticFeedback.current
   val measurer = rememberTextMeasurer()
   val density = LocalDensity.current
-  val style = Type.label.strong
-  val words = tabs.map { it.title }
-  val names = remember(words, density) { words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() } }
-  Box(
-    Modifier.fillMaxWidth().background(colours.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.l, vertical = Space.s),
+  BoxWithConstraints(
+    Modifier.fillMaxWidth().background(colours.raised).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
     contentAlignment = Alignment.Center,
   ) {
-    BoxWithConstraints(Modifier.widthIn(max = Size.reading).fillMaxWidth().height(Size.track).clip(Radius.play).background(colours.high)) {
-      val places = remember(names, maxWidth, density) { with(density) { TabPlaces.of(names, maxWidth.toPx(), Space.l.toPx()) } }
-      val fitting = if (places.small < 1f) style.smaller(places.small) else style
-      val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
-      val pill = colours.accent
-      val edge = with(density) { Space.xs.toPx() }
-      Row(
-        Modifier.fillMaxWidth().drawBehind {
-          val (start, wide) = places.at(state.currentPage + state.currentPageOffsetFraction)
-          val left = if (mirrored) size.width - start - wide else start
-          val high = size.height - edge * 2
-          drawRoundRect(pill, Offset(left + edge, edge), androidx.compose.ui.geometry.Size(wide - edge * 2, high), CornerRadius(high / 2))
-        },
-      ) {
-        tabs.forEachIndexed { n, tab ->
-          val near = (1f - abs(state.currentPage + state.currentPageOffsetFraction - n)).coerceIn(0f, 1f)
-          Box(
-            Modifier.weight(places.widths[n]).height(Size.track).clip(Radius.play).selectable(state.targetPage == n, role = Role.Tab) {
-              haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-              onPick(n)
-            },
-            contentAlignment = Alignment.Center,
-          ) { Text(tab.title, color = lerp(colours.text, colours.onAccent, near), style = fitting, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
+    // Lying, a phone is wide and low
+    val low = maxWidth >= Size.wide
+    val whole = minOf(maxWidth, if (low) Size.wide else Size.reading)
+    val each = whole / tabs.size
+    val style = Type.caption.strong.atMost(1.3f)
+    val words = tabs.map { it.title }
+    val room = if (low) each - Size.icon - Space.xl else each - Space.xs
+    val small = remember(words, style, room, density) {
+      with(density) { namesFit(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, room.toPx()) }
+    }
+    val fitting = if (small < 1f) style.smaller(small) else style
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val behind = colours.high
+    val high = if (low) Size.track - Space.s else Size.iconLarge
+    val wide = if (low) each - Space.s else minOf(Size.play, each - Space.s)
+    Row(
+      Modifier.width(whole).drawBehind {
+        val at = (state.currentPage + state.currentPageOffsetFraction + 0.5f) * each.toPx()
+        drawRoundRect(
+          behind, Offset((if (mirrored) size.width - at else at) - wide.toPx() / 2, (if (low) Space.xs else Space.s).toPx()), Area(wide.toPx(), high.toPx()), CornerRadius(high.toPx() / 2),
+        )
+      },
+    ) {
+      tabs.forEachIndexed { n, tab ->
+        val near = (1f - abs(state.currentPage + state.currentPageOffsetFraction - n)).coerceIn(0f, 1f)
+        val ink = lerp(colours.muted, colours.accent, near)
+        val press = Modifier.weight(1f).heightIn(min = if (low) Size.track else Size.play).clip(Radius.control).selectable(state.targetPage == n, role = Role.Tab) {
+          haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+          onPick(n)
+        }
+        if (low) {
+          Row(press, Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Icon(tab.icon, null, Modifier.size(Size.icon), tint = ink)
+            Text(tab.title, color = ink, style = fitting, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+          }
+        } else {
+          Column(press.padding(top = Space.s, bottom = Space.xs), Arrangement.spacedBy(Space.xs), Alignment.CenterHorizontally) {
+            Box(Modifier.height(Size.iconLarge), contentAlignment = Alignment.Center) { Icon(tab.icon, null, Modifier.size(Size.icon), tint = ink) }
+            Text(tab.title, color = ink, style = fitting, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+          }
         }
       }
     }

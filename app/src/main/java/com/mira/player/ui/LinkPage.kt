@@ -12,8 +12,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -59,7 +57,6 @@ import kotlinx.coroutines.withContext
  * Everything that comes from the internet: a field for a new link, what is on its way, and what came before. As one of the tabs it has no
  * way back. [onBrowse] opens a page with a video in it, [onChoose] asks what of a video one wants.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: (String) -> Unit, onChoose: () -> Unit, onPlay: (Video) -> Unit) {
   val context = LocalContext.current
@@ -193,9 +190,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
           )
           if (wrong != null) Text(wrong, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = colours.error)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-          Pages.KNOWN.forEach { (name, page) -> Pill(name, tr("Open {0}", name)) { onBrowse(page) } }
-        }
+        Doors(Pages.KNOWN.map { it.first }, Logos::of, { tr("Open {0}", it) }) { name -> onBrowse(Pages.KNOWN.first { it.first == name }.second) }
       }
     }
     if (going.isNotEmpty()) whole("going") { Section(tr("On the way"), going.size) }

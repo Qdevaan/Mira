@@ -111,6 +111,7 @@ class Preview(private val context: Context, private val main: MPV) {
   private fun engine(): MPV = mpv ?: run {
     val folder = context.cacheDir.resolve("preview").apply { mkdirs() }.path
     MPV(context, configDir = folder, cacheDir = folder).apply {
+      withoutExtras()
       setOptionString("profile", "fast")
       setOptionString("msg-level", "all=error")
       setPropertyString("idle", "yes")

@@ -16,6 +16,14 @@ class PageTest {
   )
 
   @Test
+  fun `reads what a page answers`() {
+    val sight = Sight.read(""""{\"at\":\"https://example.org/a\",\"width\":720,\"others\":[\"https://example.org/a.mp4\"],\"new\":1}"""")
+    assertEquals(Sight(at = "https://example.org/a", width = 720, others = listOf("https://example.org/a.mp4")), sight)
+    assertNull(Sight.read("null"))
+    assertNull(Sight.read(null))
+  }
+
+  @Test
   fun aVideoIsNamedAfterWhoseItIsAndWhatTheySaid() {
     assertEquals("oshtru, gm ✨️ now I can post image and video. nice update", x.name)
     val tiktok = Sight(

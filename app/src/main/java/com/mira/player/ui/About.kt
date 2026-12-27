@@ -58,6 +58,7 @@ internal fun AboutMira() {
     Triple("smbj", "Apache 2.0", "https://github.com/hierynomus/smbj"),
     Triple("Archivo", "SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),
     Triple("Material Symbols", "Apache 2.0", "https://fonts.google.com/icons"),
+    Triple("Simple Icons", "CC0", "https://simpleicons.org"),
   ).forEach { (name, licence, page) -> Goes(name, licence) { open(context, page) } }
 }
 

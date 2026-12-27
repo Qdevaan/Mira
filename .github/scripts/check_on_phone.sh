@@ -42,7 +42,7 @@ wrong="$OUT/wrong.txt"
 fault() { echo "$1" | tee -a "$wrong"; }
 
 # What the phone wrote down is needed most when a check ends too early
-trap '[ -f "$OUT/log.txt" ] || timeout 60 adb logcat -d > "$OUT/log.txt" 2> /dev/null || true' EXIT
+trap '[ -f "$OUT/log.txt" ] || { timeout 60 adb logcat -d > "$OUT/log.txt"; timeout 60 adb pull /data/anr "$OUT/anr"; } > /dev/null 2>&1 || true' EXIT
 
 # A phone that no longer answers would keep everything waiting. Then what it is stuck in is written down, and that was it
 adb() {
@@ -3102,7 +3102,7 @@ fits() {
 at_rest() {
   local pid uid before after seconds=40 sockets services locks
   sleep 15
-  pid=$(on_phone "pidof $PKG")
+  pid=$(on_phone "pidof $PKG" || true)
   uid=$(on_phone "stat -c %u /data/data/$PKG")
   # That one is no service, but the process in which Android keeps a web page apart from the app. It ends with the page
   services=$(on_phone "dumpsys activity services $PKG" | grep 'ServiceRecord{' | grep -vc SandboxedProcessService || true)
@@ -3210,8 +3210,8 @@ check_rest() {
   adb shell input keyevent HOME
   sleep 5
   before=$(wc -l < "$OUT/server.txt")
-  # The page's connection stays open for when one comes back, but nothing goes through it
-  OPEN=1 at_rest 'A web page was open and the app left'
+  # The page's connections stay open for when one comes back, but nothing goes through them
+  OPEN=6 at_rest 'A web page was open and the app left'
   after=$(wc -l < "$OUT/server.txt")
   if [ "$after" != "$before" ]; then fault "A page goes on loading behind other apps: $((after - before)) requests"; fi
   walks
@@ -3248,7 +3248,7 @@ make_shape() {
 # <when> How much memory, how many threads and open files the app has
 weighs() {
   local pid
-  pid=$(on_phone "pidof $PKG")
+  pid=$(on_phone "pidof $PKG" || true)
   if [ -z "$pid" ]; then
     echo "| $1 | not running | | |" | tee -a "$OUT/weight.md"
     return 0
@@ -3340,6 +3340,7 @@ PY
     timeout 240 adb shell "monkey -p $PKG -s $seed --throttle 35 --pct-touch 45 --pct-motion 25 --pct-pinchzoom 8 --pct-nav 6 --pct-majornav 6 --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-rotation 6 2500" > "$OUT/monkey-$seed.txt" 2>&1 || true
     shot "3-monkey-$seed"
     if grep -E "CRASH: $PKG|NOT RESPONDING: $PKG" "$OUT/monkey-$seed.txt"; then
+      adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
       fault "Without a plan (seed $seed), the app breaks: $(grep -m 1 -E '// (Short|Long) Msg' "$OUT/monkey-$seed.txt")"
       sed -n '/CRASH/,/^$/p' "$OUT/monkey-$seed.txt" | head -40
     fi

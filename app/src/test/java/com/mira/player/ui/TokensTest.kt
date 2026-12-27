@@ -55,7 +55,7 @@ class TokensTest {
   @Test
   fun buttonsHaveOneLine() {
     val parts = screens.first { it.name == "Parts.kt" }.readText()
-    for (button in listOf("fun Solid", "fun Quiet", "fun Pill")) {
+    for (button in listOf("fun Solid", "fun Quiet", "fun Doors")) {
       val body = parts.substringAfter(button).substringBefore("\n}\n")
       assertTrue(button, "Name(text" in body && " Text(" !in body)
     }

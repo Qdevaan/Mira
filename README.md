@@ -74,6 +74,9 @@ Developed by [Qdevaan](https://github.com/Qdevaan).
 | [Media3](https://github.com/androidx/media) | Apache 2.0 |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License |
 | [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |
+| [Simple Icons](https://simpleicons.org), for the signs of the pages under "Downloads" | CC0 |
+
+The signs of Instagram, TikTok, X, Facebook and Reddit belong to these companies. Mira has nothing to do with them.
 
 Posters and descriptions come from [TVmaze](https://www.tvmaze.com) and [Wikipedia](https://en.wikipedia.org) (CC BY-SA), if you turn them on.
 
