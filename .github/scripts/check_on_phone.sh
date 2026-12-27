@@ -1146,6 +1146,21 @@ greys() {
   echo "$1: 100 nits $(bright "$OUT/$2.png" 460 880), 200 nits $(bright "$OUT/$2.png" 860 880), 1000 nits $(bright "$OUT/$2.png" 1260 880)" | tee -a "$OUT/positions.txt"
 }
 
+# What decodes the video, by what the app wrote down last
+decoded() { on_phone 'logcat -d -s Mira:I' | sed -n 's/.*decoded by //p' | tail -1; }
+
+# <name for the picture> <when>. The left half of the screen, because a panel may be at the right
+has_picture() {
+  local try seen
+  for try in $(seq 15); do
+    sleep 2
+    shot "$1"
+    seen=$(CROP=iw/3:ih/2:iw/8:ih/4 colour "$OUT/$1.png")
+    if python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then return 0; fi
+  done
+  fault "There is no picture $2"
+}
+
 # Whether Android takes the pictures of the player for HDR
 is_hdr() {
   on_phone 'dumpsys SurfaceFlinger' > "$OUT/layers-$1.txt"
@@ -1154,7 +1169,7 @@ is_hdr() {
 }
 
 check_hdr() {
-  local before file='Shining Sea (2024).mkv'
+  local before try chip file='Shining Sea (2024).mkv'
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 3
   adb shell am force-stop "$PKG"
@@ -1174,48 +1189,55 @@ check_hdr() {
   tap 'More'
   sleep 1
   tap 'Snapshot'
-  sleep 3
+  # Without a graphics chip this takes long
+  for try in $(seq 30); do
+    if on_phone 'ls /sdcard/Pictures/Mira/ 2>/dev/null' | grep -q jpg; then break; fi
+    sleep 2
+  done
+  sleep 1
   adb pull /sdcard/Pictures/Mira "$OUT/Mira" > /dev/null || fault 'There is no snapshot of an HDR video'
+  chip=$(decoded)
   tap 'Picture'
   sleep 1
   shot 3-picture
   expect 'HDR brightness' 'HDR can not be turned off'
   tap 'HDR brightness'
-  sleep 3
-  shot 4-off
+  has_picture 4-off 'after turning HDR off, while it stands still'
+  if [ "$(decoded)" != "$chip" ]; then fault "It was decoded by $chip, but without HDR it is by $(decoded)"; fi
   if is_hdr 4-off; then fault 'The pictures are still called HDR after turning it off'; fi
   tap 'HDR brightness'
-  sleep 3
+  has_picture 5-on-again 'after turning HDR on again'
+  if [ "$(decoded)" != "$chip" ]; then fault "It was decoded by $chip, but with HDR again it is by $(decoded)"; fi
   if ! is_hdr 5-on-again; then fault 'HDR does not come back'; fi
   tap 'Back'
   sleep 1
   tap 'About this video'
   sleep 2
-  shot 5-details
+  shot 6-details
   tap 'Close'
   adb shell input keyevent MEDIA_PLAY
   sleep 2
   adb shell input keyevent HOME
   sleep 4
-  shot 6-floating
-  if ! is_hdr 6-floating; then fault 'It is no longer HDR in the small window'; fi
+  shot 7-floating
+  if ! is_hdr 7-floating; then fault 'It is no longer HDR in the small window'; fi
   adb shell am start -n "$PLAYER" > /dev/null
   sleep 4
-  plays 'HDR after the small window' 7-large-again
-  if ! is_hdr 7-large-again; then fault 'It is no longer HDR after the small window'; fi
+  plays 'HDR after the small window' 8-large-again
+  if ! is_hdr 8-large-again; then fault 'It is no longer HDR after the small window'; fi
   adb shell input keyevent BACK
   closed
   # The next one is a normal one, and must not shine
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
-  plays 'A normal video after an HDR one' 8-normal
-  if is_hdr 8-normal; then fault 'A normal video is called HDR'; fi
+  plays 'A normal video after an HDR one' 9-normal
+  if is_hdr 9-normal; then fault 'A normal video is called HDR'; fi
   # From one to the other without leaving
   before=$(started)
   open_video "$MOVIES/$file"
   first_picture $((before + 1))
-  plays 'HDR after a normal video' 9-hdr-again
-  greys 'As HDR, after a normal one' 9-hdr-again
-  if ! is_hdr 9-hdr-again; then fault 'A second HDR video is not HDR'; fi
+  plays 'HDR after a normal video' 10-hdr-again
+  greys 'As HDR, after a normal one' 10-hdr-again
+  if ! is_hdr 10-hdr-again; then fault 'A second HDR video is not HDR'; fi
   adb shell am force-stop "$PKG"
 }
 

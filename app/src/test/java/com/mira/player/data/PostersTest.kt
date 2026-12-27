@@ -84,6 +84,8 @@ class PostersTest {
   fun `knows what is HDR and how bright it may be`() {
     assertTrue(Light.isHdr("pq") && Light.isHdr("hlg"))
     assertFalse(Light.isHdr("bt.1886") || Light.isHdr(null))
+    assertTrue(listOf("Sea.2024.2160p.HDR10+.mkv", "Sea.HDR.mkv", "Sea.2160p.DV.mkv", "Sea [Dolby Vision].mkv").all(Names::isHdr))
+    assertFalse(listOf("Hdrive.mkv", "Sea.HDRip.mkv", "DVD Sea.mkv").any(Names::isHdr))
     assertEquals(1000, Light.fitting(2600f))
     assertEquals(600, Light.fitting(600f))
     assertEquals(400, Light.fitting(120f))

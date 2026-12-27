@@ -28,6 +28,8 @@ data class Seen(
   val subtitleDelay: Double = 0.0,
   /** Shown above, in another language. */
   val secondSubtitles: String? = null,
+  /** So that the next time it is shown as such from the first picture on. */
+  val hdr: Boolean = false,
 ) {
   val part: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 

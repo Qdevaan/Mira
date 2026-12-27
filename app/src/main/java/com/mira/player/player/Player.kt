@@ -12,6 +12,7 @@ import com.mira.player.data.Settings
 import com.mira.player.data.Intro
 import com.mira.player.data.Lines
 import com.mira.player.data.Mark
+import com.mira.player.data.Names
 import com.mira.player.data.Sharper
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
@@ -243,6 +244,9 @@ class Player(private val app: App) {
   private val _shines = MutableStateFlow(false)
   val shines: StateFlow<Boolean> = _shines.asStateFlow()
 
+  /** For the log. */
+  private var decodedBy: String? = null
+
   /** This phone promised more than it can do. */
   @Volatile private var tooBright = false
 
@@ -298,7 +302,12 @@ class Player(private val app: App) {
           }
           askedAt = 0
           _started.value = true
-          if (_shines.value) ask { seeWhetherItShines() }
+          ask {
+            if (_shines.value) seeWhetherItShines()
+            val how = getPropertyString("hwdec-current")
+            if (how != decodedBy) Log.i(TAG, "decoded by $how")
+            decodedBy = how
+          }
           // From now on the place is kept, so that the next video needn't make it again
           ask { if (this@Player.surface != null) setPropertyString("force-window", "yes") }
           // Not before: the first picture shouldn't have to share the phone with it
@@ -407,8 +416,9 @@ class Player(private val app: App) {
         setPropertyDouble("video-pan-x", 0.0)
         setPropertyDouble("video-pan-y", 0.0)
         setPropertyString("force-media-title", video.title)
-        // What Android knows already needn't change once the first picture is there
-        shine(video.hdr && wantsHdr(app.settings.now))
+        // What is known already needn't change once the first picture is there. If it is wrong after all, it does then
+        val shining = video.hdr || seen?.hdr == true || (seen == null && Names.isHdr(video.name))
+        shine(shining && wantsHdr(app.settings.now))
         setPropertyString("cache", if (video.far) "yes" else "auto")
         command("loadfile", source)
         step("asked")
@@ -612,13 +622,25 @@ class Player(private val app: App) {
     if (_shines.value == on) return
     _shines.value = on
     Log.i(TAG, if (on) "HDR up to $peak nits" else "no HDR")
+    // Its window is made for so many colours, so it needs another one. Without giving up the picture meanwhile, the engine would look
+    // for the video chip while there is no window, not find it, and stay with software
+    val seen = surface != null
+    if (seen) {
+      setPropertyString("vid", "no")
+      setPropertyString("force-window", "no")
+      setPropertyString("vo", "null")
+    }
     setPropertyString("egl-output-format", if (on && Light.tenBits) "rgb10_a2" else "auto")
     setPropertyString("dither", if (on) "fruit" else "no")
     colours(on)
-    // Its window is made for so many colours, so it needs another one
-    if (surface != null) {
-      setPropertyString("vo", "null")
+    if (seen) {
       setPropertyString("vo", "gpu")
+      if (!_soundOnly.value) setPropertyString("vid", "auto")
+      if (_started.value) {
+        setPropertyString("force-window", "yes")
+        // A video that stands still would stay black
+        command("seek", "0", "relative+exact")
+      }
     }
     told.value++
   }
@@ -1064,6 +1086,7 @@ class Player(private val app: App) {
         subtitleFile = file,
         secondSubtitles = getPropertyString("secondary-sid")?.takeIf { it != "no" && it != "auto" },
         speed = _speed.value,
+        hdr = Light.isHdr(getPropertyString("video-params/gamma")) || (_soundOnly.value && app.seen.now[video.key]?.hdr == true),
         subtitleDelay = getPropertyDouble("sub-delay") ?: 0.0,
       )
       app.seen.change { all -> all.with(video.key, seen) }

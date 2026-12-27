@@ -46,6 +46,10 @@ object Names {
 
   fun isRelease(fileName: String): Boolean = RELEASE.containsMatchIn(fileName)
 
+  private val HDR = Regex("""(?i)(?<![a-z0-9])(?:hdr(?:10)?(?:\+|plus)?|hlg|dv|dovi|dolby[ ._-]?vision)(?![a-z0-9])""")
+
+  fun isHdr(fileName: String): Boolean = HDR.containsMatchIn(fileName)
+
   private val YEAR = Regex("""(?<!\d)[(\[]?((?:19|20)\d{2})[)\]]?(?![\dx])""")
   private val CAMERA = Regex("""(?i)^(?:vid|pxl|mvimg|video|screen_?recording|screenrecorder)?[ _-]*((?:19|20)\d{2})-?(\d{2})-?(\d{2})[ _-]+(\d{2})[.:-]?(\d{2})[.:-]?\d{2}.*$""")
   private val WHATSAPP = Regex("""(?i)^vid-((?:19|20)\d{2})(\d{2})(\d{2})-wa\d+.*$""")
