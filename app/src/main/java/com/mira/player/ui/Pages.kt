@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import com.mira.player.Tongue
 import android.content.Intent
