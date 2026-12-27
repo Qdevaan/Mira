@@ -3093,7 +3093,8 @@ at_rest() {
   sleep 15
   pid=$(on_phone "pidof $PKG")
   uid=$(on_phone "stat -c %u /data/data/$PKG")
-  services=$(on_phone "dumpsys activity services $PKG" | grep -c 'ServiceRecord{' || true)
+  # That one is no service, but the process in which Android keeps a web page apart from the app. It ends with the page
+  services=$(on_phone "dumpsys activity services $PKG" | grep 'ServiceRecord{' | grep -vc SandboxedProcessService || true)
   locks=$(on_phone 'dumpsys power' | sed -n '/^Wake Locks/,/^$/p' | grep -c 'Mira' || true)
   if [ -z "$pid" ]; then
     echo "| $1 | not even running | 0 | $services | $locks |" | tee -a "$OUT/rest.md"
@@ -3109,7 +3110,7 @@ at_rest() {
     fault "$1, the app works although nobody uses it: $(((after) - (before)))0 ms in $seconds s"
     on_phone "top -H -b -n 1 -p $pid | head -20" > "$OUT/busy-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
   fi
-  if [ "$sockets" != 0 ]; then fault "$1, $sockets connections are open"; fi
+  if [ "$sockets" -gt "${OPEN:-0}" ]; then fault "$1, $sockets connections are open"; fi
   if [ "$services" != 0 ]; then fault "$1, a service is running"; fi
   if [ "$locks" != 0 ]; then fault "$1, the app keeps the phone awake"; fi
 }
@@ -3196,7 +3197,12 @@ check_rest() {
   adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'http://10.0.2.2:8000/cat.html'" -n "$PKG/.MainActivity" > /dev/null
   sleep 10
   adb shell input keyevent HOME
-  at_rest 'A web page was open and the app left'
+  sleep 5
+  before=$(wc -l < "$OUT/server.txt")
+  # The page's connection stays open for when one comes back, but nothing goes through it
+  OPEN=1 at_rest 'A web page was open and the app left'
+  after=$(wc -l < "$OUT/server.txt")
+  if [ "$after" != "$before" ]; then fault "A page goes on loading behind other apps: $((after - before)) requests"; fi
   walks
   # It has nothing planned for later either
   if on_phone 'dumpsys alarm' | grep -E "^ *(ELAPSED|RTC).*$PKG"; then fault 'An alarm is set'; fi
@@ -3240,6 +3246,7 @@ weighs() {
   THREADS=$(on_phone "ls /proc/$pid/task | wc -l")
   FILES=$(on_phone "ls /proc/$pid/fd | wc -l")
   echo "| $1 | $((WEIGHT / 1024)) MB | $THREADS | $FILES |" | tee -a "$OUT/weight.md"
+  on_phone "cat /proc/$pid/task/*/comm" | sed -E 's/[0-9]+$//' | sort | uniq -c | sort -rn > "$OUT/threads-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
 }
 
 check_stress() {
@@ -3316,13 +3323,13 @@ PY
   for seed in 7 21 42; do
     adb shell am start -n "$PKG/.MainActivity" > /dev/null
     sleep 3
-    timeout 110 adb shell "monkey -p $PKG -s $seed --throttle 35 --pct-touch 45 --pct-motion 25 --pct-pinchzoom 8 --pct-nav 6 --pct-majornav 6 --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-rotation 6 2500" > "$OUT/monkey-$seed.txt" 2>&1 || true
+    timeout 240 adb shell "monkey -p $PKG -s $seed --throttle 35 --pct-touch 45 --pct-motion 25 --pct-pinchzoom 8 --pct-nav 6 --pct-majornav 6 --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-rotation 6 2500" > "$OUT/monkey-$seed.txt" 2>&1 || true
     shot "3-monkey-$seed"
     if grep -E "CRASH: $PKG|NOT RESPONDING: $PKG" "$OUT/monkey-$seed.txt"; then
       fault "Without a plan (seed $seed), the app breaks: $(grep -m 1 -E '// (Short|Long) Msg' "$OUT/monkey-$seed.txt")"
       sed -n '/CRASH/,/^$/p' "$OUT/monkey-$seed.txt" | head -40
     fi
-    grep -E 'Events injected|Monkey finished|monkey aborted' "$OUT/monkey-$seed.txt" | head -2 | tee -a "$OUT/positions.txt"
+    echo "Without a plan, seed $seed: $(grep -E 'Events injected|Monkey finished|monkey aborted' "$OUT/monkey-$seed.txt" | tr '\n' ' ')" | tee -a "$OUT/positions.txt"
     adb shell settings put system user_rotation 0
     adb shell am unstick > /dev/null 2>&1 || true
     unpin

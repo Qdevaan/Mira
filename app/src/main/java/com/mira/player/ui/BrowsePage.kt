@@ -121,6 +121,9 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
   var here by remember { mutableStateOf(address) }
   var part by remember { mutableFloatStateOf(0f) }
   var look by remember { mutableStateOf<Sight?>(null) }
+
+  /** The page asked for a video. That may be long after it was shown, and nothing else on it has to change with it. */
+  var asked by remember { mutableStateOf(false) }
   var offline by remember { mutableStateOf(false) }
   var trouble by remember { mutableStateOf<String?>(null) }
   var asking by remember { mutableStateOf<Job?>(null) }
@@ -136,6 +139,7 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
         while (true) {
           delay(LOOK_MS)
           web.evaluateJavascript(script) { answer -> Browser.read(answer)?.let { look = it } }
+          asked = finds.any
         }
       } finally {
         // It may be gone already
@@ -163,7 +167,7 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onFound: () -> Unit
     }
   }
 
-  val there = look?.let { it.source.isNotEmpty() || finds.any || it.others.isNotEmpty() } == true
+  val there = look?.let { it.source.isNotEmpty() || asked || it.others.isNotEmpty() } == true
   Column(Modifier.fillMaxSize().imePadding()) {
     Row(
       Modifier.fillMaxWidth().background(colours.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = Space.xs),
