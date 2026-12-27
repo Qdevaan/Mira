@@ -1,0 +1,97 @@
+package com.mira.player.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.mira.player.data.Look
+import com.mira.player.data.Tint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Sees to it that no screen has a number, a colour or a corner of its own, and that everything can be read. */
+class TokensTest {
+  private val sources = File("src/main/java").walk().filter { it.extension == "kt" }.toList()
+
+  /** Where the rules are made, and the icons. */
+  private val screens = sources.filter { it.name != "Tokens.kt" && it.name != "Glyphs.kt" }
+
+  private fun nowhere(what: String, pattern: String, but: Set<String> = emptySet()) {
+    val regex = Regex(pattern)
+    val found = screens.filter { it.name !in but }.flatMap { file ->
+      file.readLines().withIndex().filter { (_, line) -> !line.startsWith("import ") && regex.containsMatchIn(line) }.map { (n, line) -> "${file.name}:${n + 1} ${line.trim()}" }
+    }
+    assertTrue("$what:\n" + found.joinToString("\n"), found.isEmpty())
+  }
+
+  @Test
+  fun screensAreMadeOfTokensOnly() {
+    assertTrue(screens.size > 30)
+    nowhere("Sizes", """\d\.(dp|sp)\b""")
+    nowhere("Colours", """Color\((0x|\d)|Color\.(White|Black|Red|Green|Blue|Yellow|Gray)|MaterialTheme\.colorScheme""")
+    nowhere("Letters", """TextStyle\(|FontWeight\.|MaterialTheme\.typography|fontSize""")
+    nowhere("Corners", """RoundedCornerShape|CircleShape|MaterialTheme\.shapes""")
+    // The light beside the picture is part of the video, and only there when it is turned on
+    nowhere("Gradients", """Brush\.|\.blur\(|\.shadow\(""", but = setOf("Glow.kt"))
+    nowhere("Icons", """Icons\.|R\.drawable\.(?!ic_(play|pause|back|on)\b)""")
+  }
+
+  @Test
+  fun distancesAreOfTheScale() {
+    assertEquals(listOf(4f, 8f, 12f, 16f, 24f, 32f), listOf(Space.xs, Space.s, Space.m, Space.l, Space.xl, Space.xxl).map { it.value })
+  }
+
+  @Test
+  fun oneFontInFiveSizesAndTwoWeights() {
+    assertEquals(5, Type.all.map { it.fontSize }.distinct().size)
+    assertEquals(1, Type.all.map { it.fontFamily }.distinct().size)
+    assertEquals(2, (Type.all + Type.all.map { it.strong }).map { it.fontWeight }.distinct().size)
+    // Timers must not move
+    assertTrue(Type.all.all { it.fontFeatureSettings == "tnum" })
+  }
+
+  @Test
+  fun buttonsAreLargeEnough() {
+    assertTrue(Size.touch.value >= 48)
+    // Play is the largest
+    assertTrue(Size.play > Size.touch)
+  }
+
+  private fun contrast(a: Color, b: Color): Float {
+    val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
+    return (light + 0.05f) / (dark + 0.05f)
+  }
+
+  @Test
+  fun everythingCanBeRead() {
+    for (look in Look.entries) for (tint in Tint.entries) for (phoneIsDark in listOf(true, false)) {
+      val palette = paletteOf(look, tint, phoneIsDark)
+      for (ground in listOf(palette.background, palette.raised, palette.high)) {
+        for ((name, ink) in listOf("text" to palette.text, "muted" to palette.muted, "accent" to palette.accent, "error" to palette.error)) {
+          val now = contrast(ink, ground)
+          assertTrue("$look $tint: $name has only $now", now >= 4.5f)
+        }
+      }
+      assertTrue("$look $tint: on the accent", contrast(palette.onAccent, palette.accent) >= 4.5f)
+    }
+  }
+
+  @Test
+  fun lettersCanBeReadOverAnyVideo() {
+    for (picture in listOf(Color.White, Color.Black, Color.Yellow, Color.Cyan)) {
+      val ground = Over.bar.compositeOver(picture)
+      assertTrue(contrast(Over.text, ground) >= 4.5f)
+      assertTrue(contrast(Over.muted, ground) >= 4.5f)
+      for (tint in Tint.entries) assertTrue("$tint", contrast(paletteOf(Look.DARK, tint, true).accent, ground) >= 4.5f)
+    }
+  }
+
+  @Test
+  fun thePhonesOwnColourIsTakenWhereThereIsOne() {
+    val own = Color(0xFFAACCFF) to Color(0xFF114477)
+    assertEquals(own.first, paletteOf(Look.BLACK, Tint.PHONE, false, own).accent)
+    assertEquals(own.second, paletteOf(Look.PHONE, Tint.PHONE, false, own).accent)
+    assertEquals(paletteOf(Look.DARK, Tint.PLAIN, true), paletteOf(Look.DARK, Tint.PHONE, true, null))
+  }
+}
