@@ -1291,6 +1291,17 @@ open_private() {
   unlock
 }
 
+# Prints the state once something plays, or what it is after half a minute
+plays_soon() {
+  local try now=''
+  for try in $(seq 30); do
+    now=$(state)
+    if [[ "$now" == PLAYING* ]] && [ "${now#* }" -gt 0 ]; then break; fi
+    sleep 1
+  done
+  echo "$now"
+}
+
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
@@ -1323,9 +1334,8 @@ check_private() {
   unlock
   expect 'Blue Planet, episode 3' 'The private video does not show after unlocking'
   tap 'Blue Planet, episode 3'
-  sleep 6
   local at
-  at=$(state)
+  at=$(plays_soon)
   if [[ "$at" != PLAYING* ]]; then fault "The private video does not play (${at:-no player})"; fi
   adb shell input keyevent BACK
   sleep 2
@@ -1359,8 +1369,7 @@ check_private() {
   if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | grep -qE '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
   if on_phone "grep -rl 'Blue' '$away'" | grep -q .; then fault 'The name can be read in the private folder'; fi
   tap 'Blue Planet, episode 3'
-  sleep 6
-  at=$(state)
+  at=$(plays_soon)
   if [[ "$at" != PLAYING* ]]; then fault "The encrypted video does not play (${at:-no player})"; fi
   adb shell input keyevent BACK
   sleep 2
