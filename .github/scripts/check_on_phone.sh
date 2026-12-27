@@ -3374,14 +3374,26 @@ weighs() {
   on_phone "cat /proc/$pid/task/*/comm" | sed -E 's/[0-9]+$//' | sort | uniq -c | sort -rn > "$OUT/threads-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
 }
 
+# Android has finished its own animations. On a slow computer the way into the floating window alone may take six seconds
+settled() {
+  local n
+  for n in $(seq 20); do
+    if on_phone 'logcat -d -s WindowManagerShell:V' | grep -oE 'Transition requested|All active transition animations finished' | tail -n 1 | grep -q All; then return 0; fi
+    sleep 1
+  done
+  echo "Android's own animations take more than 20 seconds" | tee -a "$OUT/positions.txt"
+}
+
 # Sent away and called back while it plays, short of memory, and with letters of another size each time. <seconds until it is called back>
 away_and_back() {
   local n
   for n in 1 2 3 4 5 6; do
     adb shell input keyevent HOME
     sleep "$1"
+    if [ "${2:-}" = calmly ]; then settled; fi
     adb shell am start -n "$PLAYER" > /dev/null
     sleep "$1"
+    if [ "${2:-}" = calmly ]; then settled; fi
     sleep 0.3
     adb shell settings put system font_scale "$([ $((n % 2)) = 1 ] && echo 1.3 || echo 1.0)"
     adb shell "am send-trim-memory $PKG RUNNING_CRITICAL" > /dev/null 2>&1 || true
@@ -3392,6 +3404,7 @@ away_and_back() {
 
 # Whether the picture fills its place. In a corner, or sideways, one of its sides is missing. <name for the picture>
 shows() {
+  settled
   shot "$1"
   SEEN="$(CROP='iw/12:ih/2:iw*0.12:ih/4' colour "$OUT/$1.png") $(CROP='iw/12:ih/2:iw*0.8:ih/4' colour "$OUT/$1.png")"
   python3 -c "import sys; sides = '$SEEN'.split(); sys.exit(0 if len(sides) == 2 and all(float(side) > 25 for side in sides) else 1)"
@@ -3413,6 +3426,7 @@ anew() {
 once_more() {
   adb shell input keyevent HOME
   sleep 3
+  settled
   adb shell am start -n "$PLAYER" > /dev/null
   sleep 3
   adb shell input keyevent MEDIA_PLAY
@@ -3429,7 +3443,7 @@ check_back() {
     open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
     sleep 5
     if [ $((round % 2)) = 1 ]; then
-      away_and_back 2.5
+      away_and_back 2.5 calmly
       adb shell input keyevent MEDIA_PLAY
       sleep 4
       if shows "round-$round"; then echo "Round $round, calmly: a picture" | tee -a "$OUT/positions.txt"; continue; fi
