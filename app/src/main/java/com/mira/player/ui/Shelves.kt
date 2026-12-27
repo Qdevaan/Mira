@@ -3,7 +3,7 @@ package com.mira.player.ui
 import com.mira.player.data.Folder
 import com.mira.player.data.Library
 import com.mira.player.data.Link
-import com.mira.player.data.Place
+import com.mira.player.data.Spot
 import com.mira.player.data.Places
 import com.mira.player.data.Posters
 import com.mira.player.data.Seen
@@ -41,10 +41,10 @@ class Shelves(
 
     fun of(
       videos: List<Video>, seen: Map<String, Seen>, links: List<Link>, later: List<String>, collections: Map<String, List<String>>, posters: Boolean, now: Long = System.currentTimeMillis(),
-      hearts: List<String> = emptyList(), places: Map<String, Place> = emptyMap(),
+      hearts: List<String> = emptyList(), places: Map<String, Spot> = emptyMap(),
     ): Shelves {
       val sorted = Places.sort(videos, places)
-      val main = sorted[Place.MAIN].orEmpty()
+      val main = sorted[Spot.MAIN].orEmpty()
 
       fun side(all: List<Video>, more: List<Video>) = Side(
         all,
@@ -58,7 +58,7 @@ class Shelves(
 
       return Shelves(
         main = side(main, links.map { it.video(seen[it.address]?.durationMs ?: 0) }),
-        personal = side(sorted[Place.PERSONAL].orEmpty(), emptyList()),
+        personal = side(sorted[Spot.PERSONAL].orEmpty(), emptyList()),
         shows = Shows.of(main),
         films = if (posters) main.filter(Posters::isFilm).distinctBy(Posters::keyOf) else emptyList(),
         // With only a few on the phone, all of them are fresh enough

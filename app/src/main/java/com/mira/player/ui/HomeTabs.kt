@@ -43,7 +43,7 @@ import com.mira.player.data.Folder
 import com.mira.player.data.Library
 import com.mira.player.data.Links
 import com.mira.player.data.Pc
-import com.mira.player.data.Place
+import com.mira.player.data.Spot
 import com.mira.player.data.Places
 import com.mira.player.data.Posters
 import com.mira.player.data.Seen
@@ -148,7 +148,7 @@ internal fun PlaceMenu(folder: Folder, open: Boolean, onClose: () -> Unit) {
   val key = Places.keyOf(folder.videos.first())
   val place = Places.of(key, now().places)
   Menu(open, onClose) {
-    listOf(Triple(Place.MAIN, tr("On the main pages"), Glyphs.Home), Triple(Place.PERSONAL, tr("Under “Personal”"), Glyphs.Person), Triple(Place.NOWHERE, tr("Don't show"), Glyphs.Hidden)).forEach { (one, text, icon) ->
+    listOf(Triple(Spot.MAIN, tr("On the main pages"), Glyphs.Home), Triple(Spot.PERSONAL, tr("Under “Personal”"), Glyphs.Person), Triple(Spot.NOWHERE, tr("Don't show"), Glyphs.Hidden)).forEach { (one, text, icon) ->
       MenuRow(text, icon, one == place) {
         App.app.settings.change { it.copy(places = it.places + (key to one)) }
         onClose()
@@ -198,8 +198,8 @@ internal fun FoldersTab(
 }
 
 /** How many folders show up where. */
-private fun chosen(folders: List<Folder>, places: Map<String, Place>): String {
-  val hidden = folders.count { Places.of(Places.keyOf(it.videos.first()), places) == Place.NOWHERE }
+private fun chosen(folders: List<Folder>, places: Map<String, Spot>): String {
+  val hidden = folders.count { Places.of(Places.keyOf(it.videos.first()), places) == Spot.NOWHERE }
   return if (hidden == 0) tr("All of them show up somewhere") else trn(hidden, "1 folder isn't shown", "{0} folders aren't shown")
 }
 
@@ -280,7 +280,7 @@ internal fun PlacesPage(folders: List<Folder>, onBack: () -> Unit) {
     whole("title") { PageTitle(tr("Choose folders"), onBack) }
     whole("how") { Note(tr("Tap a folder to say where its videos show up. The files themselves stay where they are.")) }
     if (folders.isEmpty()) whole("none") { Middle { Instead(Glyphs.Folder, tr("There are no videos on this phone yet.")) } }
-    listOf(Place.MAIN to tr("On the main pages"), Place.PERSONAL to tr("Under “Personal”"), Place.NOWHERE to tr("Not shown")).forEach { (place, name) ->
+    listOf(Spot.MAIN to tr("On the main pages"), Spot.PERSONAL to tr("Under “Personal”"), Spot.NOWHERE to tr("Not shown")).forEach { (place, name) ->
       val some = sorted[place].orEmpty()
       if (some.isEmpty()) return@forEach
       whole("place $place") { Section(name, some.size) }
@@ -296,7 +296,7 @@ internal fun PlacesPage(folders: List<Folder>, onBack: () -> Unit) {
             Text(videos(folder.videos.size) + ", " + Places.keyOf(folder.videos.first()), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           Box {
-            Icon(when (place) { Place.MAIN -> Glyphs.Home; Place.PERSONAL -> Glyphs.Person; Place.NOWHERE -> Glyphs.Hidden }, null, Modifier.size(Size.icon), tint = colours.muted)
+            Icon(when (place) { Spot.MAIN -> Glyphs.Home; Spot.PERSONAL -> Glyphs.Person; Spot.NOWHERE -> Glyphs.Hidden }, null, Modifier.size(Size.icon), tint = colours.muted)
             PlaceMenu(folder, choosing) { choosing = false }
           }
         }

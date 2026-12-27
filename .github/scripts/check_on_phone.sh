@@ -265,6 +265,7 @@ check_codecs() {
     sleep 3
     shot 0-first-page
     tap 'Search your videos'
+  sleep 1
     adb shell input text 'broadcast'
     sleep 3
     expect 'broadcast' 'The rarer files are not in the list'
@@ -392,7 +393,7 @@ set_decoding() {
   local uid
   adb shell am force-stop "$PKG"
   uid=$(on_phone "stat -c %u /data/data/$PKG")
-  echo "{\"decoding\":\"$1\"}" > "$work/settings.json"
+  echo "{\"guided\":true,\"decoding\":\"$1\"}" > "$work/settings.json"
   adb push "$work/settings.json" /data/local/tmp/settings.json > /dev/null
   on_phone "mkdir -p /data/data/$PKG/files && cp /data/local/tmp/settings.json /data/data/$PKG/files/settings.json && chown -R $uid:$uid /data/data/$PKG/files && restorecon -R /data/data/$PKG"
 }
@@ -458,10 +459,19 @@ tap() {
     AGAIN=yes tap "$wanted"
     return
   fi
-  if [ "${HOLD:-}" = yes ]; then adb shell input swipe $x $y $x $y 900; else adb shell input tap $x $y; fi
+  if [ -n "${HOLD:-}" ]; then adb shell input swipe $x $y $x $y "$HOLD"; else adb shell input tap $x $y; fi
 }
 
-hold() { HOLD=yes tap "$1"; }
+hold() { HOLD=900 tap "$1"; }
+
+# For what can't be undone the finger has to stay for a while
+press() { HOLD=2500 tap "$1"; }
+
+# One of the pages at the bottom
+tab() {
+  tap "$1"
+  sleep 1.5
+}
 
 # <percent> taps the timeline there. <percent> <percent> <ms> drags from one place to the other
 timeline() {
@@ -495,10 +505,88 @@ buttons() {
   if ! reads 'More'; then fault 'The buttons do not come'; fi
 }
 
+# Two fingers, of which the second comes late, and after the first has already moved to the side as if it wanted to go somewhere else in
+# the video. Android's own tool has only one finger, so this tells the screen itself
+check_pinch() {
+  local screen most before after
+  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /ABS_MT_POSITION_X/ { if (!found) { print device; found = 1 } }')
+  most=$(on_phone "getevent -pl $screen" | sed -n 's/.*ABS_MT_POSITION_X.*max \([0-9]*\).*/\1/p' | head -1)
+  echo "The screen is $screen, up to $most" | tee -a "$OUT/positions.txt"
+  python3 - "$screen" "${most:-32767}" > "$work/pinch.sh" <<'PY'
+import sys
+device, most = sys.argv[1], int(sys.argv[2])
+# The phone lies on its left side: to the right on the video is down on the phone
+def at(x, y): return int((1080 - y) / 1080 * most), int(x / 2400 * most)
+def send(*events):
+    for kind, code, value in events: print(f'sendevent {device} {kind} {code} {value}')
+def finger(slot, x, y):
+    a, b = at(x, y)
+    send((3, 47, slot), (3, 53, a), (3, 54, b))
+def show(): send((0, 0, 0))
+send((3, 47, 0), (3, 57, 11)); finger(0, 1100, 640); send((1, 330, 1)); show()
+for x in range(1100, 960, -20): finger(0, x, 640); show()
+print('sleep 0.05')
+send((3, 47, 1), (3, 57, 12)); finger(1, 1400, 640); show()
+for step in range(14): finger(0, 960 - step * 25, 640); finger(1, 1400 + step * 25, 640); show()
+send((3, 47, 0), (3, 57, 4294967295), (3, 47, 1), (3, 57, 4294967295), (1, 330, 0)); show()
+PY
+  adb push "$work/pinch.sh" /data/local/tmp/pinch.sh > /dev/null
+  pause
+  before=$(state)
+  adb shell sh /data/local/tmp/pinch.sh
+  sleep 0.4
+  shot 5-pinched
+  sleep 1.5
+  after=$(state)
+  echo "Before the pinch $before, after it $after" | tee -a "$OUT/positions.txt"
+  if [ "${before#* }" != "${after#* }" ]; then fault "A pinch goes somewhere else in the video ($before, then $after)"; fi
+  buttons
+  shot 5-larger
+  if reads 'Show the whole picture'; then tap 'Show the whole picture'; else fault 'A pinch does not make the picture larger'; fi
+  sleep 1
+  if reads 'Show the whole picture'; then fault 'The whole picture does not come back'; fi
+}
+
+# What is personal stays off the first page, and every folder can be put elsewhere
+check_places() {
+  put_data settings.json '{}'
+  open_app
+  sleep 2
+  if reads '25 Dec 2026, 14:30'; then fault 'A video from the camera is on the first page'; fi
+  tab 'Folders'
+  if reads 'Camera'; then fault 'The folder of the camera is on the main pages'; fi
+  tap 'Choose folders'
+  sleep 1
+  shot 30-choose
+  fingers 'Choose folders'
+  tap 'Camera'
+  sleep 1
+  shot 31-where
+  tap 'Don.t show'
+  sleep 1
+  tap 'Series'
+  sleep 1
+  tap 'Under .Personal.'
+  sleep 1
+  shot 32-chosen
+  go_back
+  if reads 'Series'; then fault 'A folder that was moved to “Personal” is still on the main pages'; fi
+  tab 'Personal'
+  shot 33-personal
+  fingers 'Personal'
+  expect 'Series' 'A folder that was moved to “Personal” is not there'
+  if reads 'Camera'; then fault 'A folder that is not to be shown is there'; fi
+  adb shell am force-stop "$PKG"
+  open_app
+  if reads 'Shows'; then fault 'The shows of a personal folder have a page of their own'; fi
+}
+
 check_screens() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 6
   shot 1-home
+  tab 'Shows'
+  shot 1-shows
   tap 'Blue Planet'
   sleep 3
   shot 2-show
@@ -511,6 +599,20 @@ check_screens() {
   tap 'Subtitles and sound'
   sleep 2
   shot 5-subtitles
+  # A panel lies over the video. Nothing of the video may move or change its size because of it
+  tap 'Close'
+  sleep 1
+  adb shell input tap 1200 300
+  sleep 1.5
+  shot 5-without-panel
+  local differs
+  differs=$(ffmpeg -hide_banner -loglevel error -i "$OUT/5-subtitles.png" -i "$OUT/5-without-panel.png" -filter_complex '[0]crop=1100:900:150:90,format=gray[a];[1]crop=1100:900:150:90,format=gray[b];[a][b]blend=all_mode=difference,signalstats,metadata=print:file=-' -f null - < /dev/null | sed -n 's/.*YAVG=//p' | head -1)
+  echo "With a panel the video differs by $differs" | tee -a "$OUT/positions.txt"
+  if ! python3 -c "import sys; sys.exit(0 if float('${differs:-99}') < 6 else 1)"; then fault "A panel changes the video ($differs)"; fi
+  check_pinch
+  buttons
+  tap 'Subtitles and sound'
+  sleep 1
   tap 'Sound'
   sleep 1
   shot 6-sound
@@ -571,11 +673,15 @@ check_screens() {
   shot 18-settings
   tap 'Back'
   sleep 1
+  tab 'Folders'
+  shot 18-folders
   tap 'Movies'
   sleep 3
   shot 19-folder
   adb shell input keyevent BACK
   sleep 1
+  tab 'Personal'
+  shot 19-personal
   tap 'Camera'
   sleep 3
   tap '25 Dec 2026, 14:30'
@@ -592,6 +698,7 @@ check_screens() {
   # The end of one episode leads to the next
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
+  tab 'Shows'
   tap 'Blue Planet'
   sleep 2
   WHICH=head tap 'Episode 1'
@@ -610,6 +717,8 @@ check_screens() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 5
   shot 25-home-light
+  adb shell am force-stop "$PKG"
+  check_places
 }
 
 floats() {
@@ -666,9 +775,11 @@ is_at() {
 
 # <name of the file> <JSON>
 put_data() {
-  local uid
+  local uid what="$2"
+  # What fingers can do is explained once, before the first video. That is looked at in "look"
+  if [ "$1" = settings.json ]; then what=$(sed 's/^{/{"guided":true,/; s/,}$/}/' <<< "$2"); fi
   uid=$(on_phone "stat -c %u /data/data/$PKG")
-  echo "$2" > "$work/data.json"
+  echo "$what" > "$work/data.json"
   adb push "$work/data.json" /data/local/tmp/data.json > /dev/null
   on_phone "mkdir -p /data/data/$PKG/files && cp /data/local/tmp/data.json /data/data/$PKG/files/$1 && chown -R $uid:$uid /data/data/$PKG/files && restorecon -R /data/data/$PKG"
 }
@@ -747,6 +858,7 @@ check_extras() {
   put_data seen.json "{\"$one|$size\":{\"positionMs\":92000,\"durationMs\":120000,\"at\":$((($(date +%s) - 5 * 86400) * 1000))}}"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
+  tab 'Shows'
   tap 'Blue Planet'
   sleep 2
   local before
@@ -806,9 +918,7 @@ check_extras() {
   sleep 3
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
-  tap 'Settings'
-  sleep 2
-  shot 7-settings
+  tab 'Folders'
   tap 'Clean up'
   sleep 2
   tap 'Duplicates'
@@ -817,7 +927,7 @@ check_extras() {
   sleep 1
   shot 8-clean-up
   expect 'Delete 1 video, .*' 'Clean up does not offer to delete the copy'
-  tap 'Delete 1 video, .*'
+  press 'Delete 1 video, .*'
   sleep 3
   shot 9-android-asks
   tap '[Aa][Ll][Ll][Oo][Ww]'
@@ -1025,6 +1135,7 @@ check_learn() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
   tap 'Search your videos'
+  sleep 1
   adb shell input text 'https://example.org/a.mp4'
   sleep 2
   expect 'Play this link' 'A link can not be played'
@@ -1037,6 +1148,7 @@ check_learn() {
     adb shell input keyevent BACK
     sleep 1
   fi
+  tab 'Folders'
   tap 'Movies'
   sleep 2
   hold 'Inception .2010.'
@@ -1046,7 +1158,9 @@ check_learn() {
   adb shell input keyevent BACK
   sleep 1
   shot 20-watch-later
+  tab 'Watch'
   expect 'Watch later' 'The video for later is not on the first page'
+  tab 'Folders'
   tap 'Movies'
   sleep 2
   hold 'Inception .2010.'
@@ -1165,8 +1279,7 @@ check_pc() {
   local before try at
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
-  tap 'Settings'
-  sleep 1
+  tab 'Folders'
   tap 'Videos on your PC'
   sleep 8
   shot 1-found
@@ -1232,6 +1345,7 @@ check_pc() {
   expect 'Search your videos' 'The app does not open again after it was ended while the PC did not answer'
   sudo pkill -CONT smbd
   sleep 2
+  tab 'Folders'
   # The PC goes off in the middle of a video, and comes back
   tap 'LIVINGROOM'
   sleep 4
@@ -1265,6 +1379,7 @@ check_pc() {
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
+  tab 'Folders'
   tap 'LIVINGROOM'
   sleep 8
   shot 12-pc-is-off
@@ -1282,8 +1397,7 @@ check_pc() {
 open_private() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   expect 'Search your videos' 'The app does not come back'
-  tap 'Settings'
-  sleep 1
+  tab 'Personal'
   tap 'Private videos'
   sleep 3
   unlock
@@ -1300,6 +1414,13 @@ plays_soon() {
   echo "$now"
 }
 
+# A page that no picture can be taken of: where everything is on it, without the code itself
+plan() {
+  look
+  fingers "$1"
+  on_phone 'cat /data/local/tmp/ui.xml' | sed -E 's/"[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}[^"]*"/"(the code)"/' > "$OUT/plan-$1.xml"
+}
+
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
@@ -1310,6 +1431,7 @@ check_private() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   expect 'Search your videos' 'The app does not come back'
   sleep 2
+  tab 'Folders'
   tap 'Series'
   sleep 2
   hold 'Blue Planet, episode 3'
@@ -1324,8 +1446,7 @@ check_private() {
   # Back to the top of the page
   adb shell input swipe 540 900 540 2000 300
   sleep 1
-  tap 'Settings'
-  sleep 1
+  tab 'Personal'
   tap 'Private videos'
   sleep 3
   if reads 'Blue Planet, episode 3'; then fault 'The private videos can be seen without unlocking'; fi
@@ -1348,8 +1469,10 @@ check_private() {
   # Encrypted: nobody can tell from the files what they are, and it plays nevertheless
   local away='/sdcard/.Mira private' code tail
   on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/before.txt" || true
+  plan 1-before
   tap 'Encrypt private videos'
   sleep 2
+  plan 2-the-code
   look
   code=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}[^"]*"' | head -1 | sed 's/&#10;/-/; s/text="//; s/"//')
   if [ "${#code}" != 29 ]; then fault "There is no recovery code (${#code})"; fi
@@ -1363,6 +1486,7 @@ check_private() {
   tap 'Encrypt'
   sleep 8
   expect 'Show the recovery code' 'The videos are not encrypted'
+  plan 3-encrypted
   on_phone "ls -la '$away'" > "$OUT/encrypted.txt"
   if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | grep -qE '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
   if on_phone "grep -rl 'Blue' '$away'" | grep -q .; then fault 'The name can be read in the private folder'; fi
@@ -1378,6 +1502,7 @@ check_private() {
   open_private
   expect 'Your private videos are encrypted.' 'It does not ask for the code'
   if reads 'Blue Planet, episode 3'; then fault 'The names can be read without the code'; fi
+  plan 4-asks
   tap 'Recovery code'
   adb shell input text '0000-0000'
   adb shell input keyevent ENTER
@@ -1392,6 +1517,7 @@ check_private() {
   # And back
   tap 'Encrypt private videos'
   sleep 1
+  plan 5-stop
   tap 'Decrypt'
   sleep 8
   on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/after.txt" || true
@@ -1539,6 +1665,8 @@ check_posters() {
   shot 3-with
   on_phone "cat /data/data/$PKG/files/posters.json" > "$OUT/posters.json"
   echo "Found after $try s: $(grep -o '"[a-z]*:[^"]*"' "$OUT/posters.json" | tr '\n' ' ')" | tee -a "$OUT/positions.txt"
+  tab 'Shows'
+  shot 3-shows
   expect 'Films' 'The films do not show'
   # Below the videos that came lately
   adb shell input swipe 540 1700 540 1100 500
@@ -1572,6 +1700,8 @@ check_posters() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
   shot 7-light
+  tab 'Shows'
+  shot 7-light-shows
 }
 
 # Everything that can be pressed has to have a name for those who can't see it, and to be large enough for a finger. <name>
@@ -1666,6 +1796,10 @@ check_look() {
   before=$(started)
   tap 'Play'
   first_picture $((before + 1))
+  expect 'Got it' 'Nobody explains what fingers can do'
+  shot 7-guide
+  fingers 'The guide'
+  tap 'Got it'
   plays 'A link' 7-link-plays
   buttons
   shot 8-link-buttons
@@ -1721,6 +1855,14 @@ check_look() {
   again
   shot 20-home
   fingers 'Home'
+  tab 'Folders'
+  shot 20-folders
+  fingers 'Folders'
+  tab 'Personal'
+  shot 20-personal
+  tab 'Shows'
+  shot 20-shows
+  fingers 'Shows'
   tap 'Blue Planet'
   sleep 2
   shot 21-show
@@ -1736,13 +1878,14 @@ check_look() {
   tap 'Appearance'
   sleep 1
   fingers 'Appearance'
-  tap 'Yellow'
+  tap 'Pink'
   sleep 1
-  shot 24-yellow
+  shot 24-pink
   go_back
   go_back
-  shot 25-home-yellow
+  shot 25-home-pink
   tap 'Search your videos'
+  sleep 1
   adb shell input text planet
   sleep 2
   shot 26-search
@@ -1750,6 +1893,8 @@ check_look() {
   put_data settings.json '{"look":"LIGHT","tint":"RED"}'
   open_app
   shot 27-light-red
+  tab 'Folders'
+  shot 27-light-folders
   tap 'Settings'
   sleep 1
   shot 28-light-settings
@@ -1764,6 +1909,8 @@ check_look() {
   sleep 1
   shot 31-large-settings
   go_back
+  tab 'Folders'
+  shot 32-large-folders
   tap 'Movies'
   sleep 2
   shot 32-large-folder
@@ -1867,7 +2014,7 @@ check_packed() {
   # Letters from before there was UTF-8, and what isn't said
   with 8-old-letters '{"subtitleLook":{"onlySpeech":true},"textLanguage":"ru"}' "$MOVIES/Old letters.mkv"
   if ! on_phone 'logcat -d -s Mira:I' | grep -c 'made readable' > /dev/null; then fault 'Old letters are not made readable'; fi
-  buttons 1200 500
+  buttons
   tap 'Subtitles and sound'
   sleep 1
   shot 9-panel
@@ -1984,7 +2131,7 @@ check_packed() {
   adb shell input swipe 540 600 540 1900 300
   sleep 1
   n=41
-  for part in Appearance Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads Updates Backup 'Supported formats'; do
+  for part in Appearance Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads Updates Backup 'Supported formats' 'About Mira'; do
     tap "$part"
     sleep 1
     shot "$n-$(echo "$part" | tr 'A-Z ' 'a-z-')"
@@ -2012,7 +2159,7 @@ check_packed() {
   expect 'Saturation' 'The search does not lead to the page'
 }
 
-# A new version, from a server that behaves like GitHub does with a private project
+# A new version, from a server that behaves like GitHub
 check_update() {
   local web="$work/web" uid before now
   mkdir -p "$web"
@@ -2028,25 +2175,11 @@ check_update() {
   tap 'Updates'
   sleep 1
   tap 'Check for updates'
-  sleep 3
-  shot 1-no-key
-  expect "Mira's project on GitHub is private.*" 'Nobody says that a key is needed'
-  for now in wrong right; do
-    tap '(Key for GitHub|Use another key)'
-    sleep 1
-    shot "2-$now"
-    tap 'Paste the key here'
-    adb shell input text "$now"
-    sleep 1
-    tap 'Save key'
-    sleep 4
-    shot "3-$now"
-    if [ "$now" = wrong ]; then expect "GitHub doesn't accept the key.*" 'Nobody says that the key is wrong'; fi
-  done
+  sleep 0.5
+  shot 1-looking
   wait_for 60 'Install Mira 9[.]9[.]99999'
   shot 4-ready
-  if grep -c 'key passed on' "$OUT/server.txt" > /dev/null; then fault 'The key goes to another server'; fi
-  if on_phone "cat /data/data/$PKG/no_backup/updates.json" | grep -c right > /dev/null; then fault 'The key is kept so that it can be read'; fi
+  if grep -c 'with a key' "$OUT/server.txt" > /dev/null; then fault 'It asks GitHub with a key, although none is needed'; fi
   go_back
   go_back
   sleep 1
@@ -2095,6 +2228,7 @@ check_many() {
   shot 1-coming
   sleep 5
   shot 2-home
+  tab 'Folders'
   tap 'Many'
   sleep 3
   shot 3-folder
@@ -2145,6 +2279,7 @@ PY
   shot 6-at-the-end
   go_back
   tap 'Search your videos'
+  sleep 1
   adb shell input text 'video%s4321'
   sleep 3
   shot 5-found
@@ -2305,11 +2440,11 @@ check_load() {
   if [ "${seen:-0}" -lt 2 ]; then fault "Only ${seen:-0} downloads at the same time"; fi
   WHICH=head tap 'Stop'
   sleep 1
-  tap 'Stop it'
+  press 'Stop it'
   sleep 2
   WHICH=head tap 'Stop'
   sleep 1
-  tap 'Stop it'
+  press 'Stop it'
   sleep 2
   WHICH=head tap 'Clear from the list'
   sleep 1
@@ -2372,6 +2507,10 @@ check_words() {
     look
     expect "$(say 'Search your videos')" "The first page is not in $language"
     page "$language-1-home"
+    tap "$(say 'Folders')"
+    sleep 1.5
+    look
+    page "$language-1-folders"
     tap 'Movies'
     sleep 1
     hold 'With intro'
@@ -2379,11 +2518,15 @@ check_words() {
     page "$language-2-options"
     go_back
     go_back
+    tap "$(say 'Personal')"
+    sleep 1.5
+    look
+    page "$language-2-personal"
     tap "$(say 'Settings')"
     sleep 1
     look
     page "$language-3-settings"
-    for try in 'Watching:4-watching' 'Subtitles:5-subtitles' 'Downloads:6-downloads'; do
+    for try in 'Watching:4-watching' 'Subtitles:5-subtitles' 'Downloads:6-downloads' 'About Mira:6-about'; do
       tap "$(say "${try%%:*}")"
       sleep 1
       look
@@ -2432,6 +2575,7 @@ adb shell cmd uimode night yes > /dev/null
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
+put_data settings.json '{}'
 : > "$work/hangs-excused"
 case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; more) check_more ;; learn) check_learn ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; esac
 adb logcat -d > "$OUT/log.txt"

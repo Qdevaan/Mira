@@ -23,8 +23,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/repos/"):
             return self.github(path)
-        if path == "/new.apk" and self.headers.get("Authorization"):
-            print("key passed on", flush=True)
+        if self.headers.get("Authorization"):
+            print("with a key", flush=True)
         slow = path.startswith("/slow/")
         file = os.path.join(root, path.removeprefix("/slow").lstrip("/"))
         if not os.path.isfile(file):
@@ -66,14 +66,10 @@ class Handler(SimpleHTTPRequestHandler):
                 now[0] -= 1
 
     def github(self, path):
-        """As GitHub does with a private project: nothing is there for one without a key."""
-        key, port = self.headers.get("Authorization"), self.server.server_address[1]
+        """The part of GitHub that tells of new versions, and sends them from another place."""
+        port = self.server.server_address[1]
         status, body, more = 200, b"", {}
-        if key is None:
-            status = 404
-        elif key != "Bearer right":
-            status = 401
-        elif path.endswith("/releases"):
+        if path.endswith("/releases"):
             file = os.path.join(root, "new.apk")
             with open(file, "rb") as source:
                 digest = hashlib.sha256(source.read()).hexdigest()

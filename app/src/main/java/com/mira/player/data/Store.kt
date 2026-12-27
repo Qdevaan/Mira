@@ -203,7 +203,7 @@ data class Settings(
   val clock: Boolean = false,
   val shortcuts: List<Shortcut> = listOf(Shortcut.SPEED, Shortcut.FILL),
   /** Where the videos of a folder show up, by [Places.keyOf]. Only what was picked by hand. */
-  val places: Map<String, Place> = emptyMap(),
+  val places: Map<String, Spot> = emptyMap(),
   /** The tab with the personal videos opens with a fingerprint only. */
   val lockPersonal: Boolean = false,
   /** Says once why the camera's videos are on a page of their own. */
