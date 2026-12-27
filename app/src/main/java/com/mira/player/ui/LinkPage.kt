@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -205,7 +206,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: (() -> Unit)?, onBrowse: 
     items(done, { "download " + it.id }) { one ->
       DoneRow(one, known?.get(one.saved), one.page?.let { page -> { onBrowse(page) } }, { again(one) }, { removing = one }) { onPlay(known?.get(one.saved) ?: App.app.library.outside(Uri.parse(one.saved))) }
     }
-    if (done.size > SOME) whole("forget") { Quiet(tr("Clear the history")) { forgetting = true } }
+    if (done.size > SOME) whole("forget") { Quiet(tr("Clear the history"), Modifier.wrapContentWidth(Alignment.Start)) { forgetting = true } }
     if (downloads.isEmpty() && onBack == null) whole("none") { Instead(Glyphs.Download, tr("Nothing downloaded yet."), detail = tr("Everything you download is listed here.")) }
     if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links"), recent.size) }
     items(recent, { it.address }) { link ->

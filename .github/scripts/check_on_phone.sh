@@ -223,7 +223,7 @@ opens() {
   what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/' || true)
   sleep 0.5
   adb exec-out screencap -p | ffmpeg -hide_banner -loglevel error -y -i - -vf scale=480:-2 "$OUT/$1.png" < /dev/stdin || true
-  if echo "$log" | grep -c 'first picture after' > /dev/null && [ "$what" != 'picture null, sound null' ]; then
+  if echo "$log" | has 'first picture after' && [ "$what" != 'picture null, sound null' ]; then
     echo "| $1 | plays | $what |" | tee -a "$OUT/plays.md"
   else
     echo "| $1 | does not play | $what |" | tee -a "$OUT/plays.md"
@@ -252,9 +252,9 @@ check_codecs() {
     shot 0-hidden
     # What the app says it opens for others
     for file in audio/mpeg audio/flac application/ogg video/x-msvideo; do
-      if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t $file -d content://media/external/file/1" | grep -c "$PKG" > /dev/null; then fault "Mira is not offered for $file"; fi
+      if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t $file -d content://media/external/file/1" | has "$PKG"; then fault "Mira is not offered for $file"; fi
     done
-    if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t application/octet-stream -d content://files/Movies/film.vob" | grep -c "$PKG" > /dev/null; then fault 'Mira is not offered for a .vob without a kind'; fi
+    if ! on_phone "cmd package query-activities --brief -a android.intent.action.VIEW -t application/octet-stream -d content://files/Movies/film.vob" | has "$PKG"; then fault 'Mira is not offered for a .vob without a kind'; fi
   fi
   if [ "${WHOLE:-codecs}" = codecs ]; then adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
   if [ "${WHOLE:-codecs}" = codecs ]; then
@@ -265,7 +265,7 @@ check_codecs() {
     open_app
     sleep 5
     shot 0-allowed
-    if ! on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after' > /dev/null; then fault 'After allowing it the video does not begin by itself'; fi
+    if ! on_phone 'logcat -d -s Mira:I' | has 'first picture after'; then fault 'After allowing it the video does not begin by itself'; fi
     again
     sleep 3
     shot 0-first-page
@@ -455,7 +455,7 @@ plays() {
         local seen
         seen=$(colour "$OUT/$2.png")
         if python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then
-          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep ': opened' | tail -1 | sed 's/.*: picture/picture/')$(on_phone 'logcat -d -s Mira:W' | grep -q 'chip got stuck' && echo ', software took over') |" | tee -a "$OUT/plays.md"
+          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep ': opened' | tail -1 | sed 's/.*: picture/picture/')$(on_phone 'logcat -d -s Mira:W' | has 'chip got stuck' && echo ', software took over') |" | tee -a "$OUT/plays.md"
         else
           echo "| $1 | no picture | |" | tee -a "$OUT/plays.md"
           fault "$1: time passes but there is no picture (colour ${seen:-none})"
@@ -506,7 +506,7 @@ look() {
 closed() {
   local try
   for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    if ! on_phone 'dumpsys window' | grep mCurrentFocus | grep -qE 'PlayerActivity|null'; then return 0; fi
+    if ! on_phone 'dumpsys window' | grep mCurrentFocus | has -E 'PlayerActivity|null'; then return 0; fi
     sleep 0.2
   done
   fault 'The player does not close'
@@ -803,7 +803,7 @@ check_screens() {
   shot 23-next
   sleep 12
   shot 24-second-episode
-  if ! on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The second episode did not follow the first'; fi
+  if ! on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then fault 'The second episode did not follow the first'; fi
   adb shell am force-stop "$PKG"
   put_data settings.json '{"look":"LIGHT"}'
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
@@ -838,6 +838,14 @@ unlock() {
 }
 
 # Whether this text is on the screen. Private pages can't be photographed, but read by the tests.
+# <what> Whether it is in what comes through the pipe. That is read to its end: "grep -q" stops at the first one, which breaks the
+# pipe, and then the whole line counts as a failure although it was found
+has() {
+  local all
+  all=$(cat)
+  grep -q "$@" <<< "$all"
+}
+
 reads() {
   adb shell rm -f /data/local/tmp/ui.xml
   look
@@ -1043,7 +1051,7 @@ check_more() {
   plays 'With black bars' 1-with-bars
   sleep 6
   shot 2-without-bars
-  if ! on_phone 'logcat -d -s Mira:I' | grep -q 'without the black bars: 1280x5'; then fault 'The black bars were not cut off'; fi
+  if ! on_phone 'logcat -d -s Mira:I' | has 'without the black bars: 1280x5'; then fault 'The black bars were not cut off'; fi
   buttons
   tap 'Subtitles and sound'
   sleep 1
@@ -1090,7 +1098,7 @@ check_more() {
   tap 'Snapshot'
   sleep 3
   shot 9-snapshot
-  if ! on_phone 'ls /sdcard/Pictures/Mira/' | grep -q 'Blue Planet'; then fault 'The snapshot is not in the gallery'; else adb pull /sdcard/Pictures/Mira "$OUT/Mira" > /dev/null || true; fi
+  if ! on_phone 'ls /sdcard/Pictures/Mira/' | has 'Blue Planet'; then fault 'The snapshot is not in the gallery'; else adb pull /sdcard/Pictures/Mira "$OUT/Mira" > /dev/null || true; fi
   tap 'Sound only'
   sleep 1
   tap 'Close'
@@ -1148,7 +1156,7 @@ check_more() {
   is_at $((before / 1000 - 4)) $((before / 1000 + 14)) 'Repeating'
   tap 'Save this part as a clip'
   sleep 6
-  if ! on_phone 'ls /sdcard/Movies/Mira/' | grep -q 'Blue Planet.*mp4'; then
+  if ! on_phone 'ls /sdcard/Movies/Mira/' | has 'Blue Planet.*mp4'; then
     fault 'The clip was not saved'
   else
     adb pull /sdcard/Movies/Mira "$OUT/clips" > /dev/null || true
@@ -1172,7 +1180,7 @@ check_more() {
   adb shell input keyevent MEDIA_PLAY
   sleep 14
   shot 16-asleep
-  if on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
+  if on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
   adb shell am force-stop "$PKG"
   check_keys
 }
@@ -1208,10 +1216,10 @@ check_keys() {
   plays 'From the list' 19-list
   adb shell input keyevent KEYCODE_N
   sleep 6
-  if ! on_phone 'logcat -d -s Mira:I' | grep -c 'opened Blue.Planet.S01E02' > /dev/null; then fault 'The key N does not go to the next episode'; fi
+  if ! on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then fault 'The key N does not go to the next episode'; fi
   adb shell input keyevent KEYCODE_ESCAPE
   sleep 2
-  if on_phone 'dumpsys window' | grep mCurrentFocus | grep -q PlayerActivity; then fault 'Esc does not leave the video'; fi
+  if on_phone 'dumpsys window' | grep mCurrentFocus | has PlayerActivity; then fault 'Esc does not leave the video'; fi
   adb shell am force-stop "$PKG"
 }
 
@@ -1222,7 +1230,7 @@ lines() { on_phone "cat /data/data/$PKG/files/heard/*/lines.srt 2> /dev/null" ||
 written() {
   local begun=$SECONDS
   while [ $((SECONDS - begun)) -lt "$1" ]; do
-    if lines | grep -qi "$2"; then
+    if lines | has -i "$2"; then
       echo "\"$2\" was written down after $((SECONDS - begun)) s" | tee -a "$OUT/heard.txt"
       return 0
     fi
@@ -1267,7 +1275,7 @@ check_heard() {
   pause
   if ! written 240 '^00:01:0.*'; then fault 'It does not go on the next time'; fi
   lines | tee "$OUT/lines.srt"
-  if lines | grep -E '^00:00:(0[2-9]|1[0-3])' | grep -c . > /dev/null; then :; else fault 'The lines come at another time than the words'; fi
+  if lines | grep -E '^00:00:(0[2-9]|1[0-3])' | has .; then :; else fault 'The lines come at another time than the words'; fi
   adb shell input keyevent KEYCODE_6
   sleep 4
   shot 5-second-time
@@ -1336,7 +1344,7 @@ check_kids() {
   shot 50-kids
   got_it
   shot 51-kids
-  if ! on_phone 'dumpsys activity activities' | grep -E 'mLockTaskModeState' | tee -a "$OUT/kids.txt" | grep -q PINNED; then fault 'The app is not pinned for children'; fi
+  if ! on_phone 'dumpsys activity activities' | grep -E 'mLockTaskModeState' | tee -a "$OUT/kids.txt" | has PINNED; then fault 'The app is not pinned for children'; fi
   if reads 'Settings'; then fault 'Children get into the settings'; fi
   if reads 'Inception .2010.'; then fault 'Children see what was not chosen for them'; fi
   adb shell input keyevent BACK
@@ -1404,7 +1412,7 @@ check_together() {
   expect 'One is watching with you' 'Nobody says that somebody is there'
   tap 'Stop'
   sleep 1
-  if curl -s -m 5 "$address/now" | grep -q path; then fault 'It still leads after one stopped it'; fi
+  if curl -s -m 5 "$address/now" | has path; then fault 'It still leads after one stopped it'; fi
   adb shell am force-stop "$PKG"
 
   python3 .github/scripts/lead.py "$work/videos/Blue.Planet.S01E02.1080p.x264.mkv" > "$OUT/lead.txt" 2>&1 &
@@ -1460,7 +1468,7 @@ check_tv() {
   fingers 'On Living room'
   if ! grep -q 'all of it' "$OUT/tv.txt"; then fault 'The TV does not get the video'; fi
   if ! cmp "$work/on-tv.mkv" "$work/videos/Inception.2010.1080p.BluRay.mkv"; then fault 'The TV does not get the same file'; fi
-  if ! on_phone "dumpsys activity services $PKG" | grep -c TvService > /dev/null; then fault 'Nothing keeps the TV supplied with the screen off'; fi
+  if ! on_phone "dumpsys activity services $PKG" | has TvService; then fault 'Nothing keeps the TV supplied with the screen off'; fi
   tap 'Pause'
   sleep 2
   if ! grep -q Pause "$OUT/tv.txt"; then fault 'The TV does not pause'; fi
@@ -1473,8 +1481,8 @@ check_tv() {
   shot 29-tv-bar
   tap 'Stop'
   sleep 3
-  if ! tail -1 "$OUT/tv.txt" | grep -q Stop; then fault 'The TV does not stop'; fi
-  if on_phone "dumpsys activity services $PKG" | grep -c 'isForeground=true' > /dev/null; then fault 'The service for the TV stays'; fi
+  if ! tail -1 "$OUT/tv.txt" | has Stop; then fault 'The TV does not stop'; fi
+  if on_phone "dumpsys activity services $PKG" | has 'isForeground=true'; then fault 'The service for the TV stays'; fi
   kill "$tv" || true
 }
 
@@ -1503,7 +1511,7 @@ check_sending() {
   expect 'All of it is sent.' 'Nobody says that it is sent'
   shot 25-sent
   go_back
-  if curl -s -m 5 "$address/" | grep -q 'Save'; then fault 'It still sends after one left the page'; fi
+  if curl -s -m 5 "$address/" | has 'Save'; then fault 'It still sends after one left the page'; fi
 }
 
 # The other half of it, on a phone of its own
@@ -1569,7 +1577,7 @@ check_learn() {
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
-  if on_phone 'dumpsys input_method' | grep -q 'mInputShown=true'; then
+  if on_phone 'dumpsys input_method' | has 'mInputShown=true'; then
     shot keyboard-by-itself
     fault 'The keyboard comes although nobody asked for it'
     adb shell input keyevent BACK
@@ -1875,7 +1883,7 @@ check_private() {
   shot 10-options
   tap 'Make it private'
   sleep 4
-  if on_phone "ls '$film' 2>/dev/null" | grep -q .; then fault 'The private video is still where everyone sees it'; fi
+  if on_phone "ls '$film' 2>/dev/null" | has .; then fault 'The private video is still where everyone sees it'; fi
   if reads 'Blue Planet, episode 3'; then fault 'The private video is still in its folder'; fi
   adb shell input keyevent BACK
   sleep 1
@@ -1924,8 +1932,8 @@ check_private() {
   expect 'Show the recovery code' 'The videos are not encrypted'
   plan 3-encrypted
   on_phone "ls -la '$away'" > "$OUT/encrypted.txt"
-  if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | grep -qE '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
-  if on_phone "grep -rl 'Blue' '$away'" | grep -q .; then fault 'The name can be read in the private folder'; fi
+  if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | has -E '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
+  if on_phone "grep -rl 'Blue' '$away'" | has .; then fault 'The name can be read in the private folder'; fi
   tap 'Blue Planet, episode 3'
   at=$(plays_soon)
   if [[ "$at" != PLAYING* ]]; then fault "The encrypted video does not play (${at:-no player})"; fi
@@ -1958,13 +1966,13 @@ check_private() {
   sleep 8
   on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/after.txt" || true
   if [ ! -s "$work/before.txt" ] || ! cmp -s "$work/before.txt" "$work/after.txt"; then fault 'The video is not the same after it was encrypted'; fi
-  if on_phone "ls '$away'" | grep -qE 'closed|key'; then fault 'Something is still encrypted'; fi
+  if on_phone "ls '$away'" | has -E 'closed|key'; then fault 'Something is still encrypted'; fi
 
   hold 'Blue Planet, episode 3'
   sleep 2
   tap 'Move back to its folder'
   sleep 4
-  if ! on_phone "ls '$film' 2>/dev/null" | grep -q .; then fault 'The private video did not come back'; fi
+  if ! on_phone "ls '$film' 2>/dev/null" | has .; then fault 'The private video did not come back'; fi
   adb shell locksettings clear --old 1111 > /dev/null || true
 }
 
@@ -2027,7 +2035,7 @@ check_hdr() {
   tap 'Snapshot'
   # Without a graphics chip this takes long
   for try in $(seq 30); do
-    if on_phone 'ls /sdcard/Pictures/Mira/ 2>/dev/null' | grep -q jpg; then break; fi
+    if on_phone 'ls /sdcard/Pictures/Mira/ 2>/dev/null' | has jpg; then break; fi
     sleep 2
   done
   sleep 1
@@ -2083,7 +2091,7 @@ check_posters() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 6
   shot 1-without
-  if on_phone "ls /data/data/$PKG/files/" | grep -q posters; then fault 'Posters are looked for although nobody asked for them'; fi
+  if on_phone "ls /data/data/$PKG/files/" | has posters; then fault 'Posters are looked for although nobody asked for them'; fi
   tap 'Settings'
   sleep 1
   shot 2-settings
@@ -2092,7 +2100,7 @@ check_posters() {
   tap 'Posters'
   sleep 1
   shot 2-turned-on
-  if ! on_phone "cat /data/data/$PKG/files/settings.json" | grep -q '"posters": *true'; then fault 'Posters can not be turned on'; fi
+  if ! on_phone "cat /data/data/$PKG/files/settings.json" | has '"posters": *true'; then fault 'Posters can not be turned on'; fi
   tap 'Back'
   sleep 1
   tap 'Back'
@@ -2458,7 +2466,7 @@ check_packed() {
 
   # Letters from before there was UTF-8, and what isn't said
   with 8-old-letters '{"subtitleLook":{"onlySpeech":true},"textLanguage":"ru"}' "$MOVIES/Old letters.mkv"
-  if ! on_phone 'logcat -d -s Mira:I' | grep -c 'made readable' > /dev/null; then fault 'Old letters are not made readable'; fi
+  if ! on_phone 'logcat -d -s Mira:I' | has 'made readable'; then fault 'Old letters are not made readable'; fi
   buttons
   tap 'Subtitles and sound'
   sleep 1
@@ -2823,10 +2831,10 @@ check_load() {
   shot 12-stream-saved
   adb pull "$folder/tide.mp4" "$work/tide.mp4" > /dev/null || fault 'The stream is not in Movies/Mira'
   arrived 'The stream' "$work/tide.mp4" 'audio:deu audio:eng video:und' 20
-  if ! ffprobe -v error -select_streams v -show_entries stream=height -of csv=p=0 "$work/tide.mp4" | grep -q 360; then fault 'It is another quality'; fi
+  if ! ffprobe -v error -select_streams v -show_entries stream=height -of csv=p=0 "$work/tide.mp4" | has 360; then fault 'It is another quality'; fi
   on_phone "ls -l $folder" | tee -a "$OUT/positions.txt"
   on_phone "cat '$folder/tide.en.srt'" > "$OUT/tide.en.srt"
-  if ! tr -d '\r' < "$OUT/tide.en.srt" | grep -q '^00:00:02,000 --> 00:00:04,000$'; then fault 'The subtitles are not in time'; fi
+  if ! tr -d '\r' < "$OUT/tide.en.srt" | has '^00:00:02,000 --> 00:00:04,000$'; then fault 'The subtitles are not in time'; fi
   before=$(started)
   tap 'tide'
   first_picture $((before + 1))
@@ -2933,7 +2941,7 @@ from_page() {
   local try
   adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'$1'" -n "$PKG/.MainActivity" > /dev/null
   for try in $(seq 20); do
-    if on_phone 'cat /data/local/tmp/ui.xml 2> /dev/null' | grep -q 'Download this video' && ! reads 'Open a post and start its video.*'; then break; fi
+    if on_phone 'cat /data/local/tmp/ui.xml 2> /dev/null' | has 'Download this video' && ! reads 'Open a post and start its video.*'; then break; fi
     look
     sleep 1
   done
@@ -2975,7 +2983,7 @@ check_pages() {
   expect '720p' 'The quality of a video in pieces is not there'
   tap 'Download, about [^"]*'
   for n in $(seq 40); do
-    if on_phone "ls $folder" | grep -q 'A reel'; then break; fi
+    if on_phone "ls $folder" | has 'A reel'; then break; fi
     sleep 1
   done
   sleep 2
@@ -2999,7 +3007,7 @@ check_pages() {
   sleep 1
   tap 'Download, [^"]*'
   for n in $(seq 40); do
-    if on_phone 'ls /sdcard/Music/Mira 2> /dev/null' | grep -q 'A cat'; then break; fi
+    if on_phone 'ls /sdcard/Music/Mira 2> /dev/null' | has 'A cat'; then break; fi
     sleep 1
   done
   adb pull '/sdcard/Music/Mira/A cat.m4a' "$work/page-cat.m4a" > /dev/null || fault 'The sound of the video is not in Music/Mira'

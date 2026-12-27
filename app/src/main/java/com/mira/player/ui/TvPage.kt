@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.wrapContentWidth
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,7 +102,7 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
       if (found.isEmpty()) {
         whole("none") { Instead(Glyphs.Tv, tr("No TV answers."), detail = tr("It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once."), action = tr("Look again")) { tv.look() } }
       } else {
-        whole("again") { Quiet(tr("Look again")) { tv.look() } }
+        whole("again") { Quiet(tr("Look again"), Modifier.wrapContentWidth(Alignment.Start)) { tv.look() } }
       }
       whole("by hand") {
         Column(Modifier.padding(horizontal = Space.l, vertical = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
