@@ -22,6 +22,11 @@ import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -47,6 +52,16 @@ import java.util.Locale
 class Player(private val app: App) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val mpv: MPV
+
+  /**
+   * Everything that is asked of the engine is asked here, one after the other. It may answer late, and while it draws it may itself wait for
+   * the screen. If the screen waited for it as well, both would wait forever.
+   */
+  private val engine = Executors.newSingleThreadExecutor { Thread(it, "engine") }
+
+  private fun ask(what: MPV.() -> Unit) {
+    engine.execute { runCatching { mpv.what() }.onFailure { Log.w(TAG, "the engine was asked in vain", it) } }
+  }
 
   init {
     Utils.copyAssets(app)
@@ -137,7 +152,7 @@ class Player(private val app: App) {
   private var askedAt = 0L
 
   /** Where one wants to be, for when the way there has to be tried again. */
-  private var goingToMs = 0L
+  @Volatile private var goingToMs = 0L
   private var chipWatch: Job? = null
   private var chipGaveUp = false
   private var previewing = false
@@ -211,7 +226,7 @@ class Player(private val app: App) {
     app.settings.flow.map { it.voices to it.evenVolume }.distinctUntilChanged()
       .onEach { (voices, even) -> setSound(voices, even) }.launchIn(scope)
     // Subtitles in the bars would be under the light
-    app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { mpv.setPropertyBoolean("sub-use-margins", !it) }.launchIn(scope)
+    app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { ask { setPropertyBoolean("sub-use-margins", !it) } }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook }.distinctUntilChanged().onEach(::setLook).launchIn(scope)
   }
 
@@ -236,31 +251,30 @@ class Player(private val app: App) {
     _recapUntilMs.value = null
     skipped.clear()
     script.forget()
-    val seen = app.seen.now[video.key]
-    _away.value = if (fromStart) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
+    _away.value = null
     val open = {
-      val source = video.source(app)
-      if (source == null) {
-        onTrouble(null)
-      } else {
+      ask {
+        // Here, because how the one before was left is only written down by now
+        val seen = app.seen.now[video.key]
+        _away.value = if (fromStart) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
+        val source = video.source(app) ?: return@ask onTrouble(null)
         val start = if (fromStart || seen == null || seen.done) 0L else seen.positionMs
         goingToMs = start
-        mpv.setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
-        mpv.setPropertyString("vid", "auto")
-        mpv.setPropertyString("aid", seen?.audio ?: "auto")
+        setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
+        setPropertyString("vid", "auto")
+        setPropertyString("aid", seen?.audio ?: "auto")
         // Added files are only there once the video is open
-        mpv.setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: "auto")
-        mpv.setPropertyDouble("speed", seen?.speed ?: 1.0)
-        mpv.setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
-        mpv.setPropertyDouble("video-zoom", 0.0)
-        mpv.setPropertyDouble("video-pan-x", 0.0)
-        mpv.setPropertyDouble("video-pan-y", 0.0)
-        mpv.setPropertyString("force-media-title", video.title)
-        mpv.command("loadfile", source)
-        mpv.setPropertyBoolean("pause", false)
-        session.start()
+        setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: "auto")
+        setPropertyDouble("speed", seen?.speed ?: 1.0)
+        setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
+        setPropertyDouble("video-zoom", 0.0)
+        setPropertyDouble("video-pan-x", 0.0)
+        setPropertyDouble("video-pan-y", 0.0)
+        setPropertyString("force-media-title", video.title)
+        command("loadfile", source)
+        setPropertyBoolean("pause", false)
+        scope.launch { if (_video.value === video) this@Player.session.start() }
       }
-      Unit
     }
     if (surface != null) open() else waitingForSurface = open
   }
@@ -271,9 +285,9 @@ class Player(private val app: App) {
     val seen = app.seen.now[video.key]
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
     session.show(video)
-    val picture = mpv.getPropertyString("current-tracks/video/codec")
-    val sound = mpv.getPropertyString("current-tracks/audio/codec")
-    Log.i(TAG, "opened ${video.name}: picture $picture, sound $sound")
+    ask {
+      Log.i(TAG, "opened ${video.name}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
+    }
   }
 
   private fun onTrouble(reason: String?) {
@@ -310,7 +324,7 @@ class Player(private val app: App) {
     _video.value = null
     _loaded.value = false
     _ended.value = false
-    mpv.command("stop")
+    ask { command("stop") }
     chipWatch?.cancel()
     preview.close()
     session.stop()
@@ -323,33 +337,54 @@ class Player(private val app: App) {
 
   fun attach(surface: Surface) {
     this.surface = surface
-    mpv.attachSurface(surface)
-    mpv.setOptionString("force-window", "yes")
-    mpv.setPropertyString("vo", "gpu")
-    if (_video.value != null && _loaded.value) mpv.setPropertyString("vid", "auto")
+    val again = _video.value != null && _loaded.value
+    ask {
+      attachSurface(surface)
+      setOptionString("force-window", "yes")
+      setPropertyString("vo", "gpu")
+      if (again) setPropertyString("vid", "auto")
+    }
     waitingForSurface?.invoke()
     waitingForSurface = null
   }
 
+  private var redraw: Job? = null
+
   fun resize(width: Int, height: Int) {
-    mpv.setPropertyString("android-surface-size", "${width}x$height")
+    ask { setPropertyString("android-surface-size", "${width}x$height") }
+    // While it plays the next picture fits by itself. A picture that stands still has to be drawn once more
+    redraw?.cancel()
+    redraw = scope.launch {
+      delay(250)
+      ask {
+        setPropertyDouble("panscan", 0.001)
+        setPropertyDouble("panscan", 0.0)
+      }
+    }
   }
 
   fun detach() {
     if (surface == null) return
     surface = null
-    // Without a picture to show there is nothing to decode it for
-    if (_loaded.value) mpv.setPropertyString("vid", "no")
-    mpv.setPropertyString("vo", "null")
-    mpv.setPropertyString("force-window", "no")
-    mpv.detachSurface()
+    val loaded = _loaded.value
+    val done = CountDownLatch(1)
+    ask {
+      // Without a picture to show there is nothing to decode it for
+      if (loaded) setPropertyString("vid", "no")
+      setPropertyString("vo", "null")
+      setPropertyString("force-window", "no")
+      detachSurface()
+      done.countDown()
+    }
+    // Android takes the surface away as soon as this returns. Mostly that is a moment, and never may it be long
+    done.await(800, TimeUnit.MILLISECONDS)
   }
 
   /** [zoom] is how many times larger than fitting; the shift is in parts of the picture's size. */
-  fun setZoom(zoom: Float, x: Float, y: Float) {
-    mpv.setPropertyDouble("video-zoom", kotlin.math.log2(zoom.toDouble()))
-    mpv.setPropertyDouble("video-pan-x", x.toDouble())
-    mpv.setPropertyDouble("video-pan-y", y.toDouble())
+  fun setZoom(zoom: Float, x: Float, y: Float) = ask {
+    setPropertyDouble("video-zoom", kotlin.math.log2(zoom.toDouble()))
+    setPropertyDouble("video-pan-x", x.toDouble())
+    setPropertyDouble("video-pan-y", y.toDouble())
   }
 
   // Moving about
@@ -359,7 +394,7 @@ class Player(private val app: App) {
       _ended.value = false
       seekTo(0)
     }
-    mpv.setPropertyBoolean("pause", paused)
+    ask { setPropertyBoolean("pause", paused) }
     if (paused) remember()
   }
 
@@ -370,7 +405,8 @@ class Player(private val app: App) {
     _ended.value = false
     val last = durationMs.value.takeIf { it > 0 } ?: Long.MAX_VALUE
     goingToMs = ms.coerceIn(0, last)
-    mpv.command("seek", (goingToMs / 1000.0).toString(), "absolute+exact")
+    val to = goingToMs
+    ask { command("seek", (to / 1000.0).toString(), "absolute+exact") }
   }
 
   // Getting back into it
@@ -419,39 +455,34 @@ class Player(private val app: App) {
     if (seconds < 0 && app.settings.now.helpWhenSkippingBack) help(from)
     _ended.value = false
     goingToMs = (from + seconds * 1000L).coerceAtLeast(0)
-    mpv.command("seek", seconds.toString(), "relative+exact")
+    ask { command("seek", seconds.toString(), "relative+exact") }
   }
 
-  fun setSpeed(speed: Double) {
-    mpv.setPropertyDouble("speed", speed)
-  }
+  fun setSpeed(speed: Double) = ask { setPropertyDouble("speed", speed) }
 
   // Sound and subtitles
 
-  fun chooseAudio(id: Int?) {
-    mpv.setPropertyString("aid", id?.toString() ?: "no")
-  }
+  fun chooseAudio(id: Int?) = ask { setPropertyString("aid", id?.toString() ?: "no") }
 
   fun chooseSubtitles(id: Int?) {
     _helpUntilMs.value = null
     subtitleFile = null
-    mpv.setPropertyString("sid", id?.toString() ?: "no")
+    ask { setPropertyString("sid", id?.toString() ?: "no") }
   }
 
   fun addSubtitles(uri: Uri) {
-    val source = uri.source(app) ?: return
     _helpUntilMs.value = null
-    if (mpv.command("sub-add", source, "select") >= 0) subtitleFile = uri.toString()
+    val video = _video.value
+    ask {
+      val source = uri.source(app) ?: return@ask
+      if (command("sub-add", source, "select") >= 0) scope.launch { if (_video.value === video) subtitleFile = uri.toString() }
+    }
   }
 
-  fun setSubtitleDelay(seconds: Double) {
-    mpv.setPropertyDouble("sub-delay", seconds)
-  }
+  fun setSubtitleDelay(seconds: Double) = ask { setPropertyDouble("sub-delay", seconds) }
 
   /** Shows a line of the subtitles, to see how they look. */
-  fun findSubtitles() {
-    if (mpv.getPropertyString("sub-text").isNullOrBlank()) mpv.command("sub-seek", "1")
-  }
+  fun findSubtitles() = ask { if (getPropertyString("sub-text").isNullOrBlank()) command("sub-seek", "1") }
 
   val subtitlesOn: Boolean get() = tracks.value.any { it.kind == TrackKind.SUBTITLES && it.selected }
 
@@ -459,23 +490,21 @@ class Player(private val app: App) {
     if (_helpUntilMs.value != null) return
     if (subtitlesOn) return
     val track = Track.helper(tracks.value, Locale.getDefault().language) ?: return
-    mpv.setPropertyString("sid", track.id.toString())
+    ask { setPropertyString("sid", track.id.toString()) }
     _helpUntilMs.value = untilMs
   }
 
   private fun endHelp() {
     _helpUntilMs.value = null
-    mpv.setPropertyString("sid", "no")
+    ask { setPropertyString("sid", "no") }
   }
 
-  private fun setSound(voices: Voices, even: Boolean) {
-    mpv.setPropertyString("af", Sound.filters(voices, even))
-  }
+  private fun setSound(voices: Voices, even: Boolean) = ask { setPropertyString("af", Sound.filters(voices, even)) }
 
-  private fun setDecoding(how: Decoding) {
+  private fun setDecoding(how: Decoding) = ask {
     // The engine goes over to software by itself where the chip can't
-    mpv.setPropertyString("hwdec-codecs", if (how == Decoding.HARDWARE) "all" else "h264,vc1,hevc,vp8,vp9,av1,mpeg2video")
-    mpv.setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else "mediacodec,mediacodec-copy")
+    setPropertyString("hwdec-codecs", if (how == Decoding.HARDWARE) "all" else "h264,vc1,hevc,vp8,vp9,av1,mpeg2video")
+    setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else "mediacodec,mediacodec-copy")
   }
 
   /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
@@ -487,8 +516,11 @@ class Player(private val app: App) {
       if (!local || surface == null || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
       Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
       chipGaveUp = true
-      mpv.setPropertyString("hwdec", "no")
-      mpv.command("seek", (goingToMs / 1000.0).toString(), "absolute+exact")
+      val to = goingToMs
+      ask {
+        setPropertyString("hwdec", "no")
+        command("seek", (to / 1000.0).toString(), "absolute+exact")
+      }
     }
   }
 
@@ -500,12 +532,15 @@ class Player(private val app: App) {
   }
 
   private fun setLook(look: SubtitleLook) {
-    mpv.setPropertyDouble("sub-scale", look.scale)
-    mpv.setPropertyInt("sub-pos", if (raised) minOf(look.position, 78) else look.position)
-    mpv.setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else "#FFFFFFFF")
-    mpv.setPropertyString("sub-border-style", if (look.box) "background-box" else "outline-and-shadow")
-    mpv.setPropertyString("sub-back-color", if (look.box) "#B0000000" else "#00000000")
-    mpv.setPropertyBoolean("sub-bold", look.bold)
+    val position = if (raised) minOf(look.position, 78) else look.position
+    ask {
+      setPropertyDouble("sub-scale", look.scale)
+      setPropertyInt("sub-pos", position)
+      setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else "#FFFFFFFF")
+      setPropertyString("sub-border-style", if (look.box) "background-box" else "outline-and-shadow")
+      setPropertyString("sub-back-color", if (look.box) "#B0000000" else "#00000000")
+      setPropertyBoolean("sub-bold", look.bold)
+    }
   }
 
   // Remembering
@@ -513,35 +548,35 @@ class Player(private val app: App) {
   fun remember(done: Boolean = false) {
     val video = _video.value ?: return
     if (!_loaded.value) return
-    val position = ms(mpv.prop["time-pos"])
     val duration = durationMs.value.takeIf { it > 0 } ?: video.durationMs
     val helping = _helpUntilMs.value != null
-    val finished = done || _ended.value || Seen.isDone(position, duration)
-    app.seen.change { all ->
-      all.with(
-        video.key,
-        Seen(
-          positionMs = if (finished) 0 else position,
-          durationMs = duration,
-          at = System.currentTimeMillis(),
-          done = finished,
-          audio = mpv.getPropertyString("aid")?.takeIf { it != "auto" },
-          subtitles = if (helping) "no" else mpv.getPropertyString("sid")?.takeIf { it != "auto" },
-          subtitleFile = subtitleFile,
-          speed = speed.value,
-          subtitleDelay = subtitleDelay.value,
-        ),
+    val ended = done || _ended.value
+    val file = subtitleFile
+    ask {
+      val position = ms(prop["time-pos"])
+      val finished = ended || Seen.isDone(position, duration)
+      val seen = Seen(
+        positionMs = if (finished) 0 else position,
+        durationMs = duration,
+        at = System.currentTimeMillis(),
+        done = finished,
+        audio = getPropertyString("aid")?.takeIf { it != "auto" },
+        subtitles = if (helping) "no" else getPropertyString("sid")?.takeIf { it != "auto" },
+        subtitleFile = file,
+        speed = getPropertyDouble("speed") ?: 1.0,
+        subtitleDelay = getPropertyDouble("sub-delay") ?: 0.0,
       )
+      app.seen.change { all -> all.with(video.key, seen) }
     }
   }
 
   /** For the page of details. */
-  fun details(): List<Pair<String, String>> {
-    val video = _video.value ?: return emptyList()
+  suspend fun details(): List<Pair<String, String>> = withContext(engine.asCoroutineDispatcher()) {
+    val video = _video.value ?: return@withContext emptyList()
     val hardware = decoder.value?.takeIf { it != "no" && it.isNotEmpty() }
-    return listOfNotNull(
+    listOfNotNull(
       "File" to video.name,
-      video.path?.let { "Folder" to it.substringBeforeLast('/') },
+      video.path?.takeIf { !video.hidden }?.let { "Folder" to it.substringBeforeLast('/') },
       mpv.getPropertyString("file-format")?.let { "Kind" to it },
       mpv.getPropertyInt("video-params/w")?.let { "Size" to "$it × ${mpv.getPropertyInt("video-params/h")}" },
       mpv.getPropertyString("video-codec")?.let { "Picture" to it },

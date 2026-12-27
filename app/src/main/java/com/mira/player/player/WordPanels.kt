@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
 import com.mira.player.BuildConfig
@@ -69,7 +71,7 @@ private fun Field(text: String, hint: String, modifier: Modifier = Modifier, onC
     Box(Modifier.weight(1f)) {
       if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
       BasicTextField(
-        text, onChange, Modifier.fillMaxWidth(), singleLine = true,
+        text, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
       )

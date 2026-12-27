@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
@@ -361,7 +362,7 @@ fun ChapterList(player: Player, onDone: () -> Unit) {
 @Composable
 fun Details(player: Player) {
   // Once: these don't change while one reads them
-  val details = remember { player.details() }
+  val details by produceState(emptyList<Pair<String, String>>()) { value = player.details() }
   details.forEach { (name, value) ->
     Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
       Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

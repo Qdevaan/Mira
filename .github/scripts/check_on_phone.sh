@@ -337,6 +337,7 @@ check_screens() {
   if ! on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The second episode did not follow the first'; fi
   adb shell am force-stop "$PKG"
   adb shell cmd uimode night no > /dev/null
+  sleep 4
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 5
   shot 25-home-light
@@ -514,7 +515,9 @@ put_intro_by_hand() {
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
+  # Android ends the app when it is allowed more than before
   adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
+  sleep 4
   adb shell locksettings set-pin 1111 > /dev/null
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 4
@@ -574,8 +577,11 @@ adb shell cmd uimode night yes > /dev/null
 adb logcat -G 8M || true
 case "$PART" in formats) check_formats ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
+# Where every thread stood, if the app froze
+adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
-grep -E "ANR in $PKG|FATAL EXCEPTION|Fatal signal" "$work/all.log" | sort -u | while read -r line; do fault "$line"; done
+# Only what is about this app: the phone's own ones have their troubles too
+(grep -E "ANR in $PKG|E AndroidRuntime: Process: $PKG|Fatal signal.*(mira|Mira)" "$work/all.log" || true) | sort -u | while read -r line; do fault "$line"; done
 if [ -s "$wrong" ]; then
   echo '::error::The app does not work as it should:'
   cat "$wrong"

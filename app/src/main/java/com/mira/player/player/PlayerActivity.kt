@@ -97,6 +97,11 @@ class PlayerActivity : ComponentActivity(), Frame {
     turnedByHand = true
   }
 
+  private fun turnFor(aspect: Double) {
+    val wanted = if (aspect >= 1.0) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    if (requestedOrientation != wanted) requestedOrientation = wanted
+  }
+
   private var turnedByHand = false
 
   /** The buttons of the floating window. */
@@ -116,6 +121,9 @@ class PlayerActivity : ComponentActivity(), Frame {
     // Not again when Android makes the screen anew
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
+
+    // Before the video opens, so that it doesn't have to turn afterwards
+    player.video.value?.takeIf { it.width > 0 && it.height > 0 }?.let { turnFor(it.width.toDouble() / it.height) }
 
     hideBars()
     window.attributes = window.attributes.apply {
@@ -141,9 +149,7 @@ class PlayerActivity : ComponentActivity(), Frame {
       if (paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }.launchIn(lifecycleScope)
     player.aspect.filterNotNull().onEach { aspect ->
-      if (!turnedByHand && !small) {
-        requestedOrientation = if (aspect >= 1.0) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-      }
+      if (!turnedByHand && !small) turnFor(aspect)
     }.launchIn(lifecycleScope)
     player.video.onEach { video ->
       val flag = WindowManager.LayoutParams.FLAG_SECURE

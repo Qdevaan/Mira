@@ -76,6 +76,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
 import com.mira.player.data.Library
@@ -225,7 +227,7 @@ private fun SearchField(asked: String, onAsk: (String) -> Unit, onSettings: () -
       Box(Modifier.weight(1f)) {
         if (asked.isEmpty()) Text("Search your videos", color = MaterialTheme.colorScheme.onSurfaceVariant)
         BasicTextField(
-          asked, onAsk, Modifier.fillMaxWidth(), singleLine = true,
+          asked, onAsk, Modifier.fillMaxWidth().semantics { contentDescription = "Search your videos" }, singleLine = true,
           textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
           cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         )

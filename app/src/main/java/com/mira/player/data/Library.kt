@@ -56,7 +56,7 @@ class Library(private val context: Context, scope: CoroutineScope) {
 
   private fun read(): List<Video> {
     val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-    val columns = arrayOf(
+    val columns = listOfNotNull(
       MediaStore.Video.Media._ID,
       MediaStore.Video.Media.DISPLAY_NAME,
       MediaStore.Video.Media.DATA,
@@ -67,11 +67,14 @@ class Library(private val context: Context, scope: CoroutineScope) {
       MediaStore.Video.Media.WIDTH,
       MediaStore.Video.Media.HEIGHT,
       MediaStore.Video.Media.DATE_ADDED,
-    )
+      // Phones film upright by turning the picture
+      MediaStore.Video.Media.ORIENTATION.takeIf { Build.VERSION.SDK_INT >= 29 },
+    ).toTypedArray()
     val found = ArrayList<Video>()
     context.contentResolver.query(collection, columns, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { row ->
       while (row.moveToNext()) {
         val path = row.getString(2)
+        val turned = row.columnCount > 10 && row.getInt(10) % 180 != 0
         found += Video(
           address = ContentUris.withAppendedId(collection, row.getLong(0)).toString(),
           name = row.getString(1) ?: path?.substringAfterLast('/') ?: continue,
@@ -80,8 +83,8 @@ class Library(private val context: Context, scope: CoroutineScope) {
           folder = row.getString(4) ?: "Phone",
           durationMs = row.getLong(5),
           size = row.getLong(6),
-          width = row.getInt(7),
-          height = row.getInt(8),
+          width = row.getInt(if (turned) 8 else 7),
+          height = row.getInt(if (turned) 7 else 8),
           added = row.getLong(9),
         )
       }
