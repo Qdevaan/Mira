@@ -2,7 +2,10 @@ package com.mira.player.data
 
 import android.net.Uri
 
-/** A video on the phone, or one that another app asked to open. */
+/** Addresses of files on a PC begin with this. */
+const val FAR = "com.mira.player.pc"
+
+/** A video on the phone, on a PC, or one that another app asked to open. */
 data class Video(
   /** Its address, as text. */
   val address: String,
@@ -22,6 +25,9 @@ data class Video(
 ) {
   /** Stays the same when the file is moved, so what is remembered of it isn't lost. */
   val key: String get() = "$name|$size"
+
+  /** On a PC, and not on the phone. */
+  val far: Boolean get() = address.startsWith("content://$FAR/")
 
   val uri: Uri by lazy(LazyThreadSafetyMode.PUBLICATION) { Uri.parse(address) }
 

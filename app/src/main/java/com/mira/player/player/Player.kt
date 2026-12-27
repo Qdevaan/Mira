@@ -28,6 +28,7 @@ import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -175,6 +176,9 @@ class Player(private val app: App) {
 
   /** Subtitles that were added from a file. */
   private var subtitleFile: String? = null
+
+  /** Where the subtitles come from that lay next to a video on a PC, by what the engine calls them. */
+  private val beside = ConcurrentHashMap<String, Uri>()
 
   /** When the video was asked for, until its first picture is there. */
   private var askedAt = 0L
@@ -334,6 +338,7 @@ class Player(private val app: App) {
       setDecoding(app.settings.now.decoding)
     }
     subtitleFile = null
+    beside.clear()
     _recapUntilMs.value = null
     skipped.clear()
     script.forget()
@@ -366,6 +371,8 @@ class Player(private val app: App) {
         setPropertyDouble("video-pan-x", 0.0)
         setPropertyDouble("video-pan-y", 0.0)
         setPropertyString("force-media-title", video.title)
+        // Files on a PC look like files on the phone, but take longer
+        setPropertyString("cache", if (video.far) "yes" else "auto")
         command("loadfile", source)
         step("asked")
         setPropertyBoolean("pause", false)
@@ -381,6 +388,7 @@ class Player(private val app: App) {
     _loaded.value = true
     val seen = app.seen.now[video.key]
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
+    if (video.far) addFromPc(video, seen)
     session.show(video)
     ask {
       Log.i(TAG, "opened ${video.name}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
@@ -390,6 +398,7 @@ class Player(private val app: App) {
   private fun onTrouble(reason: String?) {
     Log.w(TAG, "can't open ${_video.value?.name}: $reason")
     _trouble.value = when {
+      _video.value?.far == true -> "This video can't be read from your PC. Is it on, and in the same Wi-Fi?"
       _video.value?.uri?.scheme?.startsWith("http") == true -> "This link can't be played. Check the address and the connection."
       else -> "This file can't be played. It may be damaged, protected or no video at all."
     }
@@ -720,7 +729,7 @@ class Player(private val app: App) {
   }
 
   fun readScript() {
-    _video.value?.let { script.read(it, tracks.value, subtitleFile?.let(Uri::parse)) }
+    _video.value?.let { script.read(it, tracks.value) { file -> beside[file] ?: subtitleFile?.let(Uri::parse) } }
   }
 
   /** Skipping back often means: what did they say? */
@@ -840,6 +849,25 @@ class Player(private val app: App) {
     ask {
       val source = uri.source(app) ?: return@ask
       if (command("sub-add", source, "select") >= 0) scope.launch { if (_video.value === video) subtitleFile = uri.toString() }
+    }
+  }
+
+  /** On the phone the engine finds the subtitles next to a video by itself. On a PC it can't look. */
+  private fun addFromPc(video: Video, seen: Seen?) {
+    scope.launch(Dispatchers.IO) {
+      val files = app.pcs.beside(video)
+      if (files.isEmpty()) return@launch
+      ask {
+        files.forEachIndexed { i, uri ->
+          if (_video.value !== video) return@ask
+          val source = uri.source(app) ?: return@forEachIndexed
+          beside[source] = uri
+          val first = i == 0 && seen?.subtitles == null && seen?.subtitleFile == null
+          command("sub-add", source, if (first) "select" else "auto", uri.lastPathSegment.orEmpty())
+        }
+        // Remembered by its number, which only now means anything
+        seen?.subtitles?.let { if (seen.subtitleFile == null) setPropertyString("sid", it) }
+      }
     }
   }
 

@@ -3,6 +3,7 @@ package com.mira.player.player
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.mira.player.data.FAR
 import com.mira.player.data.Video
 import `is`.xyz.mpv.Utils
 import java.io.File
@@ -17,8 +18,10 @@ internal fun Video.source(context: Context, closeAfter: Boolean = false): String
 internal fun Uri.source(context: Context, closeAfter: Boolean = false): String? = when (scheme) {
   "content" -> runCatching {
     context.contentResolver.openFileDescriptor(this, "r")?.detachFd()?.let { number ->
-      Utils.findRealPath(number)?.also { ParcelFileDescriptor.adoptFd(number).close() }
-        ?: if (closeAfter) "fdclose://$number" else "fd://$number"
+      // A file on a PC has a path too, but only for as long as it is open
+      val far = authority == FAR
+      (if (far) null else Utils.findRealPath(number)?.also { ParcelFileDescriptor.adoptFd(number).close() })
+        ?: if (closeAfter || far) "fdclose://$number" else "fd://$number"
     }
   }.getOrNull()
   "file" -> path

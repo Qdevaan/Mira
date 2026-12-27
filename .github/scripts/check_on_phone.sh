@@ -4,6 +4,7 @@
 # Usage: check_on_phone.sh <apk>
 # PART says what to do: "formats" plays videos of many kinds, "screens" uses the app and saves pictures of it,
 # "more" tries the picture, the sound without one, the timer and the repeating,
+# "pc" plays videos from a PC that shares a folder,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -853,6 +854,119 @@ put_intro_by_hand() {
   expect 'Marked at 0:3.' 'The beginning of the intro was not marked'
 }
 
+# This computer is the PC. The phone reaches it as 10.0.2.2
+share_videos() {
+  sudo apt-get install -y -qq samba > /dev/null
+  sudo mkdir -p /srv/films/Series /srv/other
+  sudo cp "$work"/videos/*Planet* /srv/films/Series/
+  sudo cp "$work/videos/Inception.2010.1080p.BluRay.mkv" "/srv/films/Far.Away.2019.1080p.mkv"
+  printf '1\n00:00:01,000 --> 00:00:58,000\nSaid far away\n' | sudo tee "/srv/films/Far.Away.2019.1080p.en.srt" > /dev/null
+  echo 'no video' | sudo tee /srv/films/notes.txt > /dev/null
+  sudo chmod -R a+rX /srv
+  sudo tee /etc/samba/smb.conf > /dev/null <<'CONF'
+[global]
+netbios name = LIVINGROOM
+map to guest = never
+server min protocol = SMB2
+[Films]
+path = /srv/films
+read only = yes
+[Other things]
+path = /srv/other
+read only = yes
+CONF
+  sudo useradd -M anna
+  printf 'secret1\nsecret1\n' | sudo smbpasswd -s -a anna > /dev/null
+  sudo systemctl restart smbd nmbd
+}
+
+sign_in() {
+  tap 'User name on the PC'
+  adb shell input text anna
+  sleep 1
+  tap 'Password'
+  adb shell input text "$1"
+  sleep 1
+  tap 'Sign in'
+}
+
+check_pc() {
+  local before
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Settings'
+  sleep 1
+  tap 'Videos on your PC'
+  sleep 8
+  shot 1-found
+  tap 'LIVINGROOM'
+  sleep 2
+  sign_in wrong
+  sleep 4
+  shot 2-wrong-password
+  expect 'The PC doesn.t accept this name or password.' 'A wrong password is not called that'
+  tap 'Not now'
+  sleep 1
+  tap 'LIVINGROOM'
+  sleep 2
+  sign_in secret1
+  sleep 5
+  shot 3-shares
+  expect 'Films' 'The shared folders do not show'
+  expect 'Other things' 'Not all shared folders show'
+  if reads 'IPC.'; then fault 'What Windows shares for itself shows'; fi
+  tap 'Films'
+  sleep 6
+  shot 4-folder
+  expect 'Series' 'The folder on the PC does not show'
+  before=$(started)
+  tap 'Far Away .2019.'
+  first_picture $((before + 1))
+  plays 'From the PC' 5-far-away
+  adb shell input tap 1200 300
+  sleep 2
+  shot 6-far-away-subtitles
+  # Somewhere else in the file
+  adb shell input keyevent MEDIA_FAST_FORWARD
+  adb shell input keyevent MEDIA_FAST_FORWARD
+  sleep 3
+  is_at 24 59 'Skipping in a video on the PC'
+  buttons
+  tap 'Subtitles and sound'
+  sleep 2
+  shot 7-subtitles
+  expect '[^"]*(SRT|srt)[^"]*' 'The subtitles next to the video on the PC are not there'
+  adb shell input keyevent BACK
+  sleep 1
+  adb shell input keyevent BACK
+  sleep 2
+  tap 'Series'
+  sleep 6
+  shot 8-series
+  tap 'Blue Planet, episode 2'
+  sleep 8
+  plays 'An episode from the PC' 9-episode
+  adb shell input keyevent BACK
+  sleep 2
+  # The PC goes off
+  sudo systemctl stop smbd
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'LIVINGROOM'
+  sleep 8
+  shot 10-pc-is-off
+  expect 'The PC can.t be reached. Is it on, and in the same Wi-Fi.' 'Nobody says that the PC is off'
+  sudo systemctl start smbd
+  sleep 2
+  tap 'Try again'
+  sleep 5
+  expect 'Films' 'The PC does not come back'
+  adb shell input keyevent BACK
+  sleep 1
+  shot 11-home
+}
+
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
@@ -911,12 +1025,13 @@ if [ "$PART" = formats ]; then make_formats & else make_story & fi
 making=$!
 start_phone
 wait "$making"
+if [ "$PART" = pc ]; then share_videos; fi
 put_videos
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 adb logcat -G 8M || true
-case "$PART" in formats) check_formats ;; more) check_more ;; screens) check_screens ;; extras) check_extras ;; esac
+case "$PART" in formats) check_formats ;; more) check_more ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

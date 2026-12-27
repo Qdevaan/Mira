@@ -39,6 +39,12 @@
         android:supportsRtl="true"
         android:theme="@style/Mira">
 
+        <!-- Files on a PC, for the app itself -->
+        <provider
+            android:name=".data.PcFiles"
+            android:authorities="com.mira.player.pc"
+            android:exported="false" />
+
         <service
             android:name=".player.Background"
             android:exported="false"

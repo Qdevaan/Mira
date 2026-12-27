@@ -37,7 +37,7 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
     _state.value = null
   }
 
-  fun read(video: Video, tracks: List<Track>, added: Uri?) {
+  fun read(video: Video, tracks: List<Track>, added: (String) -> Uri?) {
     val texts = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText }
     val track = texts.firstOrNull { it.selected } ?: Track.helper(tracks.filter { it.kind != TrackKind.SUBTITLES || it.isText }, Locale.getDefault().language)
     if (track == null) {
@@ -58,9 +58,9 @@ class Script(private val context: Context, private val scope: CoroutineScope) {
     }
   }
 
-  private fun fromFile(path: String, added: Uri?): List<Line> {
+  private fun fromFile(path: String, added: (String) -> Uri?): List<Line> {
     val file = File(path)
-    val bytes = if (file.canRead()) file.readBytes() else added?.let { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+    val bytes = if (file.canRead()) file.readBytes() else added(path)?.let { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
     return bytes?.let(Lines::read).orEmpty()
   }
 

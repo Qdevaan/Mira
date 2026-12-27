@@ -10,6 +10,7 @@ import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
 import com.mira.player.data.Mark
+import com.mira.player.data.Pcs
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
@@ -74,6 +75,8 @@ class App : Application() {
     later.change { (it + old.later).distinct() }
     collections.change { Backup.collections(it, old.collections) }
   }
+
+  val pcs by lazy { Pcs(this, background) }
 
   val vault by lazy { Vault(this, library, background) }
 

@@ -11,6 +11,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-icons = "androidx.compose.material:material-icons-extended:1.7.8"
 serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 mpv = "io.github.abdallahmehiz:mpv-android-lib:0.2.2"
+smbj = "com.hierynomus:smbj:0.15.0"
 junit = "junit:junit:4.13.2"
 
 [plugins]

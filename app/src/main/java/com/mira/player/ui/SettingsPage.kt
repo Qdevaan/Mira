@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 
 /** One short page. What belongs to a video is set while watching it. */
 @Composable
-fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit) {
+fun SettingsPage(onBack: () -> Unit, onPcs: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Unit) {
   val context = LocalContext.current
   val settings by App.app.settings.flow.collectAsState()
   fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
@@ -63,6 +63,7 @@ fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Uni
     PageTitle("Settings", onBack)
 
     Heading("Your videos")
+    Goes("Videos on your PC", "Over your Wi-Fi, without copying them", onClick = onPcs)
     Goes("Private videos", "Behind your fingerprint", onClick = onPrivate)
     Goes("Clean up", "Watched, twice on the phone, or very large", onClick = onCleanUp)
 

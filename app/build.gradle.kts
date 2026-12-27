@@ -73,6 +73,8 @@ android {
     // Compressed in the APK, which makes the download much smaller
     jniLibs.useLegacyPackaging = true
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    // Comes with the encryption for PCs, and is for things that aren't used
+    resources.excludes += listOf("/META-INF/versions/9/OSGI-INF/MANIFEST.MF", "/org/bouncycastle/pqc/**", "/org/bouncycastle/x509/**")
   }
 }
 
@@ -85,5 +87,6 @@ dependencies {
   implementation(libs.compose.icons)
   implementation(libs.serialization.json)
   implementation(libs.mpv)
+  implementation(libs.smbj)
   testImplementation(libs.junit)
 }

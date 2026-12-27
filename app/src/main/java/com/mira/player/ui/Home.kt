@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import com.mira.player.App
 import com.mira.player.data.Folder
 import com.mira.player.data.Library
+import com.mira.player.data.Pc
 import com.mira.player.data.Seen
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
@@ -106,6 +108,16 @@ private const val CLEAN_UP = "clean up"
 private const val FOLDER = "folder:"
 private const val SHOW = "show:"
 private const val COLLECTION = "collection:"
+private const val PCS = "pcs"
+
+/** With the PC, a line, and the folder on it. */
+private const val PC = "pc:"
+
+private fun before(page: String): String = when {
+  page == PRIVATE || page == CLEAN_UP || page == PCS -> SETTINGS
+  page.startsWith(PC) && !page.endsWith("|") -> page.substringBefore('|') + "|" + page.substringAfter('|').substringBeforeLast('/', "")
+  else -> HOME
+}
 
 /** The folders and shows of one page are asked for by name, so the page survives when Android makes the screen anew. */
 @Composable
@@ -123,7 +135,7 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
     context.startActivity(Intent(context, PlayerActivity::class.java))
   }
 
-  BackHandler(page != HOME || asked.isNotEmpty()) { if (page == PRIVATE || page == CLEAN_UP) page = SETTINGS else if (page != HOME) page = HOME else asked = "" }
+  BackHandler(page != HOME || asked.isNotEmpty()) { if (page != HOME) page = before(page) else asked = "" }
 
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     val videos = all
@@ -132,9 +144,15 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
       videos == null -> Unit
       else -> AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { where ->
         when {
-          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PRIVATE }, { page = CLEAN_UP })
+          where == SETTINGS -> SettingsPage({ page = HOME }, { page = PCS }, { page = PRIVATE }, { page = CLEAN_UP })
           where == CLEAN_UP -> CleanUpPage(videos, seen, spacing()) { page = SETTINGS }
           where == PRIVATE -> PrivatePage(seen, { page = SETTINGS }, { held = it }, ::play)
+          where == PCS -> PcsPage(spacing(), { page = SETTINGS }) { page = "$PC${it.id}|" }
+          where.startsWith(PC) -> {
+            val pcs by App.app.pcs.all.flow.collectAsState()
+            val pc = pcs.firstOrNull { it.id == where.removePrefix(PC).substringBefore('|') }
+            if (pc != null) PcPage(pc, where.substringAfter('|'), seen, { page = before(where) }, { page = "$PC${pc.id}|$it" }, { page = HOME }, { held = it }, ::play)
+          }
           where.startsWith(FOLDER) -> {
             val id = where.removePrefix(FOLDER).toLongOrNull()
             FolderPage(videos.filter { it.folderId == id }, seen, { page = HOME }, { held = it }, ::play)
@@ -149,7 +167,7 @@ fun Home(allowed: Boolean, onAllow: () -> Unit) {
             shows.firstOrNull { it.key == where.removePrefix(SHOW) }?.let { ShowPage(it, seen, { page = HOME }, { held = it }, ::play) }
           }
           else -> Start(
-            videos, seen, asked, { asked = it }, { page = SETTINGS }, { page = FOLDER + it }, { page = SHOW + it }, { page = COLLECTION + it }, { held = it }, ::play,
+            videos, seen, asked, { asked = it }, { page = SETTINGS }, { page = FOLDER + it }, { page = SHOW + it }, { page = COLLECTION + it }, { page = "$PC${it.id}|" }, { held = it }, ::play,
           )
         }
       }
@@ -172,7 +190,7 @@ fun spacing(): PaddingValues {
   )
 }
 
-private fun LazyGridScope.whole(key: String, content: @Composable () -> Unit) =
+internal fun LazyGridScope.whole(key: String, content: @Composable () -> Unit) =
   item(key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
@@ -183,7 +201,7 @@ private fun Section(text: String) {
 @Composable
 private fun Start(
   videos: List<Video>, seen: Map<String, Seen>, asked: String, onAsk: (String) -> Unit, onSettings: () -> Unit,
-  onFolder: (Long) -> Unit, onShow: (String) -> Unit, onCollection: (String) -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
+  onFolder: (Long) -> Unit, onShow: (String) -> Unit, onCollection: (String) -> Unit, onPc: (Pc) -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit,
 ) {
   val shows = remember(videos) { Shows.of(videos) }
   val folders = remember(videos) { Library.folders(videos) }
@@ -192,6 +210,7 @@ private fun Start(
     videos.distinctBy { it.key }.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
   }
   val collections by App.app.collections.flow.collectAsState()
+  val pcs by App.app.pcs.all.flow.collectAsState()
   val gathered = remember(videos, collections) {
     collections.map { (name, keys) -> Folder(0, name, inOrder(keys, videos)) }.filter { it.videos.isNotEmpty() }
   }
@@ -262,6 +281,8 @@ private fun Start(
     items(gathered, { COLLECTION + it.name }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { one -> FolderRow(one) { onCollection(one.name) } }
     if (folders.isNotEmpty()) whole("folders") { Section("Folders") }
     items(folders, { it.id }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { folder -> FolderRow(folder) { onFolder(folder.id) } }
+    if (pcs.isNotEmpty()) whole("pcs") { Section("On your PC") }
+    items(pcs, { it.id }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { pc -> PlaceRow(Icons.Rounded.Computer, pc.name) { onPc(pc) } }
   }
 }
 
@@ -473,6 +494,7 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
         }
         onClose()
       }
+      if (video.far) return@Column
       if (video.hidden) {
         Option("Put it back where it was") {
           App.app.vault.giveBack(video)
