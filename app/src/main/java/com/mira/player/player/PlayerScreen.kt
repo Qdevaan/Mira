@@ -143,6 +143,11 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   var speedBefore by remember { mutableStateOf(1.0) }
   var movingSubtitles by remember { mutableStateOf(false) }
 
+  /** Learning, and there are lines to go to. */
+  val script by player.script.state.collectAsState()
+  val learning = settings.learn && script is Script.State.Read
+  var swiped by remember { mutableFloatStateOf(0f) }
+
   /** Where the finger is on its way, while it is. */
   var target by remember { mutableStateOf<Long?>(null) }
   var zoom by remember { mutableFloatStateOf(1f) }
@@ -242,6 +247,10 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     override fun move(by: Float) {
       if (locked || duration <= 0) return
+      if (learning) {
+        swiped += by
+        return
+      }
       // From one side to the other is a minute and a half, or all of a short video
       val whole = minOf(duration, 90_000L)
       target = ((target ?: position.value) + (by * whole).toLong()).coerceIn(0, duration)
@@ -249,6 +258,12 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     }
 
     override fun moved() {
+      if (learning) {
+        // As pages are turned: to the left is on
+        if (abs(swiped) > 0.05f) player.line(if (swiped < 0) 1 else -1)
+        swiped = 0f
+        return
+      }
       target?.let(player::seekTo)
       target = null
       player.preview.show(null)
@@ -345,6 +360,12 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       Offers(away, recap, skip, position, controls, player)
     }
 
+    val line = if (learning && paused && !locked && panel == null && !ended && target == null) player.lineAt(position.value) else null
+    LaunchedEffect(line != null) { player.showSubtitles(line == null) }
+    if (line != null) {
+      LineCard(line, player, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).padding(bottom = if (controls) 112.dp else 28.dp))
+    }
+
     if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
       Pill(Modifier.align(Alignment.TopCenter).padding(top = 84.dp).clip(CircleShape).clickable(role = Role.Button) { player.setSoundOnly(false) }) {
         Icon(Icons.Rounded.Headphones, null, tint = Color.White)
@@ -401,6 +422,7 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         Panel.SLEEP -> SleepPanel(player) { panel = null }
         Panel.REPEAT -> RepeatPanel(player)
         Panel.SECOND -> SecondPanel(player)
+        Panel.MARKS -> MarksPanel(player) { panel = null }
       }
     }
   }

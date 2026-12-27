@@ -116,6 +116,9 @@ TXT
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x536:r=25:d=60,pad=1280:720:0:92' -f lavfi -i 'sine=f=330:d=60' -i "$work/words.srt" -i "$work/german.srt" \
       -map 0 -map 1 -map 2 -map 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac -c:s srt -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu \
       -t 60 "$work/videos/Two languages.mkv" < /dev/null
+    # Loud for five seconds, then silent for a long time
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=640x360:r=25:d=120' -f lavfi -i 'sine=f=330:d=120' -af "volume=0:enable='gt(t,5)'" \
+      -map 0 -map 1 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/Silence.mp4" < /dev/null
   fi
   make 'Inception.2010.1080p.BluRay.mkv' 60 -c:v libx264 -c:a aac
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=720x1280:r=25:d=40' -f lavfi -i 'sine=f=440:d=40' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac \
@@ -588,7 +591,7 @@ check_more() {
   sleep 1
   tap 'English'
   sleep 1
-  tap 'Second language'
+  tap 'Learn a language'
   sleep 1
   tap 'German'
   sleep 1
@@ -675,6 +678,15 @@ check_more() {
   sleep 15
   shot 14-repeat
   is_at $((before / 1000 - 4)) $((before / 1000 + 14)) 'Repeating'
+  tap 'Save this part as a video'
+  sleep 6
+  if ! on_phone 'ls /sdcard/Movies/Mira/' | grep -q 'Blue Planet.*mp4'; then
+    fault 'The clip was not saved'
+  else
+    adb pull /sdcard/Movies/Mira "$OUT/clips" > /dev/null || true
+    ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$OUT"/clips/*.mp4 | sed 's/^/The clip has /' | tee -a "$OUT/positions.txt"
+    if ! ffmpeg -v error -xerror -i "$(ls "$OUT"/clips/*.mp4 | head -1)" -f null - < /dev/null; then fault 'The clip is damaged'; fi
+  fi
   tap 'Stop repeating'
   sleep 1
   tap 'Back'
@@ -693,6 +705,72 @@ check_more() {
   sleep 14
   shot 16-asleep
   if on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
+  adb shell am force-stop "$PKG"
+
+  # Line by line
+  put_data settings.json '{"learn":true}'
+  before=$(started)
+  open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
+  first_picture $((before + 1))
+  sleep 4
+  adb shell input swipe 1500 400 700 400 300
+  sleep 2
+  pause
+  sleep 1
+  is_at 30 40 'A swipe to the next line'
+  shot 17-line-by-line
+  expect 'later' 'The words of the line can not be tapped'
+  tap 'later'
+  sleep 3
+  shot 18-look-up
+  adb shell am start -n "$PLAYER" > /dev/null
+  sleep 2
+  buttons 1200 200
+  tap 'More'
+  sleep 1
+  tap 'Bookmarks'
+  sleep 1
+  tap 'Mark 0:3.'
+  sleep 1
+  shot 19-bookmarks
+  expect 'Bookmark' 'The bookmark is not there'
+  adb shell am force-stop "$PKG"
+
+  # Where nothing is to be heard
+  put_data settings.json '{"skipSilence":true}'
+  before=$(started)
+  open_video "$MOVIES/Silence.mp4"
+  first_picture $((before + 1))
+  sleep 14
+  is_at 24 100 'Fourteen seconds with silence skipped'
+  adb shell am force-stop "$PKG"
+
+  # An address in the search field, and a video for later
+  put_data settings.json '{}'
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Search your videos'
+  adb shell input text 'https://example.org/a.mp4'
+  sleep 2
+  expect 'Play this link' 'A link can not be played'
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 4
+  tap 'Movies'
+  sleep 2
+  hold 'Inception .2010.'
+  sleep 2
+  tap 'Watch later'
+  sleep 2
+  adb shell input keyevent BACK
+  sleep 1
+  shot 20-watch-later
+  expect 'Watch later' 'The video for later is not on the first page'
+  tap 'Settings'
+  sleep 1
+  adb shell input swipe 540 1900 540 500 500
+  sleep 1
+  shot 21-settings-below
 }
 
 put_intro_by_hand() {

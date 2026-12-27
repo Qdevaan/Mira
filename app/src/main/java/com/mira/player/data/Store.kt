@@ -85,6 +85,9 @@ data class Settings(
   val comfort: Comfort = Comfort.OFF,
   /** Cuts off the black bars that are part of the video itself. */
   val cutBars: Boolean = false,
+  val skipSilence: Boolean = false,
+  /** Goes from line to line, and lets words be looked up. */
+  val learn: Boolean = false,
   /** Below zero the sound comes earlier. */
   val soundDelayMs: Int = 0,
   /** The same for Bluetooth, where sound arrives late. */

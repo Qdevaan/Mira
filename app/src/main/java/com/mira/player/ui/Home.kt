@@ -89,6 +89,8 @@ import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.player.PlayerActivity
 
+private val LINK = Regex("""(https?|rtsp|rtmp|ftp)://\S+""", RegexOption.IGNORE_CASE)
+
 private const val HOME = "home"
 private const val SETTINGS = "settings"
 private const val PRIVATE = "private"
@@ -171,8 +173,12 @@ private fun Start(
 ) {
   val shows = remember(videos) { Shows.of(videos) }
   val folders = remember(videos) { Library.folders(videos) }
-  val goOn = remember(videos, seen) {
-    videos.distinctBy { it.key }.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
+  val later by App.app.later.flow.collectAsState()
+  val goOn = remember(videos, seen, later) {
+    val all = videos.distinctBy { it.key }
+    val begun = all.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
+    // What one wants to see comes after what one has begun
+    begun + later.mapNotNull { key -> all.firstOrNull { it.key == key } }.filter { it !in begun && seen[it.key]?.done != true }
   }
   val found = remember(videos, asked) { Library.search(videos, asked) }
 
@@ -183,6 +189,16 @@ private fun Start(
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     whole("search") { SearchField(asked, onAsk, onSettings) }
+    // An address instead of a name
+    if (LINK.matches(asked.trim())) {
+      whole("link") {
+        Button({ App.app.library.outside(Uri.parse(asked.trim())).let { onPlay(it, listOf(it)) } }, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(54.dp)) {
+          Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = 8.dp))
+          Text("Play this link")
+        }
+      }
+      return@LazyVerticalGrid
+    }
     if (asked.isNotBlank()) {
       if (found.isEmpty()) whole("nothing") { Nothing("Nothing found for “${asked.trim()}”.") }
       items(found, { it.address }) { VideoCard(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, queueOf(it)) } }
@@ -192,10 +208,10 @@ private fun Start(
     if (goOn.isNotEmpty()) {
       whole("continue") {
         Column {
-          Section("Continue watching")
+          Section(if (goOn.any { seen[it.key]?.begun == true }) "Continue watching" else "Watch later")
           LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(goOn, { it.address }) { video ->
-              ContinueCard(video, seen.getValue(video.key), if (goOn.size == 1) 340.dp else 290.dp, { onHold(video) }) { onPlay(video, queueOf(video)) }
+              ContinueCard(video, seen[video.key] ?: Seen(), if (goOn.size == 1) 340.dp else 290.dp, { onHold(video) }) { onPlay(video, queueOf(video)) }
             }
           }
         }
@@ -386,6 +402,11 @@ private fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onFromStart:
         }
         Option("Delete") { delete(listOf(video)) }
         return@Column
+      }
+      val later by App.app.later.flow.collectAsState()
+      Option(if (video.key in later) "Not on “Watch later” any more" else "Watch later") {
+        App.app.later.change { if (video.key in it) it - video.key else listOf(video.key) + it }
+        onClose()
       }
       Option("Make it private", ::hide)
       Option("Share") {

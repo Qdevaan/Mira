@@ -5,7 +5,14 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Headphones
@@ -15,7 +22,18 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
@@ -105,6 +123,9 @@ fun SleepPanel(player: Player, onDone: () -> Unit) {
 
 @Composable
 fun RepeatPanel(player: Player) {
+  val context = LocalContext.current
+  val video by player.video.collectAsState()
+  var cutting by remember { mutableStateOf(false) }
   val loop by player.loop.collectAsState()
   val position by player.positionMs.collectAsState()
   val from = loop.fromMs
@@ -112,7 +133,20 @@ fun RepeatPanel(player: Player) {
   when {
     from == null -> Goes("Begin the part here, at ${clock(position)}", "To play a part again and again", onClick = player::markLoop)
     to == null -> Goes("End it here, at ${clock(position)}", "It began at ${clock(from)}", onClick = player::markLoop)
-    else -> Goes("Stop repeating", "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
+    else -> {
+      Goes("Stop repeating", "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
+      if (video?.hidden != true && video?.uri?.scheme in setOf("content", "file")) {
+        Goes(if (cutting) "Cutting" else "Save this part as a video", "In “Movies”, folder “Mira”. The quality stays the same") {
+          if (!cutting) {
+            cutting = true
+            player.cutClip { fine ->
+              cutting = false
+              Toast.makeText(context, if (fine) "Saved" else "This kind of video can't be cut yet", Toast.LENGTH_SHORT).show()
+            }
+          }
+        }
+      }
+    }
   }
   OnOff("Repeat the whole video", on = loop.whole, onChange = player::loopWhole)
   Heading("Picture by picture")
@@ -124,10 +158,43 @@ fun RepeatPanel(player: Player) {
 
 @Composable
 fun SecondPanel(player: Player) {
+  val settings by App.app.settings.flow.collectAsState()
   val tracks by player.tracks.collectAsState()
   val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText }
   val second = subtitles.firstOrNull { it.second }
-  Note("Shown at the top, while the first one stays below. Good for learning a language.")
+  OnOff("Line by line", "A swipe goes to the next line or back. Pause, and you can tap any word to look it up", settings.learn) { on -> player.settings { it.copy(learn = on) } }
+  if (subtitles.size < 2) return
+  Heading("A second language at the top")
   Choice("Off", chosen = second == null) { player.chooseSecond(null) }
   subtitles.filter { !it.selected }.forEach { track -> Choice(track.label, track.detail, track == second) { player.chooseSecond(track.id) } }
+}
+
+@Composable
+fun MarksPanel(player: Player, onDone: () -> Unit) {
+  val video by player.video.collectAsState()
+  val all by App.app.marks.flow.collectAsState()
+  val position by player.positionMs.collectAsState()
+  var note by remember { mutableStateOf("") }
+  val marks = all[video?.key].orEmpty()
+  OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(horizontal = 4.dp), label = { Text("Note, if you like") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+  Button(
+    {
+      player.mark(position, note.trim())
+      note = ""
+    },
+    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+  ) { Text("Mark ${clock(position)}") }
+  marks.forEach { mark ->
+    Row(
+      Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+        player.seekTo(mark.atMs)
+        onDone()
+      }.heightIn(min = 48.dp).padding(start = 12.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(clock(mark.atMs), Modifier.widthIn(min = 44.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+      Column(Modifier.weight(1f)) { Text(mark.note.ifEmpty { "Bookmark" }) }
+      IconButton({ player.unmark(mark) }) { Icon(Icons.Rounded.Close, "Remove ${clock(mark.atMs)}") }
+    }
+  }
 }

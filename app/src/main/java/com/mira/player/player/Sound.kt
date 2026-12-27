@@ -6,6 +6,9 @@ import kotlin.math.pow
 
 /** Puts the sound filters together, in the way mpv's "af" wants them. */
 object Sound {
+  /** The name of the filter that tells how loud it is. */
+  const val EAR = "ear"
+
   /** Twice as loud to the ear. */
   const val MOST = 2f
 
@@ -16,7 +19,9 @@ object Sound {
     return 100 * cbrt(gain)
   }
 
-  fun filters(voices: Voices, evenVolume: Boolean): String = listOfNotNull(
+  fun filters(voices: Voices, evenVolume: Boolean, listen: Boolean = false): String = listOfNotNull(
+    // First, so that it hears the sound as it is
+    if (listen) "@$EAR:lavfi=[astats=metadata=1:reset=1:length=0.05:measure_perchannel=none:measure_overall=RMS_level]" else null,
     speech(voices)?.let { "lavfi=[$it]" },
     if (evenVolume) "lavfi=[$EVEN]" else null,
   ).joinToString(",")

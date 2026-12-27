@@ -3,9 +3,11 @@ package com.mira.player
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
+import com.mira.player.data.Mark
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
@@ -14,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 
@@ -36,6 +39,24 @@ class App : Application() {
   val intros by lazy {
     Kept(filesDir.resolve("intros.json"), MapSerializer(String.serializer(), Intro.serializer()), emptyMap(), background)
   }
+  /** The places that are marked in each video. */
+  val marks by lazy {
+    Kept(filesDir.resolve("marks.json"), MapSerializer(String.serializer(), ListSerializer(Mark.serializer())), emptyMap(), background)
+  }
+
+  /** The videos to watch later, the last one first. */
+  val later by lazy { Kept(filesDir.resolve("later.json"), ListSerializer(String.serializer()), emptyList(), background) }
+
+  fun backup() = Backup(settings.now, seen.now, intros.now, marks.now, later.now)
+
+  fun bringBack(old: Backup) {
+    settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey) }
+    seen.change { Backup.together(it, old.seen) }
+    intros.change { old.intros + it }
+    marks.change { Backup.marks(it, old.marks) }
+    later.change { (it + old.later).distinct() }
+  }
+
   val vault by lazy { Vault(this, library, background) }
 
   /** Whether the private videos may be seen. Only until one leaves the app. */

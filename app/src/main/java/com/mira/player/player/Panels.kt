@@ -81,14 +81,14 @@ import kotlin.math.roundToInt
 enum class Panel(val title: String) {
   SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video"),
   SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro"),
-  LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Second language");
+  LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Learn a language"), MARKS("Bookmarks");
 
   /** Where the arrow leads back to. */
   val behind: Panel?
     get() = when (this) {
       SUBTITLES, MORE -> null
       SAID, ONLINE, SECOND -> SUBTITLES
-      CHAPTERS, DETAILS, INTRO, LOOKS, SLEEP, REPEAT -> MORE
+      CHAPTERS, DETAILS, INTRO, LOOKS, SLEEP, REPEAT, MARKS -> MORE
     }
 }
 
@@ -253,7 +253,9 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     Goes("Add a subtitle file", if (subtitles.isEmpty()) "This video has none of its own" else "") { pick.launch(arrayOf("*/*")) }
     Goes("Find subtitles online") { onOpen(Panel.ONLINE) }
-    if (chosen != null && subtitles.count { it.isText } > 1) Goes("Second language", subtitles.firstOrNull { it.second }?.label ?: "Off") { onOpen(Panel.SECOND) }
+    if (subtitles.any { it.isText }) {
+      Goes("Learn a language", listOfNotNull("On".takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", ")) { onOpen(Panel.SECOND) }
+    }
     if (subtitles.any { it.isText }) Goes("Search what was said") { onOpen(Panel.SAID) }
 
     if (subtitles.isNotEmpty()) {
@@ -294,6 +296,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OnOff("Even volume", "Quiet scenes louder, loud ones quieter", settings.evenVolume) { on -> player.settings { it.copy(evenVolume = on) } }
+    OnOff("Skip silence", "Goes four times as fast where nothing is to be heard", settings.skipSilence) { on -> player.settings { it.copy(skipSilence = on) } }
     Heading(if (bluetooth) "Timing with Bluetooth" else "Timing")
     val late = if (bluetooth) settings.bluetoothDelayMs else settings.soundDelayMs
     fun shift(by: Int) = player.settings {
@@ -343,6 +346,7 @@ fun More(
     { player.setSpeed(((speed + 0.05) * 20).roundToInt().coerceAtMost(80) / 20.0) },
   )
   Goes("Picture", "Sharper, warmer, without black bars") { onOpen(Panel.LOOKS) }
+  Goes("Bookmarks", "To find a place again") { onOpen(Panel.MARKS) }
   if (chapters.size > 1) Goes("Chapters", "${chapters.size} of them") { onOpen(Panel.CHAPTERS) }
   if (video?.tidy?.isEpisode == true) Goes("Skip the intro", "In every episode of this show") { onOpen(Panel.INTRO) }
   Goes("About this video") { onOpen(Panel.DETAILS) }

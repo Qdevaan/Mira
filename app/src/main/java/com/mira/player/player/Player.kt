@@ -10,6 +10,8 @@ import com.mira.player.data.Decoding
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Intro
+import com.mira.player.data.Lines
+import com.mira.player.data.Mark
 import com.mira.player.data.Sharper
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
@@ -107,7 +109,10 @@ class Player(private val app: App) {
 
   val paused: StateFlow<Boolean> = mpv.propFlow<Boolean>("pause", true)
   val waiting: StateFlow<Boolean> = mpv.propFlow<Boolean>("paused-for-cache", false)
-  val speed: StateFlow<Double> = mpv.propFlow<Double>("speed", 1.0)
+
+  /** As it was chosen. Where nobody speaks it may go faster. */
+  private val _speed = MutableStateFlow(1.0)
+  val speed: StateFlow<Double> = _speed.asStateFlow()
   val positionMs: StateFlow<Long> = mpv.propFlow<Double>("time-pos").sample(200).map { ms(it) }
     .stateIn(scope, SharingStarted.Eagerly, 0L)
   val durationMs: StateFlow<Long> = mpv.propFlow<Double>("duration").map { ms(it) }.stateIn(scope, SharingStarted.Eagerly, 0L)
@@ -283,8 +288,11 @@ class Player(private val app: App) {
       }
     }
     app.settings.flow.map { it.decoding }.distinctUntilChanged().onEach(::setDecoding).launchIn(scope)
-    app.settings.flow.map { it.voices to it.evenVolume }.distinctUntilChanged()
-      .onEach { (voices, even) -> setSound(voices, even) }.launchIn(scope)
+    app.settings.flow.map { Triple(it.voices, it.evenVolume, it.skipSilence) }.distinctUntilChanged()
+      .onEach { (voices, even, skips) -> setSound(voices, even, skips) }.launchIn(scope)
+    app.settings.flow.map { it.skipSilence }.distinctUntilChanged().onEach(::listen).launchIn(scope)
+    combine(app.settings.flow.map { it.learn }.distinctUntilChanged(), tracks) { learn, tracks -> learn && tracks.any { it.kind == TrackKind.SUBTITLES } }
+      .onEach { if (it && _loaded.value) readScript() }.launchIn(scope)
     // Subtitles in the bars would be under the light
     app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { ask { setPropertyBoolean("sub-use-margins", !it) } }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
@@ -339,7 +347,8 @@ class Player(private val app: App) {
         setPropertyString("video-crop", "")
         // Added files are only there once the video is open
         setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: "auto")
-        setPropertyDouble("speed", seen?.speed ?: 1.0)
+        _speed.value = seen?.speed ?: 1.0
+        setPropertyDouble("speed", _speed.value)
         setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
         setPropertyDouble("video-zoom", 0.0)
         setPropertyDouble("video-pan-x", 0.0)
@@ -705,7 +714,93 @@ class Player(private val app: App) {
     ask { command("seek", seconds.toString(), "relative+exact") }
   }
 
-  fun setSpeed(speed: Double) = ask { setPropertyDouble("speed", speed) }
+  fun setSpeed(speed: Double) {
+    _speed.value = speed
+    ask { setPropertyDouble("speed", speed) }
+  }
+
+  // Line by line
+
+  private val lines get() = (script.state.value as? Script.State.Read)?.lines.orEmpty()
+  private val linesLater get() = (subtitleDelay.value * 1000).toLong()
+
+  /** The line that is said at this time, or was said last. */
+  fun lineAt(positionMs: Long) = lines.getOrNull(Lines.at(lines, positionMs - linesLater))
+
+  /** To the next line, or the one before. */
+  fun line(step: Int) {
+    val all = lines
+    if (all.isEmpty()) return ask { command("sub-seek", step.toString()) }
+    val here = Lines.at(all, positionMs.value - linesLater + 50)
+    val to = all.getOrNull((here + step).coerceAtLeast(0)) ?: return
+    val repeating = _loop.value.toMs != null
+    if (repeating) loop(to.startMs + linesLater, to.endMs + linesLater) else seekTo(to.startMs + linesLater)
+  }
+
+  /** Again and again, until it is understood. */
+  fun repeatLine() {
+    if (_loop.value.toMs != null) {
+      _loop.value = Loop()
+      return applyLoop()
+    }
+    val line = lineAt(positionMs.value) ?: return
+    // A little more than the subtitles' time, which often cuts off the last word
+    loop(line.startMs + linesLater, line.endMs + linesLater + 200)
+    setPaused(false)
+  }
+
+  fun showSubtitles(on: Boolean) = ask { setPropertyBoolean("sub-visibility", on) }
+
+  // Where nobody speaks
+
+  private var listening: Job? = null
+
+  private fun listen(on: Boolean) {
+    listening?.cancel()
+    if (!on) return ask { setPropertyDouble("speed", _speed.value) }
+    listening = scope.launch {
+      val quiet = Quiet()
+      var fast = false
+      while (true) {
+        delay(60)
+        if (paused.value || !_loaded.value) continue
+        ask {
+          val level = Quiet.level(getPropertyString("af-metadata/${Sound.EAR}/by-key/lavfi.astats.Overall.RMS_level")) ?: return@ask
+          val now = quiet.hears(level, SystemClock.elapsedRealtime())
+          if (now != fast) {
+            fast = now
+            setPropertyDouble("speed", if (now) maxOf(_speed.value, 1.0) * IN_SILENCE else _speed.value)
+          }
+        }
+      }
+    }
+  }
+
+  // Places to come back to
+
+  fun mark(atMs: Long, note: String = "") {
+    val key = _video.value?.key ?: return
+    app.marks.change { all -> all + (key to all[key].orEmpty().with(Mark(atMs, note))) }
+  }
+
+  fun unmark(mark: Mark) {
+    val key = _video.value?.key ?: return
+    app.marks.change { all -> all + (key to all[key].orEmpty() - mark) }
+  }
+
+  /** Makes a video of its own out of the part that is repeated. */
+  fun cutClip(done: (Boolean) -> Unit) {
+    val video = _video.value ?: return
+    val from = _loop.value.fromMs ?: return
+    val to = _loop.value.toMs ?: return
+    scope.launch {
+      val name = Pictures.nameFor(video.title, from).removeSuffix(".jpg") + ".mp4"
+      val fine = withContext(Dispatchers.IO) {
+        runCatching { Clips.cut(app, video, from, to, name) }.onFailure { Log.w(TAG, "the clip can't be cut", it) }.isSuccess
+      }
+      done(fine)
+    }
+  }
 
   // Sound and subtitles
 
@@ -749,7 +844,7 @@ class Player(private val app: App) {
     ask { setPropertyString("sid", "no") }
   }
 
-  private fun setSound(voices: Voices, even: Boolean) = ask { setPropertyString("af", Sound.filters(voices, even)) }
+  private fun setSound(voices: Voices, even: Boolean, listen: Boolean) = ask { setPropertyString("af", Sound.filters(voices, even, listen)) }
 
   private fun setDecoding(how: Decoding) = ask {
     // The engine goes over to software by itself where the chip can't
@@ -816,7 +911,7 @@ class Player(private val app: App) {
         subtitles = if (helping) "no" else getPropertyString("sid")?.takeIf { it != "auto" },
         subtitleFile = file,
         secondSubtitles = getPropertyString("secondary-sid")?.takeIf { it != "no" && it != "auto" },
-        speed = getPropertyDouble("speed") ?: 1.0,
+        speed = _speed.value,
         subtitleDelay = getPropertyDouble("sub-delay") ?: 0.0,
       )
       app.seen.change { all -> all.with(video.key, seen) }
@@ -847,6 +942,7 @@ class Player(private val app: App) {
     private const val TAG = "Mira"
     private const val DAY = 24 * 60 * 60 * 1000L
     private const val FADE_MS = 12_000L
+    private const val IN_SILENCE = 4.0
 
     /** Two days are enough to forget. In the first minute and a half there is nothing to forget yet. */
     fun awaySince(seen: Seen, now: Long): Away? {

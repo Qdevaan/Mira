@@ -1,6 +1,9 @@
 package com.mira.player.ui
 
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,11 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
 import com.mira.player.BuildConfig
+import com.mira.player.data.Backup
 import com.mira.player.data.Decoding
 import com.mira.player.data.Library
 import com.mira.player.data.Settings
@@ -26,6 +31,9 @@ import com.mira.player.player.Goes
 import com.mira.player.player.Heading
 import com.mira.player.player.OnOff
 import com.mira.player.player.OneOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One short page. What belongs to a video is set while watching it. */
 @Composable
@@ -33,6 +41,22 @@ fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Uni
   val context = LocalContext.current
   val settings by App.app.settings.flow.collectAsState()
   fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
+  val scope = rememberCoroutineScope()
+
+  fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+  val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
+    if (to != null) scope.launch {
+      val fine = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(App.app.backup().text().toByteArray()) } }.isSuccess }
+      tell(if (fine) "The backup is saved" else "The backup can't be written there")
+    }
+  }
+  val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
+    if (from != null) scope.launch {
+      val old = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { Backup.read(it.readBytes().decodeToString()) } }.getOrNull() }
+      if (old != null) App.app.bringBack(old)
+      tell(if (old != null) "Everything is back" else "This is no backup of Mira")
+    }
+  }
 
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
     PageTitle("Settings", onBack)
@@ -72,6 +96,10 @@ fun SettingsPage(onBack: () -> Unit, onPrivate: () -> Unit, onCleanUp: () -> Uni
         if (Library.mayReadAllFiles()) "Allowed" else "Android calls this “access to all files”",
       ) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
     }
+
+    Heading("Backup")
+    Goes("Save a backup", "Where you were in your videos, bookmarks and settings. Not the videos") { save.launch("Mira backup.json") }
+    Goes("Bring one back", "Adds to what is here") { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
 
     Text(
       "Mira ${BuildConfig.VERSION_NAME}\nPlays with mpv and FFmpeg. Free software under the GNU GPL, version 3.",
