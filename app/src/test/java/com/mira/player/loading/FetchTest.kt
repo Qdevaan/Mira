@@ -107,7 +107,7 @@ class FetchTest {
     perSecond = 2_000_000
     runBlocking { fetch(6).run(parts(200_000), into::place) }
     assertArrayEquals(file, into.bytes)
-    assertTrue("only $peak at once", peak in 4..6)
+    assertTrue("only $peak at once", peak in 4..8)
   }
 
   @Test

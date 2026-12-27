@@ -34,7 +34,7 @@ class TokensTest {
     nowhere("Corners", """RoundedCornerShape|CircleShape|MaterialTheme\.shapes""")
     // The light beside the picture is part of the video, and only there when it is turned on
     nowhere("Gradients", """Brush\.|\.blur\(|\.shadow\(""", but = setOf("Glow.kt"))
-    nowhere("Icons", """Icons\.|R\.drawable\.(?!ic_(play|pause|back|on)\b)""")
+    nowhere("Icons", """Icons\.|R\.drawable\.(?!ic_(play|pause|back|on|download)\b)""")
   }
 
   @Test

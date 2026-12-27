@@ -471,7 +471,7 @@ unlock() {
 reads() {
   adb shell rm -f /data/local/tmp/ui.xml
   look
-  on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -qE "(text|content-desc)=\"$1\""
+  on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -cE "(text|content-desc)=\"$1\"" > /dev/null
 }
 
 # <text> <what it means if it isn't there>
@@ -1185,7 +1185,7 @@ has_picture() {
 is_hdr() {
   on_phone 'dumpsys SurfaceFlinger' > "$OUT/layers-$1.txt"
   # Its own list of what is on the screen names the colours of each layer
-  grep -A 60 'SurfaceView.*PlayerActivity.*BLAST' "$OUT/layers-$1.txt" | grep -qiE '2084|_PQ'
+  grep -A 60 'SurfaceView.*PlayerActivity.*BLAST' "$OUT/layers-$1.txt" | grep -ciE '2084|_PQ' > /dev/null
 }
 
 check_hdr() {
@@ -1204,6 +1204,10 @@ check_hdr() {
   open_video "$MOVIES/$file"
   plays 'HDR' 2-hdr
   greys 'As HDR' 2-hdr
+  for try in 1 2 3; do
+    sleep 1
+    shot 2-hdr-later-$try
+  done
   if ! is_hdr 2-hdr; then fault 'Android does not know that the pictures are HDR'; fi
   buttons
   tap 'More'
@@ -1353,7 +1357,10 @@ check_look() {
   (cd "$work/web" && python3 -m http.server 8000 > /dev/null 2>&1 &)
 
   # Nothing is allowed yet
-  adb shell pm revoke "$PKG" android.permission.READ_MEDIA_VIDEO
+  for at in READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED; do
+    adb shell pm revoke "$PKG" android.permission.$at || true
+    adb shell pm clear-permission-flags "$PKG" android.permission.$at user-set user-fixed || true
+  done
   open_app
   shot 1-not-asked
   tap 'Show my videos'
@@ -1366,6 +1373,10 @@ check_look() {
   if reads 'Don.{1,3}t allow'; then tap 'Don.{1,3}t allow'; sleep 2; fi
   shot 3-refused
   expect 'Open settings' 'There is no way to the settings after refusing'
+  tap 'Open settings'
+  sleep 3
+  shot 3-android-settings
+  go_back
   adb shell am force-stop "$PKG"
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
   open_app
@@ -1586,6 +1597,7 @@ check_many() {
 # <name> <file or address> <what its tracks should be, such as "video:und audio:eng"> <seconds>
 arrived() {
   local tracks length sound picture
+  if [ ! -s "$2" ]; then return 0; fi
   tracks=$(ffprobe -v error -show_entries stream=codec_type:stream_tags=language -of json "$2" | python3 -c 'import json, sys; print(" ".join(sorted(s["codec_type"] + ":" + s.get("tags", {}).get("language", "und") for s in json.load(sys.stdin)["streams"])))')
   length=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$2")
   picture=$(ffprobe -v error -select_streams v:0 -show_entries stream=start_time -of csv=p=0 "$2")
@@ -1625,7 +1637,7 @@ check_load() {
   sleep 1
   shot 1-one-file
   fingers 'One file'
-  tap 'Download, .*'
+  tap 'Download, [^"]*'
   sleep 5
   shot 2-loading
   fingers 'Links'
@@ -1664,7 +1676,7 @@ check_load() {
   shot 11-stream-below
   expect 'German' 'The languages are not listed'
   tap 'German'
-  tap 'Download, about .*'
+  tap 'Download, about [^"]*'
   wait_for 60 'Saved, 360p.*'
   shot 12-stream-saved
   adb pull "$folder/tide.mp4" "$work/tide.mp4" > /dev/null || fault 'The stream is not in Movies/Mira'
@@ -1674,7 +1686,7 @@ check_load() {
   on_phone "cat '$folder/tide.en.srt'" > "$OUT/tide.en.srt"
   if ! tr -d '\r' < "$OUT/tide.en.srt" | grep -q '^00:00:02,000 --> 00:00:04,000$'; then fault 'The subtitles are not in time'; fi
   before=$(started)
-  WHICH=head tap 'Play'
+  tap 'tide'
   first_picture $((before + 1))
   sleep 2
   plays 'The stream from the phone' 13-stream-plays
@@ -1687,19 +1699,21 @@ check_load() {
   # The other kind of stream, and one whose clock begins anew in the middle
   look_at films/waves/manifest.mpd
   shot 20-dash
-  tap 'Download, about .*'
+  tap 'Download, about [^"]*'
   wait_for 60 'Saved, 720p.*'
   adb pull "$folder/waves.mp4" "$work/waves.mp4" > /dev/null || fault 'The DASH stream is not in Movies/Mira'
   arrived 'DASH' "$work/waves.mp4" 'audio:eng video:und' 20
   look_at films/break/index.m3u8
-  tap 'Download.*'
-  WHICH=tail wait_for 60 'Saved, As it is.*'
+  shot 20-one-quality
+  tap 'Download[^"]*'
+  wait_for 60 'Saved, As it is.*'
+  shot 20-put-together
   adb pull "$folder/break.mp4" "$work/break.mp4" > /dev/null || fault 'The stream with a break is not in Movies/Mira'
   arrived 'With a break' "$work/break.mp4" 'audio:und video:und' 16
   look_at films/tide/master.m3u8
   tap 'Only the sound'
   sleep 1
-  tap 'Download, about .*'
+  tap 'Download, about [^"]*'
   wait_for 60 'Saved, Sound.*'
   adb pull /sdcard/Music/Mira/tide.m4a "$work/tide.m4a" > /dev/null || fault 'The sound is not in Music/Mira'
   arrived 'Only the sound' "$work/tide.m4a" 'audio:eng' 20

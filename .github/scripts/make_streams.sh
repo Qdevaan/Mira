@@ -17,7 +17,8 @@ done
 for sound in en:330 de:440; do
   list -f lavfi -i "sine=f=${sound#*:}:d=20" -c:a aac -f hls -hls_time 4 -hls_playlist_type vod -hls_segment_filename "$to/films/tide/${sound%:*}-%d.ts" "$to/films/tide/${sound%:*}.m3u8"
 done
-start=$(ffprobe -v error -show_entries format=start_time -of csv=p=0 "$to/films/tide/v360-0.ts")
+# The sound begins first, by the time that one picture needs to be put in order
+start=$(ffprobe -v error -show_entries format=start_time -of csv=p=0 "$to/films/tide/en-0.ts")
 clock=$(python3 -c "print(round($start * 90000))")
 printf 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:%s,LOCAL:00:00:00.000\n\n00:00:02.000 --> 00:00:04.000\nThe tide is coming in.\n' "$clock" > "$to/films/tide/sub-0.vtt"
 printf 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:%s,LOCAL:00:00:00.000\n\n00:00:12.000 --> 00:00:15.000\nAnd going out again.\n' "$clock" > "$to/films/tide/sub-1.vtt"

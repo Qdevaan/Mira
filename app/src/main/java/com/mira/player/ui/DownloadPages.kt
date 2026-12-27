@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.mira.player.App
 import com.mira.player.BuildConfig
 import com.mira.player.data.Codec
+import com.mira.player.data.Names
 import com.mira.player.data.Offering
 import com.mira.player.data.Rendition
 import com.mira.player.loading.Download
@@ -132,7 +133,7 @@ internal fun DownloadRow(one: Download, now: Downloads.Now?, onOpen: () -> Unit,
   ) {
     Row(Modifier.fillMaxWidth().heightIn(min = Size.touch), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f).padding(end = Space.s)) {
-        Text(one.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(remember(one.name) { Names.of(one.name).label }, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(said, style = Type.caption, color = if (one.stage == Stage.FAILED) colours.error else colours.muted)
       }
       when (one.stage) {

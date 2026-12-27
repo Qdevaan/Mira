@@ -60,7 +60,7 @@ internal fun LinkPage(seen: Map<String, Seen>, onBack: () -> Unit, onPlay: (Vide
   var held by remember { mutableStateOf<Video?>(null) }
   val first = remember { FocusRequester() }
   // Somebody who comes back to a list wants to see it, and not the keyboard over it
-  LaunchedEffect(Unit) { if (recent.isEmpty()) first.requestFocus() }
+  LaunchedEffect(Unit) { if (recent.isEmpty() && App.app.downloads.all.value.isEmpty() && App.app.wanted.value == null) first.requestFocus() }
 
   val wanted by App.app.wanted.collectAsState()
   val downloads by App.app.downloads.all.collectAsState()

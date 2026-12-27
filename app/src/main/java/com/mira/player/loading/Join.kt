@@ -104,7 +104,9 @@ internal object Join {
         if (picture && pictures > 0) continue
         val name = "$number " + if (picture) "picture ${pictures++}" else "sound ${sounds.size}"
         if (!started) {
-          if (reel.language != null) runCatching { format.setString(MediaFormat.KEY_LANGUAGE, Locale.forLanguageTag(reel.language).isO3Language) }
+          // Without one, Android calls everything English
+          val language = reel.language?.let { runCatching { Locale.forLanguageTag(it).isO3Language }.getOrNull() }?.ifEmpty { null }
+          if (language != null || !format.containsKey(MediaFormat.KEY_LANGUAGE)) format.setString(MediaFormat.KEY_LANGUAGE, language ?: "und")
           tracks[name] = writer.addTrack(format)
         }
         mine[i] = tracks[name] ?: continue
