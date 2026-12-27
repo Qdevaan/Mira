@@ -94,7 +94,7 @@ fun ContinueCard(video: Video, seen: Seen, width: Dp, onHold: () -> Unit, onPlay
       Progress(seen.part, Modifier.align(Alignment.BottomStart))
     }
     Text(video.title, Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(if (seen.begun) left(seen.durationMs - seen.positionMs) else "Watch later", Modifier.padding(start = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(left(seen.durationMs - seen.positionMs), Modifier.padding(start = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

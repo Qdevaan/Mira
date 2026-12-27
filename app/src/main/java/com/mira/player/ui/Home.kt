@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -174,11 +175,12 @@ private fun Start(
   val shows = remember(videos) { Shows.of(videos) }
   val folders = remember(videos) { Library.folders(videos) }
   val later by App.app.later.flow.collectAsState()
-  val goOn = remember(videos, seen, later) {
-    val all = videos.distinctBy { it.key }
-    val begun = all.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
-    // What one wants to see comes after what one has begun
-    begun + later.mapNotNull { key -> all.firstOrNull { it.key == key } }.filter { it !in begun && seen[it.key]?.done != true }
+  val goOn = remember(videos, seen) {
+    videos.distinctBy { it.key }.filter { seen[it.key]?.begun == true }.sortedByDescending { seen.getValue(it.key).at }.take(10)
+  }
+  // Once begun, a video moves up to the ones to continue
+  val wanted = remember(videos, seen, later) {
+    later.mapNotNull { key -> videos.firstOrNull { it.key == key } }.filter { seen[it.key]?.begun != true && seen[it.key]?.done != true }
   }
   val found = remember(videos, asked) { Library.search(videos, asked) }
 
@@ -208,10 +210,22 @@ private fun Start(
     if (goOn.isNotEmpty()) {
       whole("continue") {
         Column {
-          Section(if (goOn.any { seen[it.key]?.begun == true }) "Continue watching" else "Watch later")
+          Section("Continue watching")
           LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(goOn, { it.address }) { video ->
-              ContinueCard(video, seen[video.key] ?: Seen(), if (goOn.size == 1) 340.dp else 290.dp, { onHold(video) }) { onPlay(video, queueOf(video)) }
+              ContinueCard(video, seen.getValue(video.key), if (goOn.size == 1) 340.dp else 290.dp, { onHold(video) }) { onPlay(video, queueOf(video)) }
+            }
+          }
+        }
+      }
+    }
+    if (wanted.isNotEmpty()) {
+      whole("later") {
+        Column {
+          Section("Watch later")
+          LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(wanted, { it.address }) { video ->
+              Box(Modifier.width(210.dp)) { VideoCard(video, null, onHold = { onHold(video) }) { onPlay(video, queueOf(video)) } }
             }
           }
         }
