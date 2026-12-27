@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -11,69 +12,62 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CropFree
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.mira.player.App
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Voices
+import com.mira.player.ui.Choice
+import com.mira.player.ui.Glyphs
+import com.mira.player.ui.Goes
+import com.mira.player.ui.Heading
+import com.mira.player.ui.MoreOrLess
+import com.mira.player.ui.Motion
+import com.mira.player.ui.Note
+import com.mira.player.ui.OnOff
+import com.mira.player.ui.OneOf
+import com.mira.player.ui.Over
+import com.mira.player.ui.RowBones
+import com.mira.player.ui.Size as Sizes
+import com.mira.player.ui.Space
+import com.mira.player.ui.Tap
+import com.mira.player.ui.Tile
+import com.mira.player.ui.Type
 import com.mira.player.ui.clock
+import com.mira.player.ui.colours
 import com.mira.player.ui.times
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -101,129 +95,35 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, content:
   BackHandler(open != null) { onBack?.invoke() ?: onClose() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val lying = maxWidth > maxHeight
-    AnimatedVisibility(open != null, enter = fadeIn(), exit = fadeOut()) {
-      Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures { onClose() } })
+    AnimatedVisibility(open != null, enter = fadeIn(tween(Motion.NORMAL)), exit = fadeOut(tween(Motion.QUICK))) {
+      Box(Modifier.fillMaxSize().background(Over.shade).pointerInput(Unit) { detectTapGestures { onClose() } })
     }
     AnimatedVisibility(
       open != null,
       Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter),
-      enter = if (lying) slideInHorizontally { it } else slideInVertically { it },
-      exit = if (lying) slideOutHorizontally { it } else slideOutVertically { it },
+      enter = if (lying) slideInHorizontally(tween(Motion.NORMAL)) { it } else slideInVertically(tween(Motion.NORMAL)) { it },
+      exit = if (lying) slideOutHorizontally(tween(Motion.NORMAL)) { it } else slideOutVertically(tween(Motion.NORMAL)) { it },
     ) {
-      val form = if (lying) Modifier.fillMaxHeight().padding(10.dp).width(380.dp) else Modifier.fillMaxWidth().padding(10.dp).heightIn(max = maxHeight * 0.7f)
+      val form = if (lying) Modifier.fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.7f)
       Column(
-        form.clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f))
+        form.background(colours.raised)
           // Not through to the video
-          .pointerInput(Unit) { detectTapGestures { } },
+          .pointerInput(Unit) { detectTapGestures { } }
+          .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).then(if (lying) Modifier.width(Sizes.panel) else Modifier),
       ) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (onBack != null) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-          } else {
-            Spacer(Modifier.width(12.dp))
-          }
-          Text(shown?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-          IconButton(onClose) { Icon(Icons.Rounded.Close, "Close") }
+        Row(Modifier.fillMaxWidth().padding(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+          if (onBack != null) Tap(Glyphs.Back, "Back", onClick = onBack) else Spacer(Modifier.width(Space.m))
+          Text(shown?.title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
+          Tap(Glyphs.Close, "Close", onClick = onClose)
         }
         if (shown == Panel.SAID) {
           // A long list, which scrolls by itself
-          Column(Modifier.padding(bottom = 10.dp).imePadding()) { content(Panel.SAID) }
+          Column(Modifier.imePadding()) { content(Panel.SAID) }
         } else {
-          Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+          Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l).navigationBarsPadding()) {
             shown?.let { content(it) }
           }
         }
-      }
-    }
-  }
-}
-
-@Composable
-fun Heading(text: String) {
-  Text(
-    text,
-    Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp),
-    style = MaterialTheme.typography.labelLarge,
-    color = MaterialTheme.colorScheme.primary,
-  )
-}
-
-@Composable
-fun Choice(title: String, detail: String = "", chosen: Boolean, onChoose: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).selectable(chosen, role = Role.RadioButton, onClick = onChoose)
-      .background(if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
-      .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (chosen) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
-  }
-}
-
-@Composable
-fun OnOff(title: String, detail: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange)
-      .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-      Text(title)
-      if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Switch(on, null)
-  }
-}
-
-@Composable
-fun Goes(title: String, detail: String = "", icon: ImageVector? = null, onClick: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (icon != null) Icon(icon, null, Modifier.padding(end = 14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.weight(1f)) {
-      Text(title)
-      if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
-}
-
-@Composable
-fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, Modifier.weight(1f))
-    IconButton(onLess) { Icon(Icons.Rounded.Remove, "Less: $title") }
-    Text(value, Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-    IconButton(onMore) { Icon(Icons.Rounded.Add, "More: $title") }
-  }
-}
-
-/** A few short answers side by side. */
-@Composable
-fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
-  Row(
-    modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp),
-    horizontalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    answers.forEach { (answer, text) ->
-      val on = answer == chosen
-      Box(
-        Modifier.weight(1f).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
-          .selectable(on, role = Role.RadioButton) { onChoose(answer) }.heightIn(min = 38.dp).padding(horizontal = 4.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text,
-          color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-        )
       }
     }
   }
@@ -245,7 +145,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     }
   }
 
-  OneOf(listOf(false to "Subtitles", true to "Sound"), sound, Modifier.padding(vertical = 8.dp)) { sound = it }
+  OneOf(listOf(false to "Subtitles", true to "Sound"), sound) { sound = it }
   if (!sound) {
     val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES }
     val chosen = subtitles.firstOrNull { it.selected && help == null }
@@ -289,12 +189,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     OneOf(listOf(Voices.OFF to "Off", Voices.CLEARER to "Clearer", Voices.MUCH_CLEARER to "Much"), settings.voices) { voices ->
       player.settings { it.copy(voices = voices) }
     }
-    Text(
-      "Speech gets louder than music and noise.",
-      Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Note("Speech gets louder than music and noise.")
     OnOff("Even volume", "Quiet scenes louder, loud ones quieter", settings.evenVolume) { on -> player.settings { it.copy(evenVolume = on) } }
     OnOff("Skip silence", "Goes four times as fast where nothing is to be heard", settings.skipSilence) { on -> player.settings { it.copy(skipSilence = on) } }
     Heading(if (bluetooth) "Timing with Bluetooth" else "Timing")
@@ -307,10 +202,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
       if (late == 0) "In time" else if (late > 0) "Sound comes later" else "Sound comes earlier",
       if (late == 0) "0 s" else String.format(Locale.ROOT, "%+.2f s", late / 1000.0), { shift(-50) }, { shift(50) },
     )
-    Text(
-      "Lips and voices don't fit? Tap − if the sound is late. It is remembered${if (bluetooth) " for Bluetooth" else ""}.",
-      Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Note("Lips and voices don't fit? Tap − if the sound is late. It is remembered${if (bluetooth) " for Bluetooth" else ""}.")
   }
 }
 
@@ -330,11 +222,11 @@ fun More(
   val chapters by player.chapters.collectAsState()
   val video by player.video.collectAsState()
 
-  Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Tile(Icons.Rounded.Lock, "Lock", Modifier.weight(1f), onClick = onLock)
-    Tile(Icons.Rounded.ScreenRotation, "Rotate", Modifier.weight(1f), onClick = onRotate)
-    if (onFloat != null) Tile(Icons.Rounded.PictureInPictureAlt, "Float", Modifier.weight(1f), onClick = onFloat)
-    Tile(Icons.Rounded.CropFree, "Fill", Modifier.weight(1f), on = filled, onClick = onFill)
+  Row(Modifier.padding(horizontal = Space.s)) {
+    Tile(Glyphs.Lock, "Lock", Modifier.weight(1f), onClick = onLock)
+    Tile(Glyphs.Rotate, "Rotate", Modifier.weight(1f), onClick = onRotate)
+    if (onFloat != null) Tile(Glyphs.Float, "Float", Modifier.weight(1f), onClick = onFloat)
+    Tile(Glyphs.Fill, "Fill", Modifier.weight(1f), on = filled, onClick = onFill)
   }
   MoreTiles(player, onOpen)
   Heading("Speed")
@@ -368,25 +260,13 @@ fun ChapterList(player: Player, onDone: () -> Unit) {
 @Composable
 fun Details(player: Player) {
   // Once: these don't change while one reads them
-  val details by produceState(emptyList<Pair<String, String>>()) { value = player.details() }
-  details.forEach { (name, value) ->
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-      Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  val details by produceState<List<Pair<String, String>>?>(null) { value = player.details() }
+  if (details == null) RowBones(5, picture = false)
+  if (details?.isEmpty() == true) Note("Nothing is known of this video yet.")
+  details?.forEach { (name, value) ->
+    Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
+      Text(name, style = Type.caption, color = colours.muted)
       Text(value)
     }
-  }
-}
-
-@Composable
-fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
-  Column(
-    modifier.clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-      .clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    val color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Icon(icon, null, Modifier.size(24.dp), tint = color)
-    Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
   }
 }

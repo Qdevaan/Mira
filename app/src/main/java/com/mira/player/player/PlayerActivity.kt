@@ -27,6 +27,7 @@ import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,14 +50,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mira.player.App
 import com.mira.player.R
+import com.mira.player.data.Links
 import com.mira.player.ui.MiraTheme
+import com.mira.player.ui.rememberPalette
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 
 class PlayerActivity : ComponentActivity(), Frame {
   private val player get() = App.app.player
@@ -142,7 +145,7 @@ class PlayerActivity : ComponentActivity(), Frame {
     listening = true
 
     setContent {
-      MiraTheme(dark = true) {
+      MiraTheme(rememberPalette(video = true)) {
         PlayerScreen(player, this) {
           // Android shows a new window only once everything in it is drawn, and the engine can't draw yet. So the window comes first
           var shown by remember { mutableStateOf(false) }
@@ -162,6 +165,8 @@ class PlayerActivity : ComponentActivity(), Frame {
       if (!turnedByHand && !small) turnFor(aspect)
     }.launchIn(lifecycleScope)
     player.video.onEach { video ->
+      // Stopped from the bar in the app, while this is the small window
+      if (video == null && !isFinishing) return@onEach finish()
       val flag = WindowManager.LayoutParams.FLAG_SECURE
       if (video?.hidden == true) window.addFlags(flag) else window.clearFlags(flag)
     }.launchIn(lifecycleScope)
@@ -199,10 +204,11 @@ class PlayerActivity : ComponentActivity(), Frame {
     val uri: Uri? = when (intent.action) {
       Intent.ACTION_VIEW -> intent.data
       Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> LINK.find(text)?.value?.let(Uri::parse) }
+        ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)?.let(Uri::parse)
       else -> null
     }
-    if (uri != null) player.play(App.app.library.outside(uri))
+    if (uri != null) player.play(if (uri.scheme == "content" || uri.scheme == "file") App.app.library.outside(uri) else App.app.link(uri.toString()))
+    if (uri == null && intent.action == Intent.ACTION_SEND) Toast.makeText(this, "There is no link in what you shared", Toast.LENGTH_LONG).show()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -276,13 +282,18 @@ class PlayerActivity : ComponentActivity(), Frame {
 
   /** At once, and not when Android cleans up. By then the next video may be playing. */
   override fun finish() {
-    player.stopFor(this)
+    leave()
     super.finish()
+  }
+
+  /** What one only listens to goes on. The bar in the app then shows it, and leads back here. */
+  private fun leave() {
+    if (player.isFor(this) && player.soundOnly.value && player.loaded.value && player.video.value?.hidden != true) player.belongsTo(App.app) else player.stopFor(this)
   }
 
   override fun onDestroy() {
     if (listening) unregisterReceiver(pressed)
-    if (isFinishing) player.stopFor(this)
+    if (isFinishing) leave()
     super.onDestroy()
   }
 
@@ -304,6 +315,5 @@ class PlayerActivity : ComponentActivity(), Frame {
   private companion object {
     const val ACTION = "com.mira.player.FLOATING"
     const val DOES = "does"
-    val LINK = Regex("""https?://\S+""")
   }
 }

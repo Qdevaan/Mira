@@ -128,6 +128,11 @@ class Player(private val app: App) {
     .stateIn(scope, SharingStarted.Eagerly, 0L)
   val durationMs: StateFlow<Long> = mpv.propFlow<Double>("duration").map { ms(it) }.stateIn(scope, SharingStarted.Eagerly, 0L)
 
+  /** Until where a video is already here. Null for what lies on the phone. */
+  val loadedMs: StateFlow<Long?> = combine(mpv.propFlow<Double>("demuxer-cache-time").sample(500), _video) { until, video ->
+    if (video?.streamed == true) ms(until) else null
+  }.stateIn(scope, SharingStarted.Eagerly, null)
+
   /** What was cut off of the picture, as "width x height + x + y". */
   private val _crop = MutableStateFlow<String?>(null)
   val crop: StateFlow<String?> = _crop.asStateFlow()
@@ -1051,7 +1056,7 @@ class Player(private val app: App) {
   }
 
   private fun setLook(look: SubtitleLook) {
-    val position = if (raised) minOf(look.position, 78) else look.position
+    val position = if (raised) minOf(look.position, 70) else look.position
     val comfort = app.settings.now.comfort
     ask {
       setPropertyDouble("sub-scale", look.scale)

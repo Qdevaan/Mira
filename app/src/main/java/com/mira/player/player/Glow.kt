@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -23,8 +22,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import kotlinx.coroutines.delay
+import com.mira.player.ui.Over
+import com.mira.player.ui.size
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private const val WIDE = 24
 private const val HIGH = 14
@@ -106,7 +107,7 @@ fun Glow(aspect: Float, screen: IntSize, playing: Boolean, copy: suspend (Rect, 
   }
 }
 
-private val DARKER = listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.35f))
+private val DARKER = listOf(Over.ground.copy(alpha = 0.88f), Over.ground.copy(alpha = 0.35f))
 
 /** Mirrored, so that the colours meet the picture where they come from. */
 private fun DrawScope.beside(light: ImageBitmap, from: IntOffset, part: IntSize, to: IntOffset, size: IntSize, sideways: Boolean) {

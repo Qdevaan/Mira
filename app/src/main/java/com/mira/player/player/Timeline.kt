@@ -4,9 +4,9 @@ import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,33 +17,37 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.mira.player.ui.Motion
+import com.mira.player.ui.Over
+import com.mira.player.ui.Radius
+import com.mira.player.ui.Size as Sizes
+import com.mira.player.ui.Space
+import com.mira.player.ui.Type
 import com.mira.player.ui.clock
+import com.mira.player.ui.colours
 
 /** A line in pieces, one for each chapter. */
 @Composable
@@ -52,19 +56,25 @@ fun Timeline(
   durationMs: Long,
   chapters: List<Chapter>,
   dragging: Boolean,
+  /** Until where it is already here, for what comes over the internet or from a PC. */
+  loadedMs: Long?,
   onDrag: (Long) -> Unit,
   onDrop: (Long) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val thickness by animateDpAsState(if (dragging) 10.dp else 5.dp, label = "thickness")
-  val knob by animateDpAsState(if (dragging) 22.dp else 14.dp, label = "knob")
-  val color = MaterialTheme.colorScheme.primary
+  val thickness by animateDpAsState(if (dragging) Sizes.progressHeld else Sizes.progress, tween(Motion.QUICK), label = "thickness")
+  val knob by animateDpAsState(if (dragging) Sizes.playheadHeld else Sizes.playhead, tween(Motion.QUICK), label = "playhead")
+  val color = colours.accent
+  val haptic = LocalHapticFeedback.current
+  // A finger feels where a chapter begins
+  val chapter = Chapter.at(chapters, positionMs)
+  LaunchedEffect(chapter) { if (dragging) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
   val duration by rememberUpdatedState(durationMs)
   val drag by rememberUpdatedState(onDrag)
   val drop by rememberUpdatedState(onDrop)
 
   Canvas(
-    modifier.fillMaxWidth().height(40.dp)
+    modifier.fillMaxWidth().height(Sizes.touch)
       .semantics {
         contentDescription = "Timeline"
         stateDescription = "${clock(positionMs)} of ${clock(durationMs)}"
@@ -97,20 +107,25 @@ fun Timeline(
   ) {
     val height = thickness.toPx()
     val top = (size.height - height) / 2
-    val gap = 3.dp.toPx()
-    val round = CornerRadius(height / 2)
+    val gap = Space.xs.toPx()
     val part = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val here = part * size.width
+    val loaded = if (loadedMs != null && durationMs > 0) (loadedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val starts = if (durationMs <= 0) listOf(0f) else
       (listOf(0f) + chapters.map { it.startMs.toFloat() / durationMs * size.width }.filter { it > gap * 2 && it < size.width - gap * 2 }).distinct().sorted()
     starts.forEachIndexed { index, from ->
       val to = (starts.getOrNull(index + 1)?.minus(gap)) ?: size.width
       if (to <= from) return@forEachIndexed
-      drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(from, top), Size(to - from, height), round)
+      drawRect(Over.rest, Offset(from, top), Size(to - from, height))
+      val ready = minOf(loaded * size.width, to)
+      if (ready > from) drawRect(Over.loaded, Offset(from, top), Size(ready - from, height))
       val done = minOf(here, to)
-      if (done > from) drawRoundRect(color, Offset(from, top), Size(done - from, height), round)
+      if (done > from) drawRect(color, Offset(from, top), Size(done - from, height))
     }
-    drawCircle(color, knob.toPx() / 2, Offset(here.coerceIn(knob.toPx() / 2, size.width - knob.toPx() / 2), size.height / 2))
+    // Upright, as where one cuts a film
+    val wide = Sizes.playheadWidth.toPx()
+    val tall = knob.toPx()
+    drawRect(color, Offset((here - wide / 2).coerceIn(0f, size.width - wide), (size.height - tall) / 2), Size(wide, tall))
   }
 }
 
@@ -119,11 +134,11 @@ fun Timeline(
 fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect: Float, atMs: Long, durationMs: Long, chapter: String?, modifier: Modifier = Modifier) {
   // Tall videos get a tall picture, but not one that covers the screen
   val shape = aspect.coerceIn(0.5f, 2.4f)
-  val height: Dp = if (shape < 1f) 150.dp else 108.dp
+  val height: Dp = if (shape < 1f) Sizes.previewTall else Sizes.preview
   val width: Dp = height * shape
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val part = if (durationMs > 0) (atMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val place = (maxWidth * part - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
+    val place = (maxWidth * part - width / 2).coerceIn(Dp.Hairline, (maxWidth - width).coerceAtLeast(Dp.Hairline))
     Column(
       Modifier.offset(x = place).width(width).alpha(if (visible) 1f else 0f),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,16 +166,15 @@ fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect
             }
           }
         },
-        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(RoundedCornerShape(14.dp))
-          .border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art),
       )
       Column(
-        Modifier.padding(top = 6.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
+        Modifier.padding(top = Space.xs).background(Over.bar, Radius.art).padding(horizontal = Space.s, vertical = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Text(clock(atMs), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(clock(atMs), color = Over.text, style = Type.label.strong)
         if (chapter != null) {
-          Text(chapter, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(chapter, color = Over.muted, style = Type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
     }

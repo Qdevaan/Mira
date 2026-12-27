@@ -5,7 +5,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.unit.dp
+import com.mira.player.ui.Size
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -32,7 +32,7 @@ private enum class Doing { NOTHING_YET, HOLDING, BRIGHTNESS, VOLUME, MOVING, ZOO
 private const val BETWEEN_TAPS_MS = 280L
 
 /** Along these edges a swipe belongs to Android. */
-private val EDGE = 28.dp
+private val EDGE = Size.edge
 
 internal suspend fun PointerInputScope.videoTouches(on: () -> Touches) = coroutineScope {
   var lastTap = 0L

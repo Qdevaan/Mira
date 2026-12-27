@@ -14,14 +14,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -29,11 +21,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.mira.player.data.Line
+import com.mira.player.ui.Glyphs
+import com.mira.player.ui.Over
+import com.mira.player.ui.Radius
+import com.mira.player.ui.Size
+import com.mira.player.ui.Space
+import com.mira.player.ui.Tap
+import com.mira.player.ui.Type
+import com.mira.player.ui.colours
 import java.text.BreakIterator
 
 /** The pieces of a line. Those that are words can be looked up. */
@@ -89,25 +87,23 @@ fun LineCard(line: Line, player: Player, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val loop by player.loop.collectAsState()
   Column(
-    modifier.widthIn(max = 640.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1A1C).copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 8.dp),
+    modifier.widthIn(max = Size.wide).clip(Radius.control).background(Over.bar).padding(horizontal = Space.m, vertical = Space.s),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterHorizontally)) {
+    FlowRow(horizontalArrangement = Arrangement.Center) {
       wordsOf(line.text).forEach { (piece, isWord) ->
         Text(
           piece,
-          Modifier.clip(RoundedCornerShape(10.dp)).then(if (isWord) Modifier.clickable(role = Role.Button) { lookUp(context, piece) } else Modifier)
-            .padding(horizontal = 5.dp, vertical = 6.dp),
-          color = Color.White, style = MaterialTheme.typography.titleLarge,
+          Modifier.clip(Radius.art).then(if (isWord) Modifier.clickable(role = Role.Button) { lookUp(context, piece) } else Modifier)
+            .padding(horizontal = Space.xs, vertical = Space.s),
+          color = Over.text, style = Type.title,
         )
       }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-      IconButton({ player.line(-1) }) { Icon(Icons.Rounded.SkipPrevious, "The line before", tint = Color.White) }
-      IconButton({ player.repeatLine() }) {
-        Icon(Icons.Rounded.Repeat, "Repeat this line", tint = if (loop.toMs != null) MaterialTheme.colorScheme.primary else Color.White)
-      }
-      IconButton({ player.line(1) }) { Icon(Icons.Rounded.SkipNext, "The next line", tint = Color.White) }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+      Tap(Glyphs.Previous, "The line before", tint = Over.text) { player.line(-1) }
+      Tap(Glyphs.Repeat, "Repeat this line", tint = if (loop.toMs != null) colours.accent else Over.muted) { player.repeatLine() }
+      Tap(Glyphs.Next, "The next line", tint = Over.text) { player.line(1) }
     }
   }
 }
