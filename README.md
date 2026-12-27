@@ -82,7 +82,8 @@ The signs of Instagram, TikTok, X, Facebook and Reddit belong to these companies
 Posters and descriptions come from [TVmaze](https://www.tvmaze.com) and [Wikipedia](https://en.wikipedia.org) (CC BY-SA), if you turn them on.
 
 The pictures above show [Tears of Steel](https://mango.blender.org), [Big Buck Bunny](https://peach.blender.org),
-[Elephants Dream](https://orange.blender.org) and [Sintel](https://durian.blender.org) by the Blender Foundation, licensed under
+[Elephants Dream](https://orange.blender.org), [Sintel](https://durian.blender.org) and
+[Caminandes](https://studio.blender.org/films/caminandes-1/) by the Blender Foundation, licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), Elephants Dream under [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/).
 
 ## Licence
