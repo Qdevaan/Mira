@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -84,22 +85,24 @@ class Hearing(private val app: App, private val player: Player, private val scop
       halt()
       stopped = null
     }.launchIn(scope)
-    // Where the last time ended
-    combine(player.tracks, player.loaded) { tracks, loaded -> tracks.firstOrNull { loaded && it.kind == TrackKind.SUBTITLES && it.selected }?.file }
-      .distinctUntilChanged().onEach { file ->
-        val folder = file?.let(::File)?.takeIf(::isOurs)?.parentFile ?: return@onEach
-        val video = player.video.value ?: return@onEach
-        if (stale) {
-          stale = false
-          player.showLines(folder.resolve(LINES), video, choose = false)
+    // Where the last time ended. When the tracks change meanwhile, such as when software takes over from the chip, it waits anew
+    scope.launch {
+      combine(player.tracks, player.loaded) { tracks, loaded -> tracks.firstOrNull { loaded && it.kind == TrackKind.SUBTITLES && it.selected }?.file }
+        .distinctUntilChanged().collectLatest { file ->
+          val folder = file?.let(::File)?.takeIf(::isOurs)?.parentFile ?: return@collectLatest
+          val video = player.video.value ?: return@collectLatest
+          if (stale) {
+            stale = false
+            player.showLines(folder.resolve(LINES), video, choose = false)
+          }
+          if (job?.isActive == true || stopped == folder.path) return@collectLatest
+          val spoken = withContext(Dispatchers.IO) { read(folder) } ?: return@collectLatest
+          // First the video has to get going
+          delay(5_000)
+          if (player.video.value?.address != video.address || job?.isActive == true || stopped == folder.path) return@collectLatest
+          if (!spoken.isWhole(video.length()) && has(model(spoken.how))) start(spoken.how, byHand = false)
         }
-        if (job?.isActive == true || stopped == folder.path) return@onEach
-        val spoken = withContext(Dispatchers.IO) { read(folder) }
-        // First the video has to get going
-        delay(5_000)
-        if (player.video.value !== video || job?.isActive == true || stopped == folder.path || player.tracks.value.none { it.selected && it.file == file }) return@onEach
-        if (spoken != null && !spoken.isWhole(video.length()) && has(model(spoken.how))) start(spoken.how, byHand = false)
-      }.launchIn(scope)
+    }
   }
 
   fun has(model: Model) = file(model).length() == model.bytes
