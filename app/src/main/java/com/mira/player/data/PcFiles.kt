@@ -1,6 +1,5 @@
 package com.mira.player.data
 
-import android.media.MediaDataSource
 import android.net.Uri
 import android.util.Log
 import java.io.IOException
@@ -46,21 +45,6 @@ class PcFile(private val pcs: Pcs, private val place: Place) : Bits {
   @Synchronized
   override fun close() {
     runCatching { file.close() }
-  }
-
-  /** For what Android itself does with videos. */
-  fun forAndroid(): MediaDataSource = object : MediaDataSource() {
-    override fun getSize() = this@PcFile.size
-
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int = try {
-      if (size == 0) 0 else read(position, size, buffer, offset).let { if (it == 0) -1 else it }
-    } catch (e: IOException) {
-      throw e
-    } catch (e: Exception) {
-      throw IOException(e)
-    }
-
-    override fun close() = this@PcFile.close()
   }
 }
 

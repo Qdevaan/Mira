@@ -49,7 +49,7 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
         scope.launch {
           val left = withContext(Dispatchers.IO) {
             videos.count { video ->
-              runCatching { if (video.hidden || video.loose) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
+              runCatching { if (video.hidden) App.app.vault.delete(video) else if (video.loose) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
             }
           }
           // Android only notices by itself what is deleted through it

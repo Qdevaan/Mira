@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.data.file
+import com.mira.player.data.forAndroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -59,10 +60,10 @@ object Thumbs {
     if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content" && !video.far) {
       runCatching { context.contentResolver.loadThumbnail(video.uri, size, null) }.getOrNull()?.let { return it }
     }
-    val onPc = App.app.pcs.file(video.uri)
+    val bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
     val reader = MediaMetadataRetriever()
     return try {
-      if (onPc != null) reader.setDataSource(onPc.forAndroid()) else reader.setDataSource(context, video.uri)
+      if (bits != null) reader.setDataSource(bits.forAndroid()) else reader.setDataSource(context, video.uri)
       val at = (video.durationMs * 1000 / 5).coerceAtMost(60_000_000)
       if (Build.VERSION.SDK_INT >= 27) {
         reader.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size.width, size.height)
@@ -71,7 +72,7 @@ object Thumbs {
       }
     } finally {
       reader.release()
-      onPc?.close()
+      bits?.close()
     }
   }
 }

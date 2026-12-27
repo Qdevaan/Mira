@@ -257,9 +257,11 @@ internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (V
   val looked by App.app.vault.looked.collectAsState()
   LaunchedEffect(Unit) { App.app.vault.refresh() }
   val videos by App.app.vault.videos.collectAsState()
+  val shut by App.app.vault.shut.collectAsState()
   Rows {
     whole("title") { PageTitle("Private videos", onBack) }
-    if (videos.isEmpty()) {
+    if (shut) whole("code") { NeedsCode() }
+    if (videos.isEmpty() && !shut) {
       whole("nothing") {
         when {
           !looked -> RowBones(3)
@@ -272,6 +274,6 @@ internal fun PrivatePage(seen: Map<String, Seen>, onBack: () -> Unit, onHold: (V
       }
     }
     items(videos, { it.address }) { VideoRow(it, seen[it.key], onHold = { onHold(it) }) { onPlay(it, videos) } }
-    if (videos.isNotEmpty()) whole("about") { Note("Hidden from your gallery and other apps, but not encrypted.") }
+    if (looked && !shut && Vault.mayMove(context)) whole("encryption") { Encryption() }
   }
 }

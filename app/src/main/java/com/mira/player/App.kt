@@ -72,7 +72,14 @@ class App : Application() {
     Kept(filesDir.resolve("collections.json"), MapSerializer(String.serializer(), ListSerializer(String.serializer())), emptyMap(), background)
   }
 
-  fun backup() = Backup(settings.now, seen.now, intros.now, marks.now, later.now, collections.now)
+  /** Without the private videos: the file may be passed on, and their names are in it. Not on the main thread. */
+  fun backup(): Backup {
+    val secret = vault.keys()
+    return Backup(
+      settings.now, seen.now - secret, intros.now, marks.now - secret, later.now - secret,
+      collections.now.mapValues { (_, inside) -> inside - secret }.filterValues { it.isNotEmpty() },
+    )
+  }
 
   fun bringBack(old: Backup) {
     settings.change { now -> old.settings.copy(subtitleKey = now.subtitleKey) }

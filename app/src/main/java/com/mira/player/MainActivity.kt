@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
       App.app.player
       delay(2_000)
       App.app.updating.lookBySelf()
+      // Goes on with encrypting, if the app was closed in the middle of it
+      App.app.vault.refresh()
     }
   }
 

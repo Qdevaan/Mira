@@ -43,5 +43,8 @@ data class Video(
 
   val tidy: Tidy by lazy(LazyThreadSafetyMode.PUBLICATION) { Names.of(name) }
 
+  /** For the notes that other programs can read. */
+  val named: String get() = if (hidden) "a private video" else name
+
   val title: String get() = tidy.label
 }

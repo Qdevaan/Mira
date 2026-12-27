@@ -1272,6 +1272,16 @@ check_pc() {
   shot 13-home
 }
 
+open_private() {
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  expect 'Search your videos' 'The app does not come back'
+  tap 'Settings'
+  sleep 1
+  tap 'Private videos'
+  sleep 3
+  unlock
+}
+
 check_private() {
   local film
   film=$(on_phone "ls /sdcard/Movies/Series/Blue.Planet.S01E03*")
@@ -1317,6 +1327,61 @@ check_private() {
   sleep 3
   if reads 'Blue Planet, episode 3'; then fault 'The private videos stay open after leaving the app'; fi
   unlock
+
+  # Encrypted: nobody can tell from the files what they are, and it plays nevertheless
+  local away='/sdcard/.Mira private' code tail
+  on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/before.txt" || true
+  tap 'Encrypt private videos'
+  sleep 2
+  look
+  code=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}[^"]*"' | head -1 | sed 's/&#10;/-/; s/text="//; s/"//')
+  if [ "${#code}" != 29 ]; then fault "There is no recovery code (${#code})"; fi
+  tail=${code: -4}
+  tap 'Encrypt'
+  sleep 1
+  if ! reads 'The last four characters'; then fault 'It encrypts although nobody has written the code down'; fi
+  tap 'The last four characters'
+  adb shell input text "$tail"
+  sleep 1
+  tap 'Encrypt'
+  sleep 8
+  expect 'Show the recovery code' 'The videos are not encrypted'
+  on_phone "ls -la '$away'" > "$OUT/encrypted.txt"
+  if ! grep -q 'closed$' "$OUT/encrypted.txt" || on_phone "ls '$away'" | grep -qE '^[0-9a-f-]{36}$|list.json'; then fault 'Something is still not encrypted'; fi
+  if on_phone "grep -rl 'Blue' '$away'" | grep -q .; then fault 'The name can be read in the private folder'; fi
+  tap 'Blue Planet, episode 3'
+  sleep 6
+  at=$(state)
+  if [[ "$at" != PLAYING* ]]; then fault "The encrypted video does not play (${at:-no player})"; fi
+  adb shell input keyevent BACK
+  sleep 2
+
+  # The phone forgets the key, as if the app were new
+  adb shell am force-stop "$PKG"
+  on_phone "rm /data/data/$PKG/files/private.key"
+  open_private
+  expect 'Your private videos are encrypted.' 'It does not ask for the code'
+  if reads 'Blue Planet, episode 3'; then fault 'The names can be read without the code'; fi
+  tap 'Recovery code'
+  adb shell input text '0000-0000'
+  adb shell input keyevent ENTER
+  expect 'This isn.*t the right code.' 'Another code seems to be right'
+  tap 'Clear'
+  tap 'Recovery code'
+  adb shell input text "$(tr 'A-Z' 'a-z' <<< "$code")"
+  adb shell input keyevent ENTER
+  sleep 3
+  expect 'Blue Planet, episode 3' 'The code does not open the videos'
+
+  # And back
+  tap 'Encrypt private videos'
+  sleep 1
+  tap 'Decrypt'
+  sleep 8
+  on_phone "md5sum '$away'/*-*-*" | cut -d ' ' -f 1 > "$work/after.txt" || true
+  if [ ! -s "$work/before.txt" ] || ! cmp -s "$work/before.txt" "$work/after.txt"; then fault 'The video is not the same after it was encrypted'; fi
+  if on_phone "ls '$away'" | grep -qE 'closed|key'; then fault 'Something is still encrypted'; fi
+
   hold 'Blue Planet, episode 3'
   sleep 2
   tap 'Put it back where it was'

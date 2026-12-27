@@ -547,13 +547,13 @@ class Player(private val app: App) {
     if (video.far) addFromPc(video, seen)
     session.show(video)
     ask {
-      Log.i(TAG, "opened ${video.name}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
+      Log.i(TAG, "opened ${video.named}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
     }
   }
 
   private fun onTrouble(reason: String?) {
     val video = _video.value
-    Log.w(TAG, "can't open ${video?.name}: $reason")
+    Log.w(TAG, "can't open ${video?.named}: $reason")
     // Sound without a frame around it is hard to tell from noise. Its name says what it is
     val kind = video?.takeIf { !it.streamed && reason != null && !helped }?.let { Bare.kindOf(it.name) }
     if (kind != null) {
@@ -589,7 +589,7 @@ class Player(private val app: App) {
   }
 
   private fun onLost(video: Video) {
-    Log.w(TAG, "the connection ended in the middle of ${video.name}")
+    Log.w(TAG, "the connection ended in the middle of ${video.named}")
     remember()
     _loaded.value = false
     ask { command("stop") }
