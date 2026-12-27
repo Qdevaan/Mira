@@ -76,14 +76,15 @@ class Session(private val app: App, private val player: Player) {
   }
 
   init {
-    combine(player.paused, player.positionMs, player.speed) { paused, position, speed ->
+    combine(player.paused, player.waiting, player.positionMs, player.speed) { paused, waiting, position, speed ->
       PlaybackState.Builder()
         .setActions(
           PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
             PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS,
         )
-        .setState(if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING, position, if (paused) 0f else speed.toFloat())
+        // Android's clock must not go on while the network is behind
+        .setState(if (paused) PlaybackState.STATE_PAUSED else if (waiting) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PLAYING, position, if (paused || waiting) 0f else speed.toFloat())
         .build()
     }.onEach { if (started && isNews(it)) tell(it) }.launchIn(scope)
     player.paused.onEach { paused -> if (started && !paused) sound.requestAudioFocus(focus) }.launchIn(scope)
@@ -101,7 +102,7 @@ class Session(private val app: App, private val player: Player) {
     val last = told ?: return true
     if (last.state != state.state || last.playbackSpeed != state.playbackSpeed) return true
     val expected = last.position + ((state.lastPositionUpdateTime - last.lastPositionUpdateTime) * last.playbackSpeed).toLong()
-    return abs(state.position - expected) > if (state.state == PlaybackState.STATE_PAUSED) 0 else OFF_BY_MS
+    return abs(state.position - expected) > if (state.playbackSpeed == 0f) 0 else OFF_BY_MS
   }
 
   fun start() {

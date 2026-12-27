@@ -1,5 +1,10 @@
 package com.mira.player.player
 
+import `is`.xyz.mpv.MPV
+import `is`.xyz.mpv.MPVNode
+import `is`.xyz.mpv.Utils
+import `is`.xyz.mpv.prop
+import `is`.xyz.mpv.propFlow
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -10,18 +15,18 @@ import com.mira.player.data.Comfort
 import com.mira.player.data.Decoding
 import com.mira.player.data.Edge
 import com.mira.player.data.Ink
-import com.mira.player.data.Seen
-import com.mira.player.data.Settings
 import com.mira.player.data.Intro
 import com.mira.player.data.Library
 import com.mira.player.data.Lines
 import com.mira.player.data.Mark
 import com.mira.player.data.Names
 import com.mira.player.data.Places
+import com.mira.player.data.Seen
+import com.mira.player.data.Settings
 import com.mira.player.data.Sharper
 import com.mira.player.data.Show
-import com.mira.player.data.Shows
 import com.mira.player.data.Shown
+import com.mira.player.data.Shows
 import com.mira.player.data.Skip
 import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
@@ -29,13 +34,8 @@ import com.mira.player.data.Video
 import com.mira.player.data.with
 import com.mira.player.tr
 import com.mira.player.ui.size
-import `is`.xyz.mpv.MPV
-import `is`.xyz.mpv.MPVNode
-import `is`.xyz.mpv.Utils
-import `is`.xyz.mpv.prop
-import `is`.xyz.mpv.propFlow
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -46,27 +46,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.Locale
+import kotlinx.coroutines.withContext
 
 /** Plays one video at a time with mpv, and remembers how each was left. */
 @OptIn(FlowPreview::class)
@@ -683,6 +683,7 @@ class Player(private val app: App) {
     this.surface = surface
     // Also if it was left before the video was open
     val again = _video.value != null && waitingForSurface == null && !_soundOnly.value
+    Log.i(TAG, "a place for the picture${if (another) ", instead of another one" else ""}${if (again) ", and it goes on" else ""}")
     ask {
       if (another) leaveSurface()
       attachSurface(surface)
@@ -733,6 +734,7 @@ class Player(private val app: App) {
   }
 
   fun detach(old: Surface) {
+    Log.i(TAG, "the place for the picture goes${if (surface !== old) ", but there is a newer one" else ""}")
     if (surface === old) leave()
     val done = CountDownLatch(1)
     ask { done.countDown() }

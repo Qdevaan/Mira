@@ -3350,6 +3350,46 @@ weighs() {
   on_phone "cat /proc/$pid/task/*/comm" | sed -E 's/[0-9]+$//' | sort | uniq -c | sort -rn > "$OUT/threads-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').txt" || true
 }
 
+# Sent away and called back while it plays, short of memory, and with letters of another size each time
+away_and_back() {
+  local n
+  for n in 1 2 3 4 5 6; do
+    adb shell input keyevent HOME
+    sleep 0.7
+    adb shell am start -n "$PLAYER" > /dev/null
+    sleep 1
+    adb shell settings put system font_scale "$([ $((n % 2)) = 1 ] && echo 1.3 || echo 1.0)"
+    adb shell "am send-trim-memory $PKG RUNNING_CRITICAL" > /dev/null 2>&1 || true
+    adb shell cmd uimode night "$([ $((n % 2)) = 1 ] && echo no || echo yes)" > /dev/null
+    sleep 1
+  done
+}
+
+# The same many times over, for what only goes wrong now and then. Whether a picture is there after each round
+check_back() {
+  local round seen pid
+  for round in 1 2 3 4 5 6 7 8; do
+    adb shell am force-stop "$PKG"
+    open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+    sleep 5
+    away_and_back
+    adb shell input keyevent MEDIA_PLAY
+    sleep 4
+    shot "round-$round"
+    seen=$(colour "$OUT/round-$round.png")
+    echo "Round $round: colour ${seen:-none}" | tee -a "$OUT/positions.txt"
+    if ! python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then
+      fault "Round $round: no picture (colour ${seen:-none})"
+      pid=$(on_phone "pidof $PKG" || true)
+      on_phone "debuggerd -b $pid" > "$OUT/what-waits.txt" 2>&1 || true
+      on_phone "debuggerd -j $pid" > "$OUT/what-waits-above.txt" 2>&1 || true
+      adb shell dumpsys activity top > "$OUT/on-top.txt" 2>&1 || true
+      adb shell dumpsys SurfaceFlinger --list > "$OUT/surfaces.txt" 2>&1 || true
+      break
+    fi
+  done
+}
+
 check_stress() {
   local n first threads files bad="$work/bad" name seed
   printf '| When | Memory | Threads | Open files |\n|---|---|---|---|\n' > "$OUT/weight.md"
@@ -3409,16 +3449,7 @@ PY
   # Turned, sent away and called back while it plays, and short of memory
   open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
   sleep 5
-  for n in 1 2 3 4 5 6; do
-    adb shell input keyevent HOME
-    sleep 0.7
-    adb shell am start -n "$PLAYER" > /dev/null
-    sleep 1
-    adb shell settings put system font_scale "$([ $((n % 2)) = 1 ] && echo 1.3 || echo 1.0)"
-    adb shell "am send-trim-memory $PKG RUNNING_CRITICAL" > /dev/null 2>&1 || true
-    adb shell cmd uimode night "$([ $((n % 2)) = 1 ] && echo no || echo yes)" > /dev/null
-    sleep 1
-  done
+  away_and_back
   adb shell input keyevent MEDIA_PLAY
   plays 'After being turned, sent away and called back' 2-after-all-that
   adb shell am force-stop "$PKG"
@@ -3558,7 +3589,7 @@ adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; stress) check_stress ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
