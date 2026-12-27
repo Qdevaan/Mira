@@ -206,6 +206,9 @@ class Player(private val app: App) {
 
   /** Subtitles that were added from a file. */
   private var subtitleFile: String? = null
+
+  /** Files that were added by hand, by the name the engine has for them. */
+  private val added = ConcurrentHashMap<String, String>()
   private var subtitleLetters: String?
     get() = _letters.value
     set(value) { _letters.value = value }
@@ -483,6 +486,7 @@ class Player(private val app: App) {
       setDecoding(app.settings.now.decoding)
     }
     subtitleFile = null
+    added.clear()
     subtitleLetters = null
     soundFile = null
     beside.clear()
@@ -544,8 +548,8 @@ class Player(private val app: App) {
     step("open")
     _loaded.value = true
     val seen = app.seen.now[video.key]
-    seen?.subtitleFile?.let { addSubtitles(Uri.parse(it), seen.letters) }
-    seen?.soundFile?.let { addSound(Uri.parse(it)) }
+    seen?.subtitleFile?.let { addSubtitles(Uri.parse(it), seen.letters, byHand = false) }
+    seen?.soundFile?.let { addSound(Uri.parse(it), byHand = false) }
     if (video.far) addFromPc(video, seen)
     session.show(video)
     ask {
@@ -1140,19 +1144,31 @@ class Player(private val app: App) {
 
   // Sound and subtitles
 
-  fun chooseAudio(id: Int?) = ask { setPropertyString("aid", id?.toString() ?: "no") }
+  // What is chosen is remembered at once: nothing else is while a video is paused, and Android may end the app at any time
+
+  private fun addedAs(kind: TrackKind, id: Int?): String? = tracks.value.firstOrNull { it.kind == kind && it.id == id }?.file?.let { added[it] }
+
+  fun chooseAudio(id: Int?) {
+    soundFile = addedAs(TrackKind.AUDIO, id)
+    ask { setPropertyString("aid", id?.toString() ?: "no") }
+    remember()
+  }
 
   fun chooseSubtitles(id: Int?) {
     _helpUntilMs.value = null
-    subtitleFile = null
+    subtitleFile = addedAs(TrackKind.SUBTITLES, id)
     ask { setPropertyString("sid", id?.toString() ?: "no") }
+    remember()
   }
 
   /** In another language, above. Null for none. */
-  fun chooseSecond(id: Int?) = ask { setPropertyString("secondary-sid", id?.toString() ?: "no") }
+  fun chooseSecond(id: Int?) {
+    ask { setPropertyString("secondary-sid", id?.toString() ?: "no") }
+    remember()
+  }
 
-  /** [letters] is the encoding, if it was picked by hand. */
-  fun addSubtitles(uri: Uri, letters: String? = null) {
+  /** [letters] is the encoding, if it was picked by hand. While a video opens, it isn't at its place yet, so nothing is [byHand]. */
+  fun addSubtitles(uri: Uri, letters: String? = null, byHand: Boolean = true) {
     _helpUntilMs.value = null
     val video = _video.value
     ask {
@@ -1161,7 +1177,9 @@ class Player(private val app: App) {
       if (command("sub-add", legible ?: source, "select") >= 0) scope.launch {
         if (_video.value !== video) return@launch
         subtitleFile = uri.toString()
+        added[legible ?: source] = uri.toString()
         subtitleLetters = letters
+        if (byHand) remember()
       }
     }
   }
@@ -1180,11 +1198,16 @@ class Player(private val app: App) {
   }
 
   /** Sound from a file of its own, such as another language. */
-  fun addSound(uri: Uri) {
+  fun addSound(uri: Uri, byHand: Boolean = true) {
     val video = _video.value
     ask {
       val source = uri.source(app) ?: return@ask
-      if (command("audio-add", source, "select") >= 0) scope.launch { if (_video.value === video) soundFile = uri.toString() }
+      if (command("audio-add", source, "select") >= 0) scope.launch {
+        if (_video.value !== video) return@launch
+        soundFile = uri.toString()
+        added[source] = uri.toString()
+        if (byHand) remember()
+      }
     }
   }
 
