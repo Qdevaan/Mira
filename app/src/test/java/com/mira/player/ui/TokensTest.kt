@@ -57,7 +57,7 @@ class TokensTest {
     val parts = screens.first { it.name == "Parts.kt" }.readText()
     for (button in listOf("fun Solid", "fun Quiet", "fun Doors")) {
       val body = parts.substringAfter(button).substringBefore("\n}\n")
-      assertTrue(button, "Name(text" in body && " Text(" !in body)
+      assertTrue(button, Regex("""\bName\(""").containsMatchIn(body) && !Regex("""\bText\(""").containsMatchIn(body))
     }
   }
 
