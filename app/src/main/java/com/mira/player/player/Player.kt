@@ -181,7 +181,10 @@ class Player(private val app: App) {
   private var previewing = false
   private var raised = false
 
-  private var surface: Surface? = null
+  @Volatile private var surface: Surface? = null
+
+  /** The screen it plays for. An old one, which Android cleans away late, has no say any more. */
+  private var owner: Any? = null
   private var waitingForSurface: (() -> Unit)? = null
 
   // Louder than loud, without a picture, until one sleeps
@@ -252,6 +255,8 @@ class Player(private val app: App) {
           if (askedAt > 0) Log.i(TAG, "first picture after ${SystemClock.elapsedRealtime() - askedAt} ms (${steps.joinToString()})")
           askedAt = 0
           _started.value = true
+          // From now on the place is kept, so that the next video needn't make it again
+          ask { if (this@Player.surface != null) setPropertyString("force-window", "yes") }
           // Not before: the first picture shouldn't have to share the phone with it
           if (!previewing) {
             previewing = true
@@ -351,7 +356,7 @@ class Player(private val app: App) {
 
   private fun onLoaded() {
     val video = _video.value ?: return
-    step("opened")
+    step("open")
     _loaded.value = true
     val seen = app.seen.now[video.key]
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it)) }
@@ -398,6 +403,16 @@ class Player(private val app: App) {
     previous?.let { play(it, _queue.value) }
   }
 
+  fun belongsTo(screen: Any) {
+    owner = screen
+  }
+
+  fun stopFor(screen: Any) {
+    if (owner !== screen) return
+    owner = null
+    stop()
+  }
+
   fun stop() {
     remember()
     setSoundOnly(false)
@@ -406,7 +421,10 @@ class Player(private val app: App) {
     _video.value = null
     _loaded.value = false
     _ended.value = false
-    ask { command("stop") }
+    ask {
+      setPropertyString("force-window", "no")
+      command("stop")
+    }
     chipWatch?.cancel()
     preview.close()
     session.stop()
@@ -419,11 +437,13 @@ class Player(private val app: App) {
 
   fun attach(surface: Surface) {
     step("screen")
+    val another = this.surface != null
     this.surface = surface
     val again = _video.value != null && _loaded.value && !_soundOnly.value
     ask {
+      if (another) leaveSurface()
       attachSurface(surface)
-      setOptionString("force-window", "yes")
+      // Drawn on only once there is a picture. Until the window is seen, Android would let it wait for every empty one
       setPropertyString("vo", "gpu")
       if (again) setPropertyString("vid", "auto")
       step("engine")
@@ -448,18 +468,24 @@ class Player(private val app: App) {
     }
   }
 
-  fun detach() {
-    if (surface == null) return
-    step("screen gone")
-    surface = null
+  private fun MPV.leaveSurface() {
+    setPropertyString("force-window", "no")
+    setPropertyString("vo", "null")
+    detachSurface()
+  }
+
+  fun detach(old: Surface) {
+    val current = surface === old
+    if (current) {
+      step("screen gone")
+      surface = null
+    }
     val loaded = _loaded.value
     val done = CountDownLatch(1)
     ask {
       // Without a picture to show there is nothing to decode it for
-      if (loaded) setPropertyString("vid", "no")
-      setPropertyString("vo", "null")
-      setPropertyString("force-window", "no")
-      detachSurface()
+      if (current && loaded) setPropertyString("vid", "no")
+      if (current) leaveSurface()
       done.countDown()
     }
     // Android takes the surface away as soon as this returns. Mostly that is a moment, and never may it be long

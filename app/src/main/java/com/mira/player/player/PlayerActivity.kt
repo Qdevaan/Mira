@@ -121,6 +121,7 @@ class PlayerActivity : ComponentActivity(), Frame {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    player.belongsTo(this)
     // Not again when Android makes the screen anew
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
@@ -190,7 +191,7 @@ class PlayerActivity : ComponentActivity(), Frame {
   private val canvas = object : SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = player.resize(width, height)
-    override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach()
+    override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
   }
 
   /** What another app asks for. The app itself has already told the player what to play. */
@@ -268,9 +269,15 @@ class PlayerActivity : ComponentActivity(), Frame {
     if (!player.soundOnly.value) player.setPaused(true)
   }
 
+  /** At once, and not when Android cleans up. By then the next video may be playing. */
+  override fun finish() {
+    player.stopFor(this)
+    super.finish()
+  }
+
   override fun onDestroy() {
     if (listening) unregisterReceiver(pressed)
-    if (isFinishing) player.stop()
+    if (isFinishing) player.stopFor(this)
     super.onDestroy()
   }
 

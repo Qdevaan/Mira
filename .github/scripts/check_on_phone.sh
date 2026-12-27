@@ -158,7 +158,7 @@ plays() {
         local seen
         seen=$(colour "$OUT/$2.png")
         if python3 -c "import sys; sys.exit(0 if float('${seen:-0}') > 15 else 1)"; then
-          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep opened | tail -1 | sed 's/.*: picture/picture/')$(on_phone 'logcat -d -s Mira:W' | grep -q 'chip got stuck' && echo ', software took over') |" | tee -a "$OUT/plays.md"
+          echo "| $1 | plays | $(on_phone 'logcat -d -s Mira:I' | grep ': opened' | tail -1 | sed 's/.*: picture/picture/')$(on_phone 'logcat -d -s Mira:W' | grep -q 'chip got stuck' && echo ', software took over') |" | tee -a "$OUT/plays.md"
         else
           echo "| $1 | no picture | |" | tee -a "$OUT/plays.md"
           fault "$1: time passes but there is no picture (colour ${seen:-none})"
@@ -428,11 +428,13 @@ open_video() {
   adb shell am start -a android.intent.action.VIEW -d "'file://$1'" -t 'video/*' -n "$PLAYER" > /dev/null
 }
 
+started() { on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after' || true; }
+
 # Waits until so many videos have shown their first picture
 first_picture() {
   local try
   for try in $(seq 30); do
-    if [ "$(on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after')" -ge "$1" ]; then return 0; fi
+    if [ "$(started)" -ge "$1" ]; then return 0; fi
     sleep 0.5
   done
   fault "Video $1 showed no picture in time"
@@ -465,6 +467,15 @@ check_speed() {
     echo "| The app opens | $(middle < "$work/opens.txt") ms |"
     echo "| The first picture of a video | $(middle < "$work/starts.txt") ms |"
   } | tee "$OUT/speed.md"
+  # One closed and the next opened at once, as fast as fingers are. The last one has to play
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 1
+  adb shell input keyevent BACK
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  sleep 1
+  adb shell input keyevent BACK
+  open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
+  plays 'Opened right after another' 0-one-after-another
   if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
   if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 3000 ]; then fault 'Videos take too long to start'; fi
 }
@@ -481,8 +492,10 @@ check_extras() {
   sleep 4
   tap 'Blue Planet'
   sleep 2
+  local before
+  before=$(started)
   tap 'Continue episode 1'
-  sleep 4
+  first_picture $((before + 1))
   pause
   shot 1-where-was-i
   tap '5 days ago. Where was I[?]'
