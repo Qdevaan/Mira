@@ -851,5 +851,17 @@
 "Another video is getting smaller. This one can follow when it is done.": "يجري تصغير فيديو آخر. يمكن أن يليه هذا بعد انتهائه.",
 "This video is already small for what it shows.": "هذا الفيديو صغير أصلًا بالنسبة إلى جودته.",
 "As sharp as now": "بنفس الوضوح الحالي",
-"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "يحتفظ بأول مسار صوت في الفيديو، دون الترجمة الموجودة بداخله. تبقى النسخة الكبيرة حتى تحذفها."
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "يحتفظ بأول مسار صوت في الفيديو، دون الترجمة الموجودة بداخله. تبقى النسخة الكبيرة حتى تحذفها.",
+"Watch together": "المشاهدة معًا",
+"You see the same as the other phone, at the same moment.": "ترى ما يعرضه الهاتف الآخر في اللحظة نفسها.",
+"Watch in Mira": "المشاهدة في Mira",
+"Watch in this browser": "المشاهدة في هذا المتصفح",
+"This browser can't play the video. Mira can.": "لا يستطيع هذا المتصفح تشغيل الفيديو. Mira يستطيع.",
+"The same video on another phone, at the same moment, each with your own headphones. This phone leads: when you pause or skip, the other one does too.": "الفيديو نفسه على هاتف آخر في اللحظة نفسها، ولكل منكما سماعته. هذا الهاتف يقود: عندما توقف أو تتخطى، يفعل الآخر مثله.",
+"Begin": "ابدأ",
+"Nobody is there yet.": "لا أحد هنا بعد.",
+"The other phone doesn't answer any more.": "لم يعد الهاتف الآخر يستجيب.",
+"This phone follows the other one. Pausing and skipping happens there.": "هذا الهاتف يتبع الهاتف الآخر. الإيقاف والتخطي يتمان هناك.",
+"Go on alone": "المتابعة وحدك",
+"{0} are watching with you": "لا أحد يشاهد معك | واحد يشاهد معك | اثنان يشاهدان معك | {0} يشاهدون معك | {0} يشاهدون معك | {0} يشاهدون معك"
 }

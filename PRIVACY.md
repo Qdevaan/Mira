@@ -18,6 +18,7 @@ Mira only opens these, and only for the reason next to them.
 | Addresses you enter | When you play or download something from there | What every download sends |
 | Everything in your own network | When you open "Play on a TV" | The question which TVs are there. The one you choose gets that video and its title |
 | PCs in your own network | When you open "Videos on your PC" | The name and password you entered for that PC. They are kept encrypted |
+| Whoever has the code when you watch together | Until you stop it, and only in your own network | The video you are watching, and where you are in it |
 | Whoever has the code of a video you send | While the page with the code is open, and only in your own network | That one video |
 
 As with every connection, whoever is at the other end sees your IP address.

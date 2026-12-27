@@ -217,6 +217,7 @@ class PlayerActivity : ComponentActivity(), Frame {
         ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)?.let(Uri::parse)
       else -> null
     }
+    if (uri != null && App.app.together.isLed(uri.toString())) return App.app.together.follow(uri.toString())
     if (uri != null) player.play(if (uri.scheme == "content" || uri.scheme == "file") App.app.library.outside(uri) else App.app.link(uri.toString()))
     if (uri == null && intent.action == Intent.ACTION_SEND) Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
   }

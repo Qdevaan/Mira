@@ -851,5 +851,17 @@
 "Another video is getting smaller. This one can follow when it is done.": "Ein anderes Video wird gerade kleiner. Danach kann dieses folgen.",
 "This video is already small for what it shows.": "Dieses Video ist für das, was es zeigt, schon klein.",
 "As sharp as now": "So scharf wie jetzt",
-"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "Behält den ersten Ton des Videos, aber keine Untertitel, die darin sind. Das große bleibt, bis du es löschst."
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "Behält den ersten Ton des Videos, aber keine Untertitel, die darin sind. Das große bleibt, bis du es löschst.",
+"Watch together": "Zusammen schauen",
+"You see the same as the other phone, at the same moment.": "Du siehst dasselbe wie das andere Handy, im selben Moment.",
+"Watch in Mira": "In Mira ansehen",
+"Watch in this browser": "In diesem Browser ansehen",
+"This browser can't play the video. Mira can.": "Dieser Browser kann das Video nicht abspielen. Mira kann es.",
+"The same video on another phone, at the same moment, each with your own headphones. This phone leads: when you pause or skip, the other one does too.": "Dasselbe Video auf einem anderen Handy, im selben Moment, jeder mit eigenen Kopfhörern. Dieses Handy führt: Wenn du anhältst oder springst, macht das andere es auch.",
+"Begin": "Beginnen",
+"Nobody is there yet.": "Noch ist niemand da.",
+"The other phone doesn't answer any more.": "Das andere Handy antwortet nicht mehr.",
+"This phone follows the other one. Pausing and skipping happens there.": "Dieses Handy folgt dem anderen. Angehalten und gesprungen wird dort.",
+"Go on alone": "Allein weiterschauen",
+"{0} are watching with you": "Einer schaut mit | {0} schauen mit"
 }

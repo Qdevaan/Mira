@@ -851,5 +851,17 @@
 "Another video is getting smaller. This one can follow when it is done.": "दूसरा वीडियो छोटा हो रहा है। उसके बाद इसकी बारी आ सकती है।",
 "This video is already small for what it shows.": "यह वीडियो अपनी क्वालिटी के हिसाब से पहले ही छोटा है।",
 "As sharp as now": "अभी जितना साफ़",
-"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "वीडियो की पहली आवाज़ रहती है, पर अंदर के सबटाइटल नहीं। बड़ा वीडियो तब तक रहता है जब तक आप उसे हटा न दें।"
+"Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it.": "वीडियो की पहली आवाज़ रहती है, पर अंदर के सबटाइटल नहीं। बड़ा वीडियो तब तक रहता है जब तक आप उसे हटा न दें।",
+"Watch together": "साथ में देखें",
+"You see the same as the other phone, at the same moment.": "आप वही देखते हैं जो दूसरे फ़ोन पर चल रहा है, उसी पल।",
+"Watch in Mira": "Mira में देखें",
+"Watch in this browser": "इसी ब्राउज़र में देखें",
+"This browser can't play the video. Mira can.": "यह ब्राउज़र वीडियो नहीं चला सकता। Mira चला सकता है।",
+"The same video on another phone, at the same moment, each with your own headphones. This phone leads: when you pause or skip, the other one does too.": "वही वीडियो दूसरे फ़ोन पर, उसी पल, हर एक अपने हेडफ़ोन के साथ। यह फ़ोन आगे चलता है: आप रोकें या आगे बढ़ाएँ, तो दूसरा भी वही करता है।",
+"Begin": "शुरू करें",
+"Nobody is there yet.": "अभी कोई नहीं आया है।",
+"The other phone doesn't answer any more.": "दूसरा फ़ोन अब जवाब नहीं दे रहा।",
+"This phone follows the other one. Pausing and skipping happens there.": "यह फ़ोन दूसरे के पीछे चलता है। रोकना और आगे बढ़ाना वहीं होता है।",
+"Go on alone": "अकेले जारी रखें",
+"{0} are watching with you": "एक आपके साथ देख रहा है | {0} आपके साथ देख रहे हैं"
 }

@@ -588,7 +588,7 @@ buttons() {
 check_pinch() {
   local screen most before after
   # The phone has eleven of them, one for each screen it could have. The first one is the real one
-  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /name:.*multi_touch_1"/ { print device; exit }')
+  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /name:.*multi_touch_1"/ && !found++ { print device }')
   most=$(on_phone "getevent -pl $screen" | sed -n 's/.*ABS_MT_POSITION_X.*max \([0-9]*\).*/\1/p' | head -1)
   echo "The screen is $screen, up to $most" | tee -a "$OUT/positions.txt"
   python3 - "$screen" "${most:-32767}" > "$work/pinch.sh" <<'PY'
@@ -1184,8 +1184,17 @@ check_keys() {
   adb shell input keyevent KEYCODE_SPACE
   sleep 2
   if [[ "$(state)" != PLAYING* ]]; then fault 'The space bar does not play'; fi
+  adb shell am force-stop "$PKG"
+  # Only in a list is there a next one
+  open_app
+  sleep 3
+  tab 'Shows'
+  tap 'Blue Planet'
+  sleep 2
+  tap 'Play episode 1'
+  plays 'From the list' 19-list
   adb shell input keyevent KEYCODE_N
-  sleep 4
+  sleep 6
   if ! on_phone 'logcat -d -s Mira:I' | grep -c 'opened Blue.Planet.S01E02' > /dev/null; then fault 'The key N does not go to the next episode'; fi
   adb shell input keyevent KEYCODE_ESCAPE
   sleep 2
@@ -1256,6 +1265,8 @@ check_heard() {
   open_app
   sleep 3
   check_smaller
+  adb shell am force-stop "$PKG"
+  check_together
 }
 
 # A video that is much larger than it has to be, made smaller
@@ -1286,6 +1297,71 @@ check_smaller() {
   ffprobe -hide_banner -loglevel error -show_entries stream=codec_name,width,height,duration -of csv=p=0 "$work/smaller.mp4" | tee "$OUT/smaller.txt"
   if [ "$after" = 0 ] || [ "$after" -ge "$before" ]; then fault 'The smaller video is not smaller'; fi
   if ! grep -qE '(1280,720|720,1280)' "$OUT/smaller.txt" || [ "$(grep -c . "$OUT/smaller.txt")" != 2 ]; then fault 'The smaller video is not what was asked for'; fi
+}
+
+# This computer follows the phone, and then the phone follows this computer
+check_together() {
+  local address port told at lead
+  open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
+  plays 'Before others come' 40-plays
+  buttons
+  tap 'More'
+  sleep 1.5
+  tap 'Watch together'
+  sleep 1.5
+  shot 41-together
+  tap 'Begin'
+  sleep 3
+  shot 42-code
+  look
+  address=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -oE 'text="[^"]*http://[0-9.]*:[0-9]*/[0-9a-f]*/' | head -1 | sed 's/.*http:/http:/')
+  port=$(sed -E 's|.*:([0-9]+)/.*|\1|' <<< "$address")
+  if [ -z "$port" ]; then fault 'There is no address to watch together'; return 0; fi
+  adb forward tcp:9001 "tcp:$port" > /dev/null
+  address="http://127.0.0.1:9001/$(cut -d/ -f4 <<< "$address")"
+  curl -s "$address/" > "$OUT/together.html" || true
+  if ! grep -q 'Watch in Mira' "$OUT/together.html"; then fault 'The others do not get the page'; fi
+  told=$(curl -s "$address/now?me=one")
+  echo "It says $told" | tee -a "$OUT/together.txt"
+  if ! grep -q '"path":"/Blue.Planet.S01E01.1080p.x264.mkv"' <<< "$told" || ! grep -q '"paused":false' <<< "$told"; then fault "The phone that leads says $told"; fi
+  if [ "$(curl -s "$address/Blue.Planet.S01E01.1080p.x264.mkv?with" | cmp - "$work/videos/Blue.Planet.S01E01.1080p.x264.mkv" && echo same)" != same ]; then fault 'The others do not get the video'; fi
+  curl -s "$address/now?me=one" > /dev/null
+  expect 'One is watching with you' 'Nobody says that somebody is there'
+  tap 'Stop'
+  sleep 1
+  if curl -s -m 5 "$address/now" | grep -q path; then fault 'It still leads after one stopped it'; fi
+  adb shell am force-stop "$PKG"
+
+  python3 .github/scripts/lead.py "$work/videos/Blue.Planet.S01E02.1080p.x264.mkv" > "$OUT/lead.txt" 2>&1 &
+  lead=$!
+  sleep 1
+  curl -s 'http://127.0.0.1:8900/set?at=50000&paused=0' > /dev/null
+  adb shell am start -a android.intent.action.VIEW -d "'http://10.0.2.2:8900/secret/Blue.Planet.S01E02.1080p.x264.mkv?with'" -t 'video/*' -n "$PLAYER" > /dev/null
+  sleep 18
+  shot 43-follows
+  at=$(curl -s 'http://127.0.0.1:8900/set?paused=1')
+  sleep 4
+  told=$(state)
+  echo "The one that leads stopped at $at, the other one is at $told" | tee -a "$OUT/together.txt"
+  if [[ "$told" != PAUSED* ]]; then fault "The phone does not pause with the other one ($told)"; fi
+  if [ "${told#* }" -lt $((at - 400)) ] || [ "${told#* }" -gt $((at + 400)) ]; then fault "The phone is somewhere else than the one that leads ($at, but $told)"; fi
+  curl -s 'http://127.0.0.1:8900/set?at=20000&paused=0' > /dev/null
+  sleep 9
+  at=$(curl -s 'http://127.0.0.1:8900/set?paused=1')
+  sleep 4
+  told=$(state)
+  echo "Then it stopped at $at, the other one is at $told" | tee -a "$OUT/together.txt"
+  if [ "${told#* }" -lt $((at - 400)) ] || [ "${told#* }" -gt $((at + 400)) ]; then fault "The phone does not skip with the other one ($at, but $told)"; fi
+  buttons
+  tap 'More'
+  sleep 1.5
+  tap 'Watch together'
+  sleep 1
+  shot 44-follows
+  expect 'Go on alone' 'One can not leave the other one'
+  kill "$lead" 2> /dev/null || true
+  expect 'The other phone doesn.t answer any more.' 'Nobody says that the other one is gone'
+  adb shell am force-stop "$PKG"
 }
 
 # This computer is a TV. Calls to everybody don't get out of an emulated phone, so its address is typed
@@ -1425,8 +1501,6 @@ check_learn() {
   shot 19-options
   tap 'Watch later'
   sleep 2
-  check_sending
-  check_tv
   adb shell input keyevent BACK
   sleep 1
   shot 20-watch-later
@@ -1461,6 +1535,14 @@ check_learn() {
   adb shell input swipe 540 1900 540 500 500
   sleep 1
   shot 21-settings-below
+  adb shell am force-stop "$PKG"
+  open_app
+  sleep 2
+  tab 'Folders'
+  tap 'Movies'
+  sleep 2
+  check_sending
+  check_tv
   adb shell am force-stop "$PKG"
   check_lock
 }

@@ -99,7 +99,7 @@ enum class Panel(private val english: String) {
   SUBTITLES(said("Subtitles and sound")), MORE(said("More")), CHAPTERS(said("Chapters")), DETAILS(said("About this video")),
   SAID(said("Search the dialogue")), ONLINE(said("Subtitles online")), INTRO(said("Skip the intro")),
   LOOKS(said("Picture")), SLEEP(said("Sleep timer")), REPEAT(said("Repeat")), SECOND(said("Learn a language")), MARKS(said("Bookmarks")),
-  LETTERS(said("Subtitle style")), TIMING(said("Subtitle timing")), HEARD(said("Subtitles from the speech")), EQUALIZER(said("Equalizer")), COLOURS(said("Colours")), SHAPE(said("Shape")), SPEED(said("Speed")), HABITS(said("Player settings"));
+  LETTERS(said("Subtitle style")), TIMING(said("Subtitle timing")), HEARD(said("Subtitles from the speech")), TOGETHER(said("Watch together")), EQUALIZER(said("Equalizer")), COLOURS(said("Colours")), SHAPE(said("Shape")), SPEED(said("Speed")), HABITS(said("Player settings"));
 
   val title: String get() = tr(english)
 
@@ -264,6 +264,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
   val sleep by player.sleep.collectAsState()
   val loop by player.loop.collectAsState()
   val hearts by App.app.hearts.flow.collectAsState()
+  val together by App.app.together.state.collectAsState()
 
   Tiles(
     listOfNotNull(
@@ -298,6 +299,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       if (video?.address?.let(Web::isWeb) == true) TileOf(Glyphs.Download, tr("Download this video")) { context.startActivity(MainActivity.load(context, video!!.address)) } else null,
       if (video?.hidden != true) TileOf(Glyphs.Heart, tr("Favourite"), video?.key in hearts) { video?.let(App.app::heart) } else null,
       video?.takeIf { !it.hidden }?.let { one -> TileOf(Glyphs.Tv, tr("Play on a TV")) { context.startActivity(MainActivity.tv(context, one)) } },
+      if (together != null || video?.let(Together::mayShare) == true) TileOf(Glyphs.People, tr("Watch together"), together != null) { onOpen(Panel.TOGETHER) } else null,
       TileOf(Glyphs.Info, tr("About this video")) { onOpen(Panel.DETAILS) },
     ),
   )

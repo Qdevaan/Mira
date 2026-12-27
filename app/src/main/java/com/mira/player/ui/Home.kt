@@ -219,7 +219,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val resumes = live ?: hero.takeIf { page != HOME || here != Tab.WATCH || !heroThere || asked != null }
   val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val onTv = showing?.takeIf { page != TV && !typing }
-  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE }
+  val bar = resumes?.takeIf { showing == null && page != TV && allowed == Allowed.YES && !typing && page != LINK && page != PRIVATE && page != SETTINGS && page != PLACES && !page.startsWith(PART) && !page.startsWith(SEND) && !page.startsWith(SHRINK) }
   val tabbed = page == HOME && allowed == Allowed.YES && asked.isNullOrBlank() && !typing
 
   Column(Modifier.fillMaxSize().background(colours.background).edges(colours.background, covered = tabbed || bar != null || onTv != null)) {

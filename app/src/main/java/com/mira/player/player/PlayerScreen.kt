@@ -662,6 +662,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         Panel.SAID -> WhatWasSaid(player) { panel = null }
         Panel.ONLINE -> FindOnline(player) { panel = null }
         Panel.HEARD -> HeardPanel(player)
+        Panel.TOGETHER -> TogetherPanel()
         Panel.INTRO -> IntroPanel(player)
         Panel.LOOKS -> LooksPanel(player)
         Panel.SLEEP -> SleepPanel(player) { panel = null }

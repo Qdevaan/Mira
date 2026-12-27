@@ -42,7 +42,7 @@ class Near(private val context: Context) {
       answers = { path -> if (path == "/") Doorway.Answer("text/html; charset=utf-8", page(video, name)) else null },
     ) { path ->
       if (Uri.decode(path.substringBefore('?')) != "/" + video.name) throw IOException("no such video")
-      val bits = App.app.pcs.file(video.uri) ?: ParcelFileDescriptor.AutoCloseInputStream(context.contentResolver.openFileDescriptor(video.uri, "r") ?: throw IOException("gone")).channel.bits()
+      val bits = bits(context, video)
       // Who only plays it jumps around in it. That says nothing about how much is there
       if (path.endsWith(SAVE)) Counted(bits) { more -> part.value = (sent.addAndGet(more.toLong()).toFloat() / video.size.coerceAtLeast(1)).coerceAtMost(1f) } else bits
     }
@@ -62,6 +62,9 @@ class Near(private val context: Context) {
 
   companion object {
     private const val SAVE = "?save"
+
+    fun bits(context: Context, video: Video): Bits = App.app.pcs.file(video.uri)
+      ?: ParcelFileDescriptor.AutoCloseInputStream(context.contentResolver.openFileDescriptor(video.uri, "r") ?: throw IOException("gone")).channel.bits()
 
     /** What browsers and televisions call it. */
     fun kindOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {

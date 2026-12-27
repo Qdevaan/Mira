@@ -1036,6 +1036,16 @@ class Player(private val app: App) {
     ask { command("seek", seconds.toString(), "relative+exact") }
   }
 
+  /** A little faster or slower for a moment, without that being what one chose. Null is as it was chosen. */
+  fun nudge(speed: Double?) {
+    val to = speed ?: _speed.value
+    if (nudged == speed) return
+    nudged = speed
+    ask { setPropertyDouble("speed", to) }
+  }
+
+  private var nudged: Double? = null
+
   fun setSpeed(speed: Double) {
     _speed.value = speed
     ask { setPropertyDouble("speed", speed) }

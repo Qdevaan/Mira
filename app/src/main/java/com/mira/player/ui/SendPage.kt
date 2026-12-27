@@ -84,7 +84,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
             Text(if (part >= 0.999f) tr("All of it is sent.") else tr("Sent {0}", held("${(part * 100).roundToInt()}%")), style = Type.label.strong)
             Progress(part)
           }
-          Note(tr("Leave this page open until it is done. After that the address no longer works."))
+          Text(tr("Leave this page open until it is done. After that the address no longer works."), Modifier.widthIn(max = Size.reading), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
         }
       }
     }
@@ -94,7 +94,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
 
 /** Dark on light, whatever the app looks like: some cameras can't read it the other way round. */
 @Composable
-private fun Code(text: String) {
+internal fun Code(text: String) {
   val code = remember(text) { Qr.of(text) }
   Canvas(Modifier.background(Over.text, Radius.control).padding(Space.xl).size(Size.code).semantics { contentDescription = tr("A code with the address {0}", text) }) {
     val one = size.width / code.size

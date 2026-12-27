@@ -27,6 +27,7 @@ import com.mira.player.loading.Updating
 import com.mira.player.player.Hearing
 import com.mira.player.player.OnTv
 import com.mira.player.player.Player
+import com.mira.player.player.Together
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,6 +122,8 @@ class App : Application() {
 
   /** Its converter wants the main thread. */
   val shrinking by lazy { Shrinking(this, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
+
+  val together by lazy { Together(this, player, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
 
   /** Writes down what is said. Only once it is asked for, or when it goes on. */
   val hearing by lazy { Hearing(this, player, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
