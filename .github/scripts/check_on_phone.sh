@@ -3384,6 +3384,7 @@ check_back() {
       on_phone "debuggerd -b $pid" > "$OUT/what-waits.txt" 2>&1 || true
       on_phone "debuggerd -j $pid" > "$OUT/what-waits-above.txt" 2>&1 || true
       adb shell dumpsys activity top > "$OUT/on-top.txt" 2>&1 || true
+      adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1 || true
       adb shell dumpsys SurfaceFlinger --list > "$OUT/surfaces.txt" 2>&1 || true
       break
     fi

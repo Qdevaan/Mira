@@ -100,7 +100,7 @@
 
         <activity
             android:name=".player.PlayerActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
+            android:configChanges="keyboard|keyboardHidden|navigation|touchscreen|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
