@@ -44,6 +44,8 @@ class Session(private val app: App, private val player: Player) {
     )
   }
 
+  val token: MediaSession.Token get() = session.sessionToken
+
   private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
     .setAudioAttributes(
       AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),

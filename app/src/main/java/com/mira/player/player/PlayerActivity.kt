@@ -230,7 +230,7 @@ class PlayerActivity : ComponentActivity(), Frame {
       .build()
   }
 
-  private fun floatsBySelf() = App.app.settings.now.floatWhenLeaving && player.video.value?.hidden != true && !player.paused.value && player.loaded.value
+  private fun floatsBySelf() = !player.soundOnly.value && App.app.settings.now.floatWhenLeaving && player.video.value?.hidden != true && !player.paused.value && player.loaded.value
 
   override fun onUserLeaveHint() {
     super.onUserLeaveHint()
@@ -265,7 +265,7 @@ class PlayerActivity : ComponentActivity(), Frame {
 
   override fun onStop() {
     super.onStop()
-    player.setPaused(true)
+    if (!player.soundOnly.value) player.setPaused(true)
   }
 
   override fun onDestroy() {

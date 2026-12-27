@@ -1,9 +1,21 @@
 package com.mira.player.player
 
 import com.mira.player.data.Voices
+import kotlin.math.cbrt
+import kotlin.math.pow
 
 /** Puts the sound filters together, in the way mpv's "af" wants them. */
 object Sound {
+  /** Twice as loud to the ear. */
+  const val MOST = 2f
+
+  /** mpv's volume for so many times the normal one. [fade] is what is left of it while it gets quieter. */
+  fun volume(boost: Float, fade: Float = 1f): Double {
+    // Ten decibels are heard as twice as loud. mpv takes the third power of what it is given
+    val gain = 10.0.pow((boost - 1) * 10 / 20.0) * fade
+    return 100 * cbrt(gain)
+  }
+
   fun filters(voices: Voices, evenVolume: Boolean): String = listOfNotNull(
     speech(voices)?.let { "lavfi=[$it]" },
     if (evenVolume) "lavfi=[$EVEN]" else null,

@@ -71,7 +71,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mira.player.App
-import com.mira.player.data.Decoding
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Voices
 import com.mira.player.ui.clock
@@ -81,14 +80,15 @@ import kotlin.math.roundToInt
 
 enum class Panel(val title: String) {
   SUBTITLES("Subtitles and sound"), MORE("More"), CHAPTERS("Chapters"), DETAILS("About this video"),
-  SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro");
+  SAID("What was said"), ONLINE("Subtitles online"), INTRO("Skip the intro"),
+  LOOKS("Picture"), SLEEP("Sleep timer"), REPEAT("Repeat"), SECOND("Second language");
 
   /** Where the arrow leads back to. */
   val behind: Panel?
     get() = when (this) {
       SUBTITLES, MORE -> null
-      SAID, ONLINE -> SUBTITLES
-      CHAPTERS, DETAILS, INTRO -> MORE
+      SAID, ONLINE, SECOND -> SUBTITLES
+      CHAPTERS, DETAILS, INTRO, LOOKS, SLEEP, REPEAT -> MORE
     }
 }
 
@@ -235,6 +235,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
   val settings by App.app.settings.flow.collectAsState()
   val help by player.helpUntilMs.collectAsState()
   val delay by player.subtitleDelay.collectAsState()
+  val bluetooth by player.bluetooth.collectAsState()
   var sound by remember { mutableStateOf(false) }
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
     if (file != null) {
@@ -252,6 +253,7 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     Goes("Add a subtitle file", if (subtitles.isEmpty()) "This video has none of its own" else "") { pick.launch(arrayOf("*/*")) }
     Goes("Find subtitles online") { onOpen(Panel.ONLINE) }
+    if (chosen != null && subtitles.count { it.isText } > 1) Goes("Second language", subtitles.firstOrNull { it.second }?.label ?: "Off") { onOpen(Panel.SECOND) }
     if (subtitles.any { it.isText }) Goes("Search what was said") { onOpen(Panel.SAID) }
 
     if (subtitles.isNotEmpty()) {
@@ -292,6 +294,20 @@ fun SubtitlesAndSound(player: Player, onMoveSubtitles: () -> Unit, onOpen: (Pane
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OnOff("Even volume", "Quiet scenes louder, loud ones quieter", settings.evenVolume) { on -> player.settings { it.copy(evenVolume = on) } }
+    Heading(if (bluetooth) "Timing with Bluetooth" else "Timing")
+    val late = if (bluetooth) settings.bluetoothDelayMs else settings.soundDelayMs
+    fun shift(by: Int) = player.settings {
+      val new = (late + by).coerceIn(-2_000, 2_000)
+      if (bluetooth) it.copy(bluetoothDelayMs = new) else it.copy(soundDelayMs = new)
+    }
+    MoreOrLess(
+      if (late == 0) "In time" else if (late > 0) "Sound comes later" else "Sound comes earlier",
+      if (late == 0) "0 s" else String.format(Locale.ROOT, "%+.2f s", late / 1000.0), { shift(-50) }, { shift(50) },
+    )
+    Text(
+      "Lips and voices don't fit? Tap − if the sound is late. It is remembered${if (bluetooth) " for Bluetooth" else ""}.",
+      Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 
@@ -309,8 +325,6 @@ fun More(
 ) {
   val speed by player.speed.collectAsState()
   val chapters by player.chapters.collectAsState()
-  val settings by App.app.settings.flow.collectAsState()
-  val decoder by player.decoder.collectAsState()
   val video by player.video.collectAsState()
 
   Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,6 +333,7 @@ fun More(
     if (onFloat != null) Tile(Icons.Rounded.PictureInPictureAlt, "Float", Modifier.weight(1f), onClick = onFloat)
     Tile(Icons.Rounded.CropFree, "Fill", Modifier.weight(1f), on = filled, onClick = onFill)
   }
+  MoreTiles(player, onOpen)
   Heading("Speed")
   OneOf(SPEEDS.map { it to times(it) }, speed) { player.setSpeed(it) }
   MoreOrLess(
@@ -327,22 +342,9 @@ fun More(
     { player.setSpeed(((speed - 0.05) * 20).roundToInt().coerceAtLeast(5) / 20.0) },
     { player.setSpeed(((speed + 0.05) * 20).roundToInt().coerceAtMost(80) / 20.0) },
   )
+  Goes("Picture", "Sharper, warmer, without black bars") { onOpen(Panel.LOOKS) }
   if (chapters.size > 1) Goes("Chapters", "${chapters.size} of them") { onOpen(Panel.CHAPTERS) }
   if (video?.tidy?.isEpisode == true) Goes("Skip the intro", "In every episode of this show") { onOpen(Panel.INTRO) }
-  Heading("Decoding")
-  OneOf(listOf(Decoding.AUTO to "Auto", Decoding.HARDWARE to "Hardware", Decoding.SOFTWARE to "Software"), settings.decoding) { how ->
-    player.settings { it.copy(decoding = how) }
-  }
-  Text(
-    if (decoder.isNullOrEmpty() || decoder == "no") {
-      "Now in software. It plays nearly everything but uses more battery."
-    } else {
-      "Now by the phone's video chip, which saves battery."
-    },
-    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-    style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-  )
   Goes("About this video") { onOpen(Panel.DETAILS) }
 }
 

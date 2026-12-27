@@ -5,10 +5,12 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.mira.player.App
+import com.mira.player.data.Comfort
 import com.mira.player.data.Decoding
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Intro
+import com.mira.player.data.Sharper
 import com.mira.player.data.Show
 import com.mira.player.data.Shows
 import com.mira.player.data.Skip
@@ -110,11 +112,20 @@ class Player(private val app: App) {
     .stateIn(scope, SharingStarted.Eagerly, 0L)
   val durationMs: StateFlow<Long> = mpv.propFlow<Double>("duration").map { ms(it) }.stateIn(scope, SharingStarted.Eagerly, 0L)
 
+  /** What was cut off of the picture, as "width x height + x + y". */
+  private val _crop = MutableStateFlow<String?>(null)
+  val crop: StateFlow<String?> = _crop.asStateFlow()
+
   /** Width by height, as it is seen: phones film upright by turning the picture. */
   val aspect: StateFlow<Double?> = combine(
     mpv.propFlow<Double>("video-params/aspect"),
     mpv.propFlow<Int>("video-params/rotate", 0),
-  ) { aspect, turned -> aspect?.takeIf { it > 0.01 }?.let { if (turned % 180 == 90) 1 / it else it } }
+    mpv.propFlow<Double>("video-out-params/aspect"),
+    _crop,
+  ) { whole, turned, cut, crop ->
+    val aspect = if (crop != null) cut ?: whole else whole
+    aspect?.takeIf { it > 0.01 }?.let { if (turned % 180 == 90) 1 / it else it }
+  }
     .stateIn(scope, SharingStarted.Eagerly, null)
   val tracks: StateFlow<List<Track>> = mpv.propFlow<MPVNode>("track-list").map { Track.of(it) }
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -173,8 +184,34 @@ class Player(private val app: App) {
   private var surface: Surface? = null
   private var waitingForSurface: (() -> Unit)? = null
 
+  // Louder than loud, without a picture, until one sleeps
+
+  /** 1 is normal, 2 sounds twice as loud. */
+  private val _boost = MutableStateFlow(1f)
+  val boost: StateFlow<Float> = _boost.asStateFlow()
+
+  private val _soundOnly = MutableStateFlow(false)
+  val soundOnly: StateFlow<Boolean> = _soundOnly.asStateFlow()
+
+  /** [atMs] is in ms since the phone was started. Null means at the end of the video. */
+  data class Sleep(val atMs: Long?)
+
+  private val _sleep = MutableStateFlow<Sleep?>(null)
+  val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+  private var sleeping: Job? = null
+
+  /** The part that is played again and again. */
+  data class Loop(val fromMs: Long? = null, val toMs: Long? = null, val whole: Boolean = false)
+
+  private val _loop = MutableStateFlow(Loop())
+  val loop: StateFlow<Loop> = _loop.asStateFlow()
+
+  /** Whether the sound goes through the air. */
+  val bluetooth: StateFlow<Boolean> = app.bluetooth().stateIn(scope, SharingStarted.Eagerly, false)
+
   val preview = Preview(app, mpv)
   private val session = Session(app, this)
+  val sessionToken get() = session.token
 
   private fun setUp() {
     mpv.setPropertyString("idle", "yes")
@@ -198,6 +235,11 @@ class Player(private val app: App) {
     mpv.setOptionString("sub-file-paths", "subs:Subs:subtitles:Subtitles")
     mpv.setOptionString("slang", Locale.getDefault().language)
     mpv.setOptionString("osd-level", "0")
+    mpv.setOptionString("volume-max", "150")
+    mpv.setOptionString("screenshot-jpeg-quality", "95")
+    // Bright scenes keep their detail on a screen that isn't as bright
+    mpv.setOptionString("hdr-compute-peak", "auto")
+    mpv.setOptionString("tone-mapping", "auto")
   }
 
   init {
@@ -240,7 +282,11 @@ class Player(private val app: App) {
       .onEach { (voices, even) -> setSound(voices, even) }.launchIn(scope)
     // Subtitles in the bars would be under the light
     app.settings.flow.map { it.glow }.distinctUntilChanged().onEach { ask { setPropertyBoolean("sub-use-margins", !it) } }.launchIn(scope)
-    app.settings.flow.map { it.subtitleLook }.distinctUntilChanged().onEach(::setLook).launchIn(scope)
+    app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
+    app.settings.flow.map { it.sharper to it.comfort }.distinctUntilChanged().onEach { (sharper, comfort) -> setPicture(sharper, comfort) }.launchIn(scope)
+    app.settings.flow.map { it.cutBars }.distinctUntilChanged().onEach { if (!it) cut(null) }.launchIn(scope)
+    combine(app.settings.flow, bluetooth) { settings, air -> if (air) settings.bluetoothDelayMs else settings.soundDelayMs }.distinctUntilChanged()
+      .onEach { ms -> ask { setPropertyDouble("audio-delay", ms / 1000.0) } }.launchIn(scope)
   }
 
   // Opening
@@ -267,6 +313,9 @@ class Player(private val app: App) {
     skipped.clear()
     script.forget()
     _away.value = null
+    _loop.value = Loop()
+    _crop.value = null
+    val soundOnly = _soundOnly.value
     val open = {
       ask {
         // Here, because how the one before was left is only written down by now
@@ -276,8 +325,13 @@ class Player(private val app: App) {
         val start = if (fromStart || seen == null || seen.done) 0L else seen.positionMs
         goingToMs = start
         setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
-        setPropertyString("vid", "auto")
+        setPropertyString("vid", if (soundOnly) "no" else "auto")
         setPropertyString("aid", seen?.audio ?: "auto")
+        setPropertyString("secondary-sid", seen?.secondSubtitles ?: "no")
+        setPropertyString("ab-loop-a", "no")
+        setPropertyString("ab-loop-b", "no")
+        setPropertyString("loop-file", "no")
+        setPropertyString("video-crop", "")
         // Added files are only there once the video is open
         setPropertyString("sid", if (seen?.subtitleFile != null) "no" else seen?.subtitles ?: "auto")
         setPropertyDouble("speed", seen?.speed ?: 1.0)
@@ -292,7 +346,7 @@ class Player(private val app: App) {
         scope.launch { if (_video.value === video) this@Player.session.start() }
       }
     }
-    if (surface != null) open() else waitingForSurface = open
+    if (surface != null || soundOnly) open() else waitingForSurface = open
   }
 
   private fun onLoaded() {
@@ -317,12 +371,21 @@ class Player(private val app: App) {
 
   private fun onEnd() {
     remember(done = true)
+    val sleeps = _sleep.value?.let { it.atMs == null } == true
+    val following = followUp()
     _ended.value = true
+    if (sleeps) {
+      _sleep.value = null
+      setPaused(true)
+    } else if (surface == null && _soundOnly.value && following != null) {
+      // Nobody is there to ask
+      playNext()
+    }
   }
 
   /** The next one, if it goes on where this one ends and that is wanted. */
   fun followUp(): Video? {
-    if (!app.settings.now.playNext) return null
+    if (!app.settings.now.playNext || _sleep.value?.let { it.atMs == null } == true) return null
     val now = _video.value ?: return null
     return next?.takeIf { Shows.follows(now, it) }
   }
@@ -337,6 +400,8 @@ class Player(private val app: App) {
 
   fun stop() {
     remember()
+    setSoundOnly(false)
+    sleepIn(null)
     waitingForSurface = null
     _video.value = null
     _loaded.value = false
@@ -355,7 +420,7 @@ class Player(private val app: App) {
   fun attach(surface: Surface) {
     step("screen")
     this.surface = surface
-    val again = _video.value != null && _loaded.value
+    val again = _video.value != null && _loaded.value && !_soundOnly.value
     ask {
       attachSurface(surface)
       setOptionString("force-window", "yes")
@@ -406,6 +471,141 @@ class Player(private val app: App) {
     setPropertyDouble("video-zoom", kotlin.math.log2(zoom.toDouble()))
     setPropertyDouble("video-pan-x", x.toDouble())
     setPropertyDouble("video-pan-y", y.toDouble())
+  }
+
+  // How the picture looks
+
+  private fun setPicture(sharper: Sharper, comfort: Comfort) = ask {
+    setPropertyString("scale", if (sharper == Sharper.OFF) "bilinear" else "ewa_lanczossharp")
+    setPropertyString("cscale", if (sharper == Sharper.OFF) "bilinear" else "spline36")
+    setPropertyBoolean("deband", sharper != Sharper.OFF)
+    setPropertyString("glsl-shaders", Shaders.paths(app, Shaders.names(sharper, comfort)))
+  }
+
+  /** Cuts the black bars off that are part of the video. */
+  fun cut(bars: Bars?) {
+    if (bars == null) {
+      if (_crop.value != null) ask { setPropertyString("video-crop", "") }
+      _crop.value = null
+      return
+    }
+    val video = _video.value
+    ask {
+      // What is turned would be cut at the wrong sides
+      if ((getPropertyInt("video-params/rotate") ?: 0) != 0) return@ask
+      val crop = bars.crop(getPropertyInt("video-params/w") ?: return@ask, getPropertyInt("video-params/h") ?: return@ask) ?: return@ask
+      Log.i(TAG, "without the black bars: $crop")
+      setPropertyString("video-crop", crop)
+      scope.launch { if (_video.value === video) _crop.value = crop }
+    }
+  }
+
+  /** One picture on or back. */
+  fun nudge(on: Boolean) {
+    if (_loaded.value) ask { command(if (on) "frame-step" else "frame-back-step") }
+  }
+
+  /** Puts what is seen now into the gallery. */
+  fun savePicture(done: (Boolean) -> Unit) {
+    val video = _video.value ?: return
+    val name = Pictures.nameFor(video.title, positionMs.value)
+    val file = app.cacheDir.resolve("picture.jpg")
+    ask {
+      val saved = runCatching {
+        file.delete()
+        check(command("screenshot-to-file", file.path, "subtitles") >= 0 && file.length() > 0) { "the engine gave no picture" }
+        Pictures.add(app, file, name)
+      }.onFailure { Log.w(TAG, "the picture can't be saved", it) }.isSuccess
+      file.delete()
+      scope.launch { done(saved) }
+    }
+  }
+
+  // Again and again
+
+  /** Marks where the part begins, then where it ends. The third time it is forgotten. */
+  fun markLoop() {
+    val now = positionMs.value
+    val before = _loop.value
+    _loop.value = when {
+      before.fromMs == null -> Loop(now)
+      before.toMs == null && now - before.fromMs >= 300 -> before.copy(toMs = now)
+      else -> Loop()
+    }
+    applyLoop()
+    if (_loop.value.toMs != null) _loop.value.fromMs?.let(::seekTo)
+  }
+
+  fun loop(fromMs: Long, toMs: Long) {
+    _loop.value = Loop(fromMs, toMs)
+    applyLoop()
+    seekTo(fromMs)
+  }
+
+  fun loopWhole(on: Boolean) {
+    _loop.value = Loop(whole = on)
+    applyLoop()
+  }
+
+  private fun applyLoop() {
+    val loop = _loop.value
+    fun time(ms: Long?) = if (ms == null || loop.toMs == null) "no" else (ms / 1000.0).toString()
+    ask {
+      setPropertyString("ab-loop-a", time(loop.fromMs))
+      setPropertyString("ab-loop-b", time(loop.toMs))
+      setPropertyString("loop-file", if (loop.whole) "inf" else "no")
+    }
+  }
+
+  // Louder, or without a picture
+
+  fun setBoost(value: Float) {
+    _boost.value = value.coerceIn(1f, Sound.MOST)
+    setVolume(1f)
+  }
+
+  private fun setVolume(fade: Float) {
+    val volume = Sound.volume(_boost.value, fade)
+    ask { setPropertyDouble("volume", volume) }
+  }
+
+  /** The sound goes on when the screen is off, and nothing is decoded that nobody sees. */
+  fun setSoundOnly(on: Boolean) {
+    if (_soundOnly.value == on) return
+    _soundOnly.value = on
+    chipWatch?.cancel()
+    ask { setPropertyString("vid", if (on) "no" else "auto") }
+    Background.set(app, on)
+  }
+
+  // Until one sleeps
+
+  /** Null for not at all. */
+  fun sleepIn(minutes: Int?) {
+    sleeping?.cancel()
+    setVolume(1f)
+    if (minutes == null) {
+      _sleep.value = null
+      return
+    }
+    val at = SystemClock.elapsedRealtime() + minutes * 60_000L
+    _sleep.value = Sleep(at)
+    sleeping = scope.launch {
+      delay(at - SystemClock.elapsedRealtime() - FADE_MS)
+      // Quieter and quieter, so that the silence wakes nobody
+      for (step in 40 downTo 1) {
+        setVolume(step / 40f)
+        delay(FADE_MS / 40)
+      }
+      setPaused(true)
+      _sleep.value = null
+      setVolume(1f)
+    }
+  }
+
+  fun sleepAtTheEnd() {
+    sleepIn(null)
+    _sleep.value = Sleep(null)
   }
 
   // Moving about
@@ -491,6 +691,9 @@ class Player(private val app: App) {
     ask { setPropertyString("sid", id?.toString() ?: "no") }
   }
 
+  /** In another language, above. Null for none. */
+  fun chooseSecond(id: Int?) = ask { setPropertyString("secondary-sid", id?.toString() ?: "no") }
+
   fun addSubtitles(uri: Uri) {
     _helpUntilMs.value = null
     val video = _video.value
@@ -534,7 +737,7 @@ class Player(private val app: App) {
     chipWatch = scope.launch {
       delay(6_000)
       val local = _video.value?.uri?.scheme.let { it == "content" || it == "file" }
-      if (!local || surface == null || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
+      if (!local || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
       Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
       chipGaveUp = true
       val to = goingToMs
@@ -554,10 +757,12 @@ class Player(private val app: App) {
 
   private fun setLook(look: SubtitleLook) {
     val position = if (raised) minOf(look.position, 78) else look.position
+    val comfort = app.settings.now.comfort
     ask {
       setPropertyDouble("sub-scale", look.scale)
       setPropertyInt("sub-pos", position)
-      setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else "#FFFFFFFF")
+      // White letters would be the brightest thing on the screen
+      setPropertyString("sub-color", if (look.yellow) "#FFFFE14D" else if (comfort != Comfort.OFF) "#FFE8CFA8" else "#FFFFFFFF")
       setPropertyString("sub-border-style", if (look.box) "background-box" else "outline-and-shadow")
       setPropertyString("sub-back-color", if (look.box) "#B0000000" else "#00000000")
       setPropertyBoolean("sub-bold", look.bold)
@@ -584,6 +789,7 @@ class Player(private val app: App) {
         audio = getPropertyString("aid")?.takeIf { it != "auto" },
         subtitles = if (helping) "no" else getPropertyString("sid")?.takeIf { it != "auto" },
         subtitleFile = file,
+        secondSubtitles = getPropertyString("secondary-sid")?.takeIf { it != "no" && it != "auto" },
         speed = getPropertyDouble("speed") ?: 1.0,
         subtitleDelay = getPropertyDouble("sub-delay") ?: 0.0,
       )
@@ -614,6 +820,7 @@ class Player(private val app: App) {
   companion object {
     private const val TAG = "Mira"
     private const val DAY = 24 * 60 * 60 * 1000L
+    private const val FADE_MS = 12_000L
 
     /** Two days are enough to forget. In the first minute and a half there is nothing to forget yet. */
     fun awaySince(seen: Seen, now: Long): Away? {

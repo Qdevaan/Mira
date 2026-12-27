@@ -20,6 +20,8 @@ data class Track(
   val still: Boolean = false,
   /** Its number in the video's file. */
   val sourceId: Int? = null,
+  /** Shown as the second language. */
+  val second: Boolean = false,
 ) {
   val label: String
     get() {
@@ -66,11 +68,12 @@ data class Track(
         language = node["lang"]?.asString(),
         codec = node["codec"]?.asString(),
         channels = node["demux-channel-count"]?.asInt()?.toInt(),
-        selected = node["selected"]?.asBoolean() == true,
+        selected = node["selected"]?.asBoolean() == true && node["main-selection"]?.asInt()?.toInt() != 1,
         forced = node["forced"]?.asBoolean() == true,
         file = node["external-filename"]?.asString(),
         still = node["image"]?.asBoolean() == true || node["albumart"]?.asBoolean() == true,
         sourceId = node["src-id"]?.asInt()?.toInt(),
+        second = node["selected"]?.asBoolean() == true && node["main-selection"]?.asInt()?.toInt() == 1,
       )
     }
 

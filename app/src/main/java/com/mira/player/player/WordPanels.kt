@@ -81,7 +81,7 @@ private fun Field(text: String, hint: String, modifier: Modifier = Modifier, onC
 }
 
 @Composable
-private fun Note(text: String) {
+fun Note(text: String) {
   Text(text, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

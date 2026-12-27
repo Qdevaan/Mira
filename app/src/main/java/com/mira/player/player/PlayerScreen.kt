@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -130,6 +131,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   val away by player.away.collectAsState()
   val recap by player.recapUntilMs.collectAsState()
   val skip by player.skip.collectAsState()
+  val soundOnly by player.soundOnly.collectAsState()
+  val crop by player.crop.collectAsState()
 
   var controls by remember { mutableStateOf(true) }
   var touched by remember { mutableIntStateOf(0) }
@@ -151,8 +154,8 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
     touched++
   }
 
-  LaunchedEffect(controls, touched, paused, panel, target != null, ended, trouble) {
-    if (controls && !paused && panel == null && target == null && !ended && trouble == null) {
+  LaunchedEffect(controls, touched, paused, panel, target != null, ended, trouble, soundOnly) {
+    if (controls && !soundOnly && !paused && panel == null && target == null && !ended && trouble == null) {
       delay(HIDE_AFTER_MS)
       controls = false
     }
@@ -226,8 +229,15 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
 
     override fun louder(by: Float) {
       if (locked) return
-      frame.volume = (frame.volume + by * 1.4f).coerceIn(0f, 1f)
-      sign = Sign.Level(Icons.AutoMirrored.Rounded.VolumeUp, frame.volume)
+      val boost = player.boost.value
+      // Where the phone's own volume ends, the player makes it louder still
+      if (boost > 1f || (by > 0 && frame.volume >= 1f)) {
+        player.setBoost(boost + by * 1.4f)
+        sign = Sign.Level(Icons.AutoMirrored.Rounded.VolumeUp, player.boost.value)
+      } else {
+        frame.volume = (frame.volume + by * 1.4f).coerceIn(0f, 1f)
+        sign = Sign.Level(Icons.AutoMirrored.Rounded.VolumeUp, frame.volume)
+      }
     }
 
     override fun move(by: Float) {
@@ -258,7 +268,11 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
   Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { screen = it }) {
     picture()
     if (frame.small) return@Box
-    aspect?.let { shape -> if (settings.glow && zoom == 1f && loaded) Glow(shape.toFloat(), screen, !paused, frame::copy) }
+    aspect?.let { shape -> if (settings.glow && zoom == 1f && loaded && !soundOnly) Glow(shape.toFloat(), screen, !paused, frame::copy) }
+
+    aspect?.let { shape ->
+      if (settings.cutBars && crop == null && zoom == 1f && loaded && !soundOnly) FindBars(video?.address, shape.toFloat(), screen, !paused, frame::copy, player::cut)
+    }
 
     if (movingSubtitles) {
       MoveSubtitles(settings.subtitleLook, { look -> player.settings { it.copy(subtitleLook = look) } }) { movingSubtitles = false }
@@ -331,6 +345,13 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
       Offers(away, recap, skip, position, controls, player)
     }
 
+    if (soundOnly && loaded && trouble == null && !locked && panel == null && !ended) {
+      Pill(Modifier.align(Alignment.TopCenter).padding(top = 84.dp).clip(CircleShape).clickable(role = Role.Button) { player.setSoundOnly(false) }) {
+        Icon(Icons.Rounded.Headphones, null, tint = Color.White)
+        Text("Sound only. Tap for the picture", color = Color.White, style = MaterialTheme.typography.labelLarge)
+      }
+    }
+
     trouble?.let { Trouble(it, player.next, player::playNext, frame::close) }
 
     val following = if (ended) player.followUp() else null
@@ -376,6 +397,10 @@ fun PlayerScreen(player: Player, frame: Frame, picture: @Composable () -> Unit) 
         Panel.SAID -> WhatWasSaid(player) { panel = null }
         Panel.ONLINE -> FindOnline(player) { panel = null }
         Panel.INTRO -> IntroPanel(player)
+        Panel.LOOKS -> LooksPanel(player)
+        Panel.SLEEP -> SleepPanel(player) { panel = null }
+        Panel.REPEAT -> RepeatPanel(player)
+        Panel.SECOND -> SecondPanel(player)
       }
     }
   }
@@ -469,7 +494,9 @@ private fun BoxScope.Signs(sign: Sign?, faster: Boolean, helping: Boolean) {
     is Sign.Level -> Pill(Modifier.align(Alignment.TopCenter).padding(top = 26.dp)) {
       Icon(sign.icon, null, tint = Color.White)
       Box(Modifier.size(150.dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))) {
-        Box(Modifier.fillMaxWidth(sign.part).height(6.dp).background(Color.White))
+        Box(Modifier.fillMaxWidth(sign.part.coerceAtMost(1f)).height(6.dp).background(Color.White))
+        // Louder than the phone goes by itself
+        if (sign.part > 1f) Box(Modifier.fillMaxWidth(sign.part - 1f).height(6.dp).background(MaterialTheme.colorScheme.primary))
       }
       Text("${(sign.part * 100).roundToInt()}", Modifier.widthIn(min = 28.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
     }

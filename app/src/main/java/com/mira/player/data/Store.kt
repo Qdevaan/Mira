@@ -26,6 +26,8 @@ data class Seen(
   val subtitleFile: String? = null,
   val speed: Double = 1.0,
   val subtitleDelay: Double = 0.0,
+  /** Shown above, in another language. */
+  val secondSubtitles: String? = null,
 ) {
   val part: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
@@ -42,6 +44,12 @@ data class Seen(
 enum class Decoding { AUTO, HARDWARE, SOFTWARE }
 
 enum class Voices { OFF, CLEARER, MUCH_CLEARER }
+
+/** For small videos on a large screen. [DRAWN] is for anime and cartoons. */
+enum class Sharper { OFF, ON, DRAWN }
+
+/** Easier on the eyes in the dark. */
+enum class Comfort { OFF, SOFT, STRONG }
 
 enum class SortBy { NEWEST, NAME, LONGEST, LARGEST }
 
@@ -73,6 +81,14 @@ data class Settings(
   val subtitleLanguage: String? = null,
   /** For OpenSubtitles.com, if the app was built without one. */
   val subtitleKey: String = "",
+  val sharper: Sharper = Sharper.OFF,
+  val comfort: Comfort = Comfort.OFF,
+  /** Cuts off the black bars that are part of the video itself. */
+  val cutBars: Boolean = false,
+  /** Below zero the sound comes earlier. */
+  val soundDelayMs: Int = 0,
+  /** The same for Bluetooth, where sound arrives late. */
+  val bluetoothDelayMs: Int = 0,
 )
 
 /** A value kept in a small file. Reading never waits; writing happens in the background, whole or not at all. */

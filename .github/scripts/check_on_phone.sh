@@ -3,6 +3,7 @@
 #
 # Usage: check_on_phone.sh <apk>
 # PART says what to do: "formats" plays videos of many kinds, "screens" uses the app and saves pictures of it,
+# "more" tries the picture, the sound without one, the timer and the repeating,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -110,6 +111,12 @@ TXT
     ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=960x720:r=25:d=60' -f lavfi -i 'sine=f=330:d=60' -i "$work/intro.txt" -map 0 -map 1 -map_metadata 2 \
       -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/With intro.mkv" < /dev/null
   fi
+  if [ "$PART" = more ]; then
+    printf '1\n00:00:01,000 --> 00:00:58,000\nAnd what is said in German\n' > "$work/german.srt"
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x536:r=25:d=60,pad=1280:720:0:92' -f lavfi -i 'sine=f=330:d=60' -i "$work/words.srt" -i "$work/german.srt" \
+      -map 0 -map 1 -map 2 -map 3 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac -c:s srt -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu \
+      -t 60 "$work/videos/Two languages.mkv" < /dev/null
+  fi
   make 'Inception.2010.1080p.BluRay.mkv' 60 -c:v libx264 -c:a aac
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=720x1280:r=25:d=40' -f lavfi -i 'sine=f=440:d=40' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac \
     "$work/videos/20261225_143012.mp4" < /dev/null
@@ -198,6 +205,13 @@ tap() {
   adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1 || true
   bounds=$(on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | "${WHICH:-tail}" -n 1 |
     grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   ') || true
+  # Further down the page, or the panel at the side
+  if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt 3 ]; then
+    if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 900 2100 500 500; else adb shell input swipe 540 1700 540 1100 500; fi
+    sleep 1
+    DEEPER=$((${DEEPER:-0} + 1)) tap "$wanted"
+    return
+  fi
   if [ -z "$bounds" ]; then
     fault "There is no \"$1\" to tap"
     shot "missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
@@ -544,6 +558,130 @@ check_extras() {
   check_private
 }
 
+check_more() {
+  local bars="$MOVIES/Two languages.mkv" at before
+  # Black bars, and a second language
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"cutBars":true}'
+  open_video "$bars"
+  plays 'With black bars' 1-with-bars
+  sleep 6
+  shot 2-without-bars
+  if ! on_phone 'logcat -d -s Mira:I' | grep -q 'without the black bars: 1280x5'; then fault 'The black bars were not cut off'; fi
+  buttons
+  tap 'Subtitles and sound'
+  sleep 1
+  tap 'English'
+  sleep 1
+  tap 'Second language'
+  sleep 1
+  tap 'German'
+  sleep 1
+  shot 3-second-language
+  tap 'Close'
+  sleep 1
+  shot 4-two-languages
+
+  # How the picture looks
+  buttons
+  tap 'More'
+  sleep 1
+  shot 5-more
+  tap 'Picture'
+  sleep 1
+  tap 'Anime'
+  sleep 1
+  tap 'Strong'
+  sleep 2
+  shot 6-picture
+  tap 'Close'
+  adb shell input keyevent MEDIA_PLAY
+  sleep 3
+  plays 'Sharper and warmer' 7-sharper-and-warmer
+  if on_phone 'logcat -d -s mpv' | grep -iE 'shader.*(error|fail)|error.*shader'; then fault 'A filter for the picture does not work'; fi
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{}'
+
+  # A picture for the gallery, and the sound alone
+  open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
+  plays 'Before the snapshot' 8-before
+  buttons
+  tap 'More'
+  sleep 1
+  tap 'Snapshot'
+  sleep 3
+  shot 9-snapshot
+  if ! on_phone 'ls /sdcard/Pictures/Mira/' | grep -q 'Blue Planet'; then fault 'The snapshot is not in the gallery'; else adb pull /sdcard/Pictures/Mira "$OUT/Mira" > /dev/null || true; fi
+  tap 'Sound only'
+  sleep 1
+  tap 'Close'
+  sleep 1
+  adb shell input keyevent MEDIA_PLAY
+  sleep 1
+  shot 10-sound-only
+  adb shell input keyevent HOME
+  sleep 3
+  before=$(state)
+  sleep 5
+  at=$(state)
+  echo "Sound only, in the background: $before, then $at" | tee -a "$OUT/positions.txt"
+  if [[ "$at" != PLAYING* ]] || [ "${at#* }" -le "$((${before#* } + 2000))" ]; then fault 'The sound does not go on in the background'; fi
+  adb shell cmd statusbar expand-notifications
+  sleep 2
+  shot 11-notification
+  adb shell cmd statusbar collapse
+  sleep 1
+  adb shell am start -n "$PLAYER" > /dev/null
+  sleep 3
+  tap 'Sound only. Tap for the picture'
+  sleep 3
+  plays 'The picture is back' 12-picture-again
+
+  # Louder than loud
+  adb shell media volume --stream 3 --set 15 > /dev/null 2>&1 || true
+  (adb shell input swipe 2000 900 2000 300 3000 || true) &
+  sleep 2
+  shot 13-louder
+  wait $! || true
+
+  # Again and again
+  buttons
+  tap 'More'
+  sleep 1
+  tap 'Repeat'
+  sleep 1
+  adb shell input keyevent MEDIA_PLAY
+  sleep 1
+  tap 'Begin the part here[^"]*'
+  before=$(state)
+  before="${before#* }"
+  sleep 3
+  tap 'End it here[^"]*'
+  sleep 15
+  shot 14-repeat
+  is_at $((before / 1000 - 4)) $((before / 1000 + 14)) 'Repeating'
+  tap 'Stop repeating'
+  sleep 1
+  tap 'Back'
+  sleep 1
+
+  # Until the end, and no further
+  tap 'Sleep'
+  sleep 1
+  shot 15-sleep
+  tap 'When this video ends'
+  sleep 1
+  buttons
+  adb shell input tap 2230 985
+  sleep 1
+  adb shell input keyevent MEDIA_PLAY
+  sleep 14
+  shot 16-asleep
+  if on_phone 'logcat -d -s Mira:I' | grep -q 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
+}
+
 put_intro_by_hand() {
   buttons
   tap 'More'
@@ -619,7 +757,7 @@ adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 adb logcat -G 8M || true
-case "$PART" in formats) check_formats ;; screens) check_screens ;; extras) check_extras ;; esac
+case "$PART" in formats) check_formats ;; more) check_more ;; screens) check_screens ;; extras) check_extras ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
