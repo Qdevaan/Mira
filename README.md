@@ -73,7 +73,8 @@ Developed by [Qdevaan](https://github.com/Qdevaan).
 | [Jetpack Compose](https://developer.android.com/compose) | Apache 2.0 |
 | [Media3](https://github.com/androidx/media) | Apache 2.0 |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License |
-| [Material Symbols](https://fonts.google.com/icons) | Apache 2.0 |
+| [Figtree](https://github.com/erikdkennedy/figtree) | SIL Open Font License |
+| [Solar Icons](https://www.figma.com/community/file/1166831539721848736) by 480 Design | CC BY 4.0 |
 | [Simple Icons](https://simpleicons.org), for the signs of the pages under "Downloads" | CC0 |
 
 The signs of Instagram, TikTok, X, Facebook and Reddit belong to these companies. Mira has nothing to do with them.

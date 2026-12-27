@@ -369,6 +369,12 @@ make_films() {
   cut_out 'Big.Buck.Bunny.2008.1080p.mkv' 0 33 "$from/peach/trailer/trailer_1080p.mov" &
   cut_out 'Elephants.Dream.2006.mkv' 120 120 "$from/ED/ED_1024.avi" &
   cut_out 'Tears.of.Steel.2012.720p.mkv' 60 240 "$from/demo/movies/ToS/tears_of_steel_720p.mov" -ss 60 -i "$subtitles" -map 0:v -map 0:a -map 1 -c:s srt -metadata:s:s:0 language=eng &
+  # A short film about a llama, in three pieces, as a show
+  if curl -sfL --retry 3 -o "$work/llama.zip" "$from/demo/movies/caminandes_gran_dillama.mp4.zip" && unzip -qo "$work/llama.zip" -d "$work/llama"; then
+    local llama n
+    llama=$(find "$work/llama" -name '*.mp4' -size +1M | head -1)
+    for n in 1 2 3; do cut_out "Caminandes.S01E0$n.1080p.mkv" $((n * 40 - 25)) 35 "$llama" & done
+  fi
   wait
   # Upright, as from a phone
   cut_out '20260718_171500.mp4' 12 8 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv" -vf 'crop=ih*9/16:ih,scale=720:1280'
@@ -442,7 +448,7 @@ put_videos() {
   local file
   for file in "$work"/videos/*; do
     case "$file" in
-      *Planet*) adb push "$file" "$MOVIES/Series/" > /dev/null ;;
+      *Planet* | *Caminandes*) adb push "$file" "$MOVIES/Series/" > /dev/null ;;
       *2026*) adb push "$file" /sdcard/DCIM/Camera/ > /dev/null ;;
       *) adb push "$file" "$MOVIES/" > /dev/null ;;
     esac
