@@ -1305,14 +1305,20 @@ check_smaller() {
 }
 
 # Children see one folder and nothing else, until the time is over
+# Android's own word about a pinned app lies over everything, and the tool that reads the screen doesn't see it
+got_it() {
+  adb shell input tap 860 2133
+  sleep 1.5
+}
+
 check_kids() {
   put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30},\"lectures\":{\"Movies/Series\":1.5}}"
   open_app
   sleep 3
   shot 50-kids
-  if reads 'Got it|GOT IT'; then tap 'Got it|GOT IT'; fi
-  sleep 1
+  got_it
   shot 51-kids
+  if ! on_phone 'dumpsys activity activities' | grep -E 'mLockTaskModeState' | tee -a "$OUT/kids.txt" | grep -q PINNED; then fault 'The app is not pinned for children'; fi
   if reads 'Settings'; then fault 'Children get into the settings'; fi
   if reads 'Inception .2010.'; then fault 'Children see what was not chosen for them'; fi
   adb shell input keyevent BACK
@@ -1329,6 +1335,7 @@ check_kids() {
   put_data settings.json "{\"kids\":{\"on\":true,\"folders\":[\"Movies/Series\"],\"minutes\":30,\"day\":$(($(on_phone 'date +%s') / 86400)),\"usedMs\":1790000}}"
   open_app
   sleep 3
+  got_it
   WHICH=head tap 'Blue Planet.*'
   sleep 30
   shot 54-kids-over
