@@ -45,11 +45,21 @@ class Offering(
   /** The web page it was found on, and whose post that is. */
   val page: String? = null,
   val by: String? = null,
+  /** What the app's own browser calls itself, if it was begun there. */
+  val browser: String? = null,
 ) {
   fun soundsOf(picture: Rendition?) =
     if (picture == null) sounds.distinctBy { it.label } else sounds.filter { it.id != Offerings.ONLY_SOUND && (picture.sounds == null || it.sounds == picture.sounds) }
 
   fun subtitlesOf(picture: Rendition?) = if (picture == null) emptyList() else subtitles.filter { picture.subtitles == null || it.subtitles == picture.subtitles }
+
+  /** The best up to what one wants, which is mostly what the screen of a phone can show. More only takes longer. */
+  fun usualPicture(most: Int = Offerings.USUAL): Rendition? = pictures.firstOrNull { it.height in 1..most } ?: pictures.lastOrNull { it.height > 0 } ?: pictures.firstOrNull()
+
+  /** In one's [own] language if there is that, else what its makers meant. */
+  fun usualSounds(picture: Rendition?, own: String): List<Rendition> = soundsOf(picture).let { all ->
+    listOfNotNull(all.firstOrNull { it.language?.substringBefore('-') == own } ?: all.firstOrNull { it.standard } ?: all.firstOrNull())
+  }
 
   /** In bytes, and only about. */
   fun size(picture: Rendition?, sounds: List<Rendition>): Long =
@@ -57,16 +67,13 @@ class Offering(
 }
 
 /** A single file. [size] is -1 if the server doesn't say. With [parts] it can be fetched in several places at once. */
-class WebFile(val size: Long, val parts: Boolean, val tag: String?, val extension: String, val sound: Boolean)
+class WebFile(val size: Long, val parts: Boolean, val tag: String?, val extension: String, val kind: FileKind) {
+  val sound: Boolean get() = kind == FileKind.SOUND
+}
 
 object Offerings {
-  private val EXTENSIONS = mapOf(
-    "video/mp4" to "mp4", "video/x-matroska" to "mkv", "video/webm" to "webm", "video/quicktime" to "mov", "video/x-msvideo" to "avi", "video/mp2t" to "ts", "video/x-flv" to "flv",
-    "video/mpeg" to "mpg", "video/3gpp" to "3gp", "video/x-ms-wmv" to "wmv", "video/ogg" to "ogv", "audio/mpeg" to "mp3", "audio/mp4" to "m4a", "audio/x-m4a" to "m4a",
-    "audio/aac" to "aac", "audio/flac" to "flac", "audio/ogg" to "ogg", "audio/webm" to "webm", "audio/wav" to "wav", "audio/x-wav" to "wav",
-  )
-  private val SOUND = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav")
-  private val VIDEO = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "flv", "wmv", "mpg", "mpeg", "ogv", "3gp")
+  /** As high as the picture is that most phones can show. */
+  const val USUAL = 1080
 
   /** Asks what there is. [newPhone] says whether Android can store AV1. */
   fun of(address: String, newPhone: Boolean = true): Offering {
@@ -96,12 +103,18 @@ object Offerings {
 
   private fun file(address: String, connection: HttpURLConnection, status: Int, type: String): Offering {
     val about = webFile(connection, status)
-    val given = given(connection.getHeaderField("Content-Disposition")) ?: Links.nameOf(connection.url.toString())
-    val ending = given.substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
-      ?: Links.nameOf(address).substringAfterLast('.', "").lowercase().takeIf { it in VIDEO || it in SOUND }
-    val extension = ending ?: EXTENSIONS[type] ?: if (type.startsWith("text/") || type.startsWith("image/") || type.endsWith("json")) throw Trouble(tr("This is no video.")) else "mp4"
-    val name = if (ending != null) given.substringBeforeLast('.') else given
-    return Offering(address, clean(decoded(name)), WebFile(about.size, about.parts, about.tag, extension, extension in SOUND || type.startsWith("audio/")))
+    val given = given(connection.getHeaderField("Content-Disposition"))
+    return file(address, about, given ?: Links.nameOf(connection.url.toString()), type, given != null)
+  }
+
+  /** By its name, and by what the server calls it if that says nothing. A name that the server [said] itself counts more than the end of an address. */
+  internal fun file(address: String, about: WebFile, called: String, type: String, said: Boolean = false): Offering {
+    val sure = called.substringAfterLast('.', "").lowercase().takeIf(Kinds::known) ?: Links.nameOf(address).substringAfterLast('.', "").lowercase().takeIf(Kinds::known)
+    val maybe = Kinds.endingOf(called).takeIf { said || Kinds.endingFor(type) == null }
+    // What servers call this is anything
+    val extension = sure ?: maybe ?: Kinds.endingFor(type) ?: if (type.startsWith("video/")) "mp4" else if (type.startsWith("audio/")) "mp3" else "bin"
+    val name = if (called.endsWith(".$extension", ignoreCase = true) || Kinds.isProgram(called)) called.substringBeforeLast('.') else called
+    return Offering(address, clean(decoded(name)), WebFile(about.size, about.parts, about.tag, extension, Kinds.of(extension, type)), page = Web.pageOf(address), browser = Web.browserOf(address))
   }
 
   /** What the answer to a question for the first two bytes tells. */
@@ -109,7 +122,7 @@ object Offerings {
     val size = if (status == 206) connection.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: -1 else connection.contentLengthLong
     // A weak tag doesn't promise the same bytes
     val tag = connection.getHeaderField("ETag")?.takeIf { !it.startsWith("W/") } ?: connection.getHeaderField("Last-Modified")
-    return WebFile(size, status == 206 && size > 0, tag, "", false)
+    return WebFile(size, status == 206 && size > 0, tag, "", FileKind.OTHER)
   }
 
   private fun given(header: String?): String? {
@@ -118,7 +131,7 @@ object Offerings {
     return Regex("""(?i)filename\s*=\s*(?:"([^"]+)"|([^;]+))""").find(header)?.let { found -> found.groupValues.drop(1).first { it.isNotEmpty() }.trim() }
   }
 
-  private fun decoded(name: String) = runCatching { URLDecoder.decode(name.replace("+", "%2B"), "UTF-8") }.getOrDefault(name)
+  internal fun decoded(name: String) = runCatching { URLDecoder.decode(name.replace("+", "%2B"), "UTF-8") }.getOrDefault(name)
 
   /** Fit for a file. */
   fun clean(name: String): String = name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]+"""), " ").replace(Regex("""\s+"""), " ").trim().trimStart('.').take(120).trim().ifEmpty { tr("Video") }
@@ -131,7 +144,7 @@ object Offerings {
   internal fun nameOf(address: String): String {
     val parts = runCatching { java.net.URI(address.replace(" ", "%20")).path }.getOrNull().orEmpty().split('/').filter { it.isNotEmpty() }
     val good = parts.lastOrNull { part -> part.substringBeforeLast('.').let { it.length > 2 && !EMPTY_WORDS.matches(it) && it.any(Char::isLetter) } }
-    val name = good?.let { if (it.substringAfterLast('.', "").lowercase() in setOf("m3u8", "m3u", "mpd", "ism", "smil") || it.substringAfterLast('.', "") in VIDEO) it.substringBeforeLast('.') else it }
+    val name = good?.let { if (it.substringAfterLast('.', "").lowercase() in setOf("m3u8", "m3u", "mpd", "ism", "smil") || Kinds.of(it.substringAfterLast('.', "")) == FileKind.VIDEO) it.substringBeforeLast('.') else it }
     return clean(name ?: Links.nameOf(address))
   }
 

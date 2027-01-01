@@ -30,6 +30,9 @@
 
     <!-- For downloads, which go on when the screen is off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- For downloads that wait for Wi-Fi or for a time of day. Android starts them, also after the phone was off. Nothing of Mira runs meanwhile -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- For making videos smaller, which takes a while -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -67,6 +70,11 @@
             android:name=".loading.Loading"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".loading.Later"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".player.Background"

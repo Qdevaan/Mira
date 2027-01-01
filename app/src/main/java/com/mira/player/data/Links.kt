@@ -18,9 +18,15 @@ data class Link(val address: String, val at: Long = 0) {
 
 object Links {
   private const val MOST = 50
+
+  /** More at once is a mistake, mostly. */
+  const val AT_ONCE = 500
   private val ANY = Regex("""(?:https?|rtsps?|rtmps?|ftp)://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
   private val BARE = Regex("""(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[^\s"'<>]+""", RegexOption.IGNORE_CASE)
-  private val MEDIA = Regex("""(?i)\.(?:mp4|m4v|mkv|webm|mov|avi|ts|m2ts|flv|wmv|mpe?g|ogv|3gp|m3u8?|mpd|mp3|m4a|aac|flac|ogg|opus|wav)$""")
+  private val LISTS = setOf("m3u8", "m3u", "mpd")
+
+  /** Stands for many: [1-20], or [01-20] if the numbers in the addresses are written like that. */
+  private val RANGE = Regex("""\[(\d{1,6})-(\d{1,6})]""")
 
   /** Streams are all called like this. The place they come from says more. */
   private val NO_NAME = Regex("""(?i)(?:index|master|playlist|manifest|video|stream|live|chunklist)?\.(?:m3u8?|mpd)""")
@@ -28,8 +34,28 @@ object Links {
   /** The first address in a text. Without "https://" it is one too, if nothing else stands there. */
   fun find(text: String): String? {
     val clean = text.trim()
-    ANY.find(clean)?.let { return it.value.trimEnd('.', ',', ')', ']', ';') }
+    ANY.find(clean)?.let { return ended(it.value) }
     return if (BARE.matches(clean)) "https://$clean" else null
+  }
+
+  /** Without what belongs to the sentence around it. */
+  private fun ended(address: String): String {
+    var end = address.trimEnd('.', ',', ';')
+    while (end.endsWith(')') && end.count { it == ')' } > end.count { it == '(' } || end.endsWith(']') && end.count { it == ']' } > end.count { it == '[' }) end = end.dropLast(1).trimEnd('.', ',', ';')
+    return end
+  }
+
+  /** All addresses in a text, each once, and for one with [1-20] in it all that it stands for. */
+  fun many(text: String): List<String> {
+    val all = ANY.findAll(text).map { ended(it.value) }.toList().ifEmpty { text.lines().mapNotNull(::find) }
+    return all.asSequence().flatMap(::spread).distinct().take(AT_ONCE).toList()
+  }
+
+  private fun spread(address: String): Sequence<String> {
+    val range = RANGE.find(address) ?: return sequenceOf(address)
+    val (from, to) = range.destructured
+    if (to.toInt() < from.toInt()) return sequenceOf(address)
+    return (from.toInt()..to.toInt()).asSequence().flatMap { spread(address.replaceRange(range.range, it.toString().padStart(from.length, '0'))) }
   }
 
   fun nameOf(address: String): String {
@@ -39,8 +65,13 @@ object Links {
     return if (last.isEmpty() || NO_NAME.matches(last)) host.ifEmpty { address } else last
   }
 
-  /** Whether this looks like the address of a video itself. */
-  fun isMedia(address: String) = MEDIA.containsMatchIn(address.substringBefore('?').substringBefore('#'))
+  /** Whether this looks like the address of a video or of sound itself. */
+  fun isMedia(address: String) = endingOf(address).let { it in LISTS || Kinds.of(it).plays }
+
+  /** Whether it looks like the address of any file, and not of a page. */
+  fun isFile(address: String) = endingOf(address).let { it in LISTS || Kinds.known(it) }
+
+  private fun endingOf(address: String) = address.substringBefore('?').substringBefore('#').substringAfter("//").substringAfter('/', "").substringAfterLast('/').substringAfterLast('.', "").lowercase()
 
   /** Why this can't be a video, going by what the server says. Null if it may be one. */
   fun trouble(address: String, status: Int, type: String?): String? {

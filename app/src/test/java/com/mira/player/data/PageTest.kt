@@ -134,7 +134,7 @@ class PageTest {
     val finds = Finds()
     finds.ask("https://v16-webapp-prime.tiktok.com/video/tos/next/?a=1988&mime_type=video_mp4")
     assertTrue(finds.any)
-    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100_000, true, null, "mp4", false)) }, head = { Loose(it, "avc1") })
+    val offering = finds.offer(Sight(at = "https://www.tiktok.com/@a/video/1", source = source, seconds = 10.0), of = { Offering(it, "x", WebFile(100_000, true, null, "mp4", FileKind.VIDEO)) }, head = { Loose(it, "avc1") })
     assertEquals(source, offering.address)
     assertEquals("a", offering.by)
     assertTrue(offering.sounds.isEmpty())
@@ -145,7 +145,7 @@ class PageTest {
     val finds = Finds()
     finds.ask("https://v16.tiktok.com/video/real/?mime_type=video_mp4")
     val sight = Sight(at = "https://www.tiktok.com/@a/video/1", source = "https://v16.tiktok.com/video/empty.mp4", seconds = 10.0)
-    fun ask(address: String) = Offering(address, "x", WebFile(if ("real" in address) 900_000 else 1_200, true, null, "mp4", false))
+    fun ask(address: String) = Offering(address, "x", WebFile(if ("real" in address) 900_000 else 1_200, true, null, "mp4", FileKind.VIDEO))
     assertEquals("https://v16.tiktok.com/video/real/?mime_type=video_mp4", finds.offer(sight, of = ::ask, head = { Loose(it, "avc1") }).address)
     // And rather nothing than that
     assertThrows(Trouble::class.java) { Finds().offer(sight, of = ::ask, head = { Loose(it, "avc1") }) }
@@ -153,7 +153,7 @@ class PageTest {
 
   @Test
   fun theSoundOfAFileCanBeHadAlone() {
-    val file = Offering("https://example.org/a.mp4", "x", WebFile(1_000_000, true, null, "mp4", false))
+    val file = Offering("https://example.org/a.mp4", "x", WebFile(1_000_000, true, null, "mp4", FileKind.VIDEO))
     val offering = Finds().offer(Sight(at = "https://example.org/a", source = file.address, seconds = 10.0), of = { file }, head = { Loose(it, "avc1,mp4a", 720, 1280, 1_000_000) })
     assertEquals(file.file, offering.file)
     assertEquals(listOf(Offerings.ONLY_SOUND), offering.sounds.map { it.id })

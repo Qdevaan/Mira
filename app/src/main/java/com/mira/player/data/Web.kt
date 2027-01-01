@@ -23,10 +23,20 @@ internal object Web {
   /** What such a page left for this address with the app's own browser, as any browser sends it along. */
   @Volatile var cookies: (String) -> String? = { null }
 
-  fun belongs(address: String, page: String) {
+  /** What the app's own browser calls itself. What was begun there goes on under the same name, or a page doesn't know it again. */
+  private val browsers = ConcurrentHashMap<String, String>()
+
+  fun belongs(address: String, page: String, browser: String? = null) {
     val host = Pages.host(address)
-    if (host.isNotEmpty() && isWeb(page)) pages[host] = page
+    if (host.isEmpty() || !isWeb(page)) return
+    pages[host] = page
+    if (browser != null) browsers[host] = browser else browsers.remove(host)
   }
+
+  fun browserOf(address: String): String? = browsers[Pages.host(address)]
+
+  /** The page that gave this address, if the app's own browser was there. */
+  fun pageOf(address: String): String? = pages[Pages.host(address)]
 
   fun isWeb(address: String) = address.startsWith("https://", ignoreCase = true) || address.startsWith("http://", ignoreCase = true)
 
@@ -45,7 +55,7 @@ internal object Web {
       connection.connectTimeout = WAIT
       connection.readTimeout = WAIT
       connection.instanceFollowRedirects = false
-      connection.setRequestProperty("User-Agent", AGENT)
+      connection.setRequestProperty("User-Agent", browsers[Pages.host(at)] ?: AGENT)
       connection.setRequestProperty("Accept-Encoding", "identity")
       // Only for the server they are meant for. Where it sends one on to, a password has no business
       if (step == 0) extra.forEach { (name, value) -> connection.setRequestProperty(name, value) }

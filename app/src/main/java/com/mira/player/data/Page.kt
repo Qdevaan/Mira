@@ -156,6 +156,7 @@ class Finds {
       val one = tried { of(address) } ?: return null
       // Some pages first play a file with nothing in it, to see whether the browser lets them. The video itself comes after that
       if (one.file != null && one.file.size in 0 until (look.seconds * STUB_RATE).toLong().coerceAtLeast(STUB)) return null
+      if (one.file != null && !one.file.kind.plays) return null
       if (one.file == null || one.file.sound) return named(one)
       val inside = runCatching { head(address) }.getOrNull()?.takeIf { it.picture && Codec.sound(it.codecs) != null }
       val sounds = inside?.let { Offerings.loose(address, one.name, listOf(it), look.seconds, newPhone).sounds }.orEmpty()

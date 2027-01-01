@@ -39,11 +39,11 @@ class Loading : Service() {
     channel(this)
     show()
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mira:downloads").apply { acquire(MOST_MS) }
-    App.app.downloads.now.sample(1000).onEach { now -> getSystemService(NotificationManager::class.java).notify(ID, notification(now)) }.launchIn(scope)
+    App.app.downloads.now.sample(1000).onEach { now -> getSystemService(NotificationManager::class.java).notify(ID, notification(this, now)) }.launchIn(scope)
   }
 
   private fun show() {
-    val now = notification(App.app.downloads.now.value)
+    val now = notification(this, App.app.downloads.now.value)
     if (Build.VERSION.SDK_INT >= 29) startForeground(ID, now, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, now)
   }
 
@@ -73,27 +73,29 @@ class Loading : Service() {
     super.onDestroy()
   }
 
-  private fun notification(all: Map<String, Downloads.Now>): Notification {
-    val one = App.app.downloads.all.value.firstOrNull { it.id == all.keys.singleOrNull() }
-    val part = all.values.map { it.part }.average().takeIf { !it.isNaN() }?.toFloat()
-    val pause = PendingIntent.getService(this, 0, Intent(this, Loading::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
-    return Notification.Builder(this, CHANNEL)
-      .setSmallIcon(R.drawable.ic_download)
-      .setContentTitle(one?.name ?: if (all.size > 1) tr("{0} downloads running", all.size) else tr("Downloading"))
-      .setContentText(if (part == null) null else "${(part * 100).toInt()}%, ${size(all.values.sumOf { it.speed })}/s")
-      .setProgress(1000, ((part ?: 0f) * 1000).toInt(), part == null)
-      .setContentIntent(open(this))
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-      .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), tr("Pause"), pause).build())
-      .build()
-  }
-
   companion object {
     private const val CHANNEL = "downloads"
-    private const val ID = 2
+    const val ID = 2
     private const val PAUSE = "pause"
     private const val MOST_MS = 6 * 60 * 60 * 1000L
+
+    fun notification(context: Context, all: Map<String, Downloads.Now>): Notification {
+      channel(context)
+      val downloads = App.app.downloads
+      val one = downloads.all.value.firstOrNull { it.id == all.keys.singleOrNull() }
+      val part = all.values.map { it.part }.average().takeIf { !it.isNaN() }?.toFloat()
+      val pause = PendingIntent.getService(context, 0, Intent(context, Loading::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
+      return Notification.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_download)
+        .setContentTitle(one?.name ?: if (all.size > 1) tr("{0} downloads running", all.size) else tr("Downloading"))
+        .setContentText(if (!downloads.online.value) tr("Waits for the network") else if (part == null) null else "${(part * 100).toInt()}%, ${size(all.values.sumOf { it.speed })}/s")
+        .setProgress(1000, ((part ?: 0f) * 1000).toInt(), part == null)
+        .setContentIntent(open(context))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_pause), tr("Pause"), pause).build())
+        .build()
+    }
 
     private fun channel(context: Context) = context.getSystemService(NotificationManager::class.java)
       .createNotificationChannel(NotificationChannel(CHANNEL, tr("Downloads"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })

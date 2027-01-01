@@ -151,6 +151,12 @@ data class Settings(
   val downloads: Int = 2,
   /** Downloads also where each byte costs something. */
   val loadAnywhere: Boolean = false,
+  /** For all downloads together, in KB a second. 0 is as fast as it goes. */
+  val speedLimit: Int = 0,
+  /** How high the picture is that one took the last time. */
+  val quality: Int = Offerings.USUAL,
+  /** Folders that one picked oneself, by the [FileKind]s that go there. */
+  val folders: Map<String, String> = emptyMap(),
   /** Tells on the first page that Android hides some files. */
   val tipFiles: Boolean = true,
   val sharper: Sharper = Sharper.OFF,

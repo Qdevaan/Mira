@@ -17,6 +17,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.mira.player.App
+import com.mira.player.data.FileKind
 import com.mira.player.data.Shrink
 import com.mira.player.data.Trouble
 import com.mira.player.data.Video
@@ -125,7 +126,7 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
   }
 
   private fun keep(video: Video, how: Shrink, file: File): String {
-    val place = Saving.make(app, "${video.name.substringBeforeLast('.')} ${how.side}p", "mp4", sound = false)
+    val place = Saving.make(app, "${video.name.substringBeforeLast('.')} ${how.side}p", "mp4", FileKind.VIDEO)
     try {
       Saving.open(app, place).use { to -> file.inputStream().use { from -> java.io.FileOutputStream(to.fileDescriptor).use { from.copyTo(it, 1 shl 20) } } }
       return Saving.finish(app, place)

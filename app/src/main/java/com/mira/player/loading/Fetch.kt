@@ -25,6 +25,30 @@ import java.util.concurrent.ConcurrentHashMap
 /** What one connection gets at a time. [to] belongs to it, and is -1 for all of the file. */
 internal data class Part(val index: Int, val address: String, val from: Long = 0, val to: Long = -1, val tag: String? = null)
 
+/** So many bytes a second and no more, for all connections together. With a [limit] of 0 there is none. */
+internal class Pace(private val now: () -> Long = System::nanoTime, private val limit: () -> Long) {
+  /** Until when there is enough, in nanoseconds. */
+  private var full = Long.MIN_VALUE
+
+  /** How long to wait after so many more, in milliseconds. */
+  @Synchronized
+  fun after(bytes: Int): Long {
+    val most = limit()
+    val at = now()
+    if (most <= 0) {
+      full = at
+      return 0
+    }
+    // What wasn't used a while ago can't be made up for
+    full = maxOf(full, at - CATCH_UP) + bytes * 1_000_000_000L / most
+    return ((full - at) / 1_000_000).coerceAtLeast(0)
+  }
+
+  private companion object {
+    const val CATCH_UP = 200_000_000L
+  }
+}
+
 /** Where a part is put. [held] is what was there already, so that it goes on after a break. */
 internal interface Place : Closeable {
   val held: Long
@@ -38,7 +62,11 @@ internal interface Place : Closeable {
  * Gets many parts over several connections at once, which is faster where a server only gives so much to each.
  * If a server doesn't want that many, it does with fewer. If the network goes away for a moment, it waits.
  */
-internal class Fetch(private val connections: Int, private val patience: Int = 9, private val wait: (Int) -> Long = { minOf(30_000L, 500L shl it) }) {
+internal class Fetch(
+  private val connections: Int, private val patience: Int = 9, private val wait: (Int) -> Long = { minOf(30_000L, 500L shl it) }, private val pace: Pace = Pace { 0 },
+  /** Waits until there is a network again. False if it was never gone. */
+  private val back: suspend () -> Boolean = { false },
+) {
   private val lock = Any()
   private val left = ArrayDeque<Part>()
   private var working = 0
@@ -102,6 +130,12 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
           throw told
         } catch (broken: IOException) {
           currentCoroutineContext().ensureActive()
+          // In a tunnel it isn't the server's fault
+          if (broken !is Refused && back()) {
+            failed = 0
+            before = held
+            continue
+          }
           val tooMany = broken is ConnectException || broken is Refused && broken.status in setOf(403, 408, 429, 503, 509)
           if (tooMany && giveUp(part)) return
           if (broken is Refused && broken.status in setOf(400, 404, 410)) throw Trouble(tr("A part of this video isn't there any more ({0}).", broken.status))
@@ -147,6 +181,8 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
           } else {
             place.write(buffer, read)
             if (wanted > 0) wanted -= read
+            val ms = pace.after(read)
+            if (ms > 0) delay(ms)
           }
         }
       }
@@ -173,6 +209,6 @@ internal class Fetch(private val connections: Int, private val patience: Int = 9
     }
 
     /** What breaks off says different things on different phones, so Android is asked. If it can't be asked, the connection isn't to blame. */
-    private fun isOnline() = runCatching { App.app.getSystemService(ConnectivityManager::class.java).activeNetwork != null }.getOrDefault(true)
+    fun isOnline() = runCatching { App.app.getSystemService(ConnectivityManager::class.java).activeNetwork != null }.getOrDefault(true)
   }
 }

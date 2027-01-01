@@ -405,7 +405,9 @@ class Player(private val app: App) {
         // Without a video there is nothing to look after, and the phone can rest
         _video.first { it != null }
         delay(10_000)
-        if (busySince > 0 && SystemClock.elapsedRealtime() - busySince > 8_000) Log.e(TAG, "the engine hangs")
+        // Looked at once: it may answer at this very moment, and then there is no time since when
+        val since = busySince
+        if (since > 0 && SystemClock.elapsedRealtime() - since > 8_000) Log.e(TAG, "the engine hangs")
         if (!paused.value) remember()
       }
     }
