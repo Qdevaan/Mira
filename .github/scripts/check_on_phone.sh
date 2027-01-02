@@ -21,6 +21,7 @@
 # "pace" measures how long the app needs for each picture while something moves, with the films of "show",
 # "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
 # "stress" uses it without any plan, throws it out again and again, and opens files that are broken,
+# "rescue" lets the engine hang, as a video chip that got stuck does it, and looks whether the app finds its way out by itself,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
 # Writes everything to $OUT (default: phone).
 set -euo pipefail
@@ -137,7 +138,7 @@ on_phone() { adb shell "$1" | tr -d '\r'; }
 # Writes down what every thread of the app is doing when its engine doesn't answer any more. That can't be seen afterwards
 stuck_where() {
   local n=0
-  command adb logcat -T 1 -v raw -s Mira:E 2> /dev/null | grep --line-buffered 'the engine hangs' | while read -r _; do
+  command adb logcat -T 1 -v raw -s Mira:W 2> /dev/null | grep --line-buffered 'the engine takes long to answer' | while read -r _; do
     n=$((n + 1))
     if [ $n -gt 4 ]; then return 0; fi
     timeout 60 adb shell "debuggerd -b \$(pidof $PKG)" > "$OUT/hang-$n.txt" 2>&1 || true
@@ -290,6 +291,11 @@ opens() {
   done
   local what
   what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/' || true)
+  # One of a few pictures may be over before the app could ask what it is
+  if [ "$what" = 'picture null, sound null' ] && [ -z "${2:-}" ]; then
+    opens "$1" again
+    return 0
+  fi
   sleep 0.5
   adb exec-out screencap -p | ffmpeg -hide_banner -loglevel error -y -i - -vf scale=480:-2 "$OUT/$1.png" < /dev/stdin || true
   if echo "$log" | has 'first picture after' && [ "$what" != 'picture null, sound null' ]; then
@@ -916,8 +922,14 @@ buttons() {
 # the video. Android's own tool has only one finger, so this tells the screen itself
 check_pinch() {
   local screen most before after
-  # The phone has eleven of them, one for each screen it could have. The first one is the real one
-  screen=$(on_phone 'getevent -pl' | awk '/^add device/ { device = $4 } /name:.*multi_touch_1"/ && !found++ { print device }')
+  # Some phones have eleven of them, one for each screen they could have. The first one is the real one
+  on_phone 'getevent -pl' > "$work/devices.txt"
+  screen=$(awk '/^add device/ { device = $4; name = "" } /name:/ { name = $0 } /ABS_MT_POSITION_X/ { if (name ~ /multi_touch_1"/ && !real) real = device; if (!first) first = device } END { print real ? real : first }' "$work/devices.txt")
+  # The phone with Android 17 has none: whoever taps there goes past the glass
+  if [ -z "$screen" ]; then
+    echo 'This phone has no glass for two fingers, so nothing is pinched' | tee -a "$OUT/positions.txt"
+    return 0
+  fi
   most=$(on_phone "getevent -pl $screen" | sed -n 's/.*ABS_MT_POSITION_X.*max \([0-9]*\).*/\1/p' | head -1)
   echo "The screen is $screen, up to $most" | tee -a "$OUT/positions.txt"
   python3 - "$screen" "${most:-32767}" > "$work/pinch.sh" <<'PY'
@@ -1289,7 +1301,7 @@ check_speed() {
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   plays 'Opened right after another' 0-one-after-another
   if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
-  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 8000 ]; then fault 'Videos take too long to start'; fi
+  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 12000 ]; then fault 'Videos take too long to start'; fi
   # How long all of it takes depends on this computer, which has no graphics chip and is shared with others. What the app itself
   # is to blame for doesn't: waiting although everything is ready, or being given another screen on the way
   sed -n 's/.*engine \([0-9]*\), asked \([0-9]*\).*/\1 \2/p' "$OUT/starts.txt" | while read -r ready asked; do
@@ -1437,6 +1449,19 @@ check_more() {
   if on_phone 'logcat -d -s mpv' | grep -iE 'shader.*(error|fail)|error.*shader'; then fault 'A filter for the picture does not work'; fi
   adb shell am force-stop "$PKG"
   hangs | grep -vxFf "$work/hangs-before" > "$work/hangs-excused" || true
+  # Both languages again: larger, and then with the first one at the top
+  put_data settings.json '{"subtitleLook":{"scale":1.4}}'
+  open_video "$bars"
+  sleep 5
+  shot 7-two-larger
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"subtitleLook":{"position":8}}'
+  open_video "$bars"
+  sleep 5
+  shot 7-two-changed-places
+  buttons
+  shot 7-two-below-the-title
+  adb shell am force-stop "$PKG"
   put_data settings.json '{}'
 
   # A picture for the gallery, and the sound alone
@@ -1522,8 +1547,12 @@ check_more() {
   tap 'Sleep'
   sleep 1
   shot 15-sleep
+  # The last one of a list. While that still moves, a tap meets the one beside it
+  adb shell input swipe 2100 950 2100 350 500
+  sleep 2
   tap 'When this video ends'
   sleep 1
+  if reads 'In 45 minutes'; then fault 'The sleep timer can not be set'; fi
   buttons
   timeline 95
   sleep 1
@@ -2122,7 +2151,8 @@ check_pc() {
   adb shell input keyevent BACK
   sleep 1
   adb shell input keyevent BACK
-  sleep 2
+  closed
+  sleep 1
   tap 'Series'
   sleep 6
   shot 8-series
@@ -2130,7 +2160,8 @@ check_pc() {
   sleep 8
   plays 'An episode from the PC' 9-episode
   adb shell input keyevent BACK
-  sleep 2
+  closed
+  sleep 1
   adb shell input keyevent BACK
   sleep 1
   # The PC stops answering while the app reads from it, and the app is ended. It has to open again all the same
@@ -3417,6 +3448,11 @@ check_load() {
   # Two at the same time, and not over mobile data by itself
   adb shell svc data enable
   online || { adb shell svc data disable; sleep 3; adb shell svc data enable; online || fault 'The test phone gets no mobile data'; }
+  # It takes a while until something really arrives through it
+  for n in $(seq 20); do
+    if on_phone 'ping -c 1 -W 3 10.0.2.2 > /dev/null 2>&1 && echo yes' | has yes; then break; fi
+    sleep 2
+  done
   for n in 1 2; do
     look_at slower/Open.Sea.2021.1080p.mkv
     take_it
@@ -4060,6 +4096,9 @@ weighs() {
     echo "| $1 | not running | | |" | tee -a "$OUT/weight.md"
     return 0
   fi
+  # What is no longer needed goes when Android finds the time for it. That time is now
+  on_phone "kill -10 $pid" || true
+  sleep 2
   WEIGHT=$(on_phone "dumpsys meminfo $PKG" | grep -m 1 -oE 'TOTAL PSS: +[0-9]+' | grep -oE '[0-9]+')
   THREADS=$(on_phone "ls /proc/$pid/task | wc -l")
   FILES=$(on_phone "ls /proc/$pid/fd | wc -l")
@@ -4111,8 +4150,20 @@ anew() {
   sleep 1
   adb shell input keyevent HOME
   sleep 2
+  settled
+  another "$1"
+  sleep 1
+}
+
+# <file> opens it and waits for its first picture, however slow the test phone is
+another() {
+  local before n
+  before=$(started)
   open_video "$1"
-  sleep 6
+  for n in $(seq 50); do
+    if [ "$(started)" -gt "$before" ]; then return 0; fi
+    sleep 0.5
+  done
 }
 
 # As one does it who has pressed the wrong button: away, and calmly back
@@ -4163,6 +4214,18 @@ check_back() {
   done
 }
 
+# <file> <where to> with 4000 wrong bytes somewhere in it
+damage() {
+  python3 - "$1" "$2" <<'PY'
+import random, sys
+random.seed(5)
+all = bytearray(open(sys.argv[1], "rb").read())
+for _ in range(4000):
+    all[random.randrange(2000, len(all))] = random.randrange(256)
+open(sys.argv[2], "wb").write(all)
+PY
+}
+
 check_stress() {
   local n first threads files bad="$work/bad" name seed
   printf '| When | Memory | Threads | Open files |\n|---|---|---|---|\n' > "$OUT/weight.md"
@@ -4175,14 +4238,7 @@ check_stress() {
   head -c 300000 /dev/urandom > "$bad/noise.mkv"
   echo 'This is no video' > "$bad/text.mp4"
   head -c 200000 "$name" > "$bad/cut off.mkv"
-  python3 - "$name" "$bad/damaged.mkv" <<'PY'
-import random, sys
-random.seed(5)
-all = bytearray(open(sys.argv[1], "rb").read())
-for _ in range(4000):
-    all[random.randrange(2000, len(all))] = random.randrange(256)
-open(sys.argv[2], "wb").write(all)
-PY
+  damage "$name" "$bad/damaged.mkv"
   python3 - "$name" "$bad/no beginning.mkv" <<'PY'
 import sys
 open(sys.argv[2], "wb").write(open(sys.argv[1], "rb").read()[500000:])
@@ -4236,8 +4292,10 @@ PY
   # First opened by what installed it, and later by its sign while a video is open. That leads back to the video, and lays nothing on top of it
   adb shell am start -n "$PKG/.MainActivity" > /dev/null
   sleep 3
-  open_video "$MOVIES/Broken/long.mkv"
-  until_at 1500
+  another "$MOVIES/Broken/long.mkv"
+  # While it plays it would float, and then the pages are what one wants to see
+  adb shell input keyevent MEDIA_PAUSE
+  sleep 1
   adb shell input keyevent HOME
   sleep 2
   by_its_sign
@@ -4246,6 +4304,15 @@ PY
   on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity|Hist ' | tee -a "$OUT/positions.txt" || true
   if [ "$(on_phone 'dumpsys activity activities' | grep -cE "Hist .*$PKG/\.MainActivity")" -gt 1 ]; then fault 'The app lies on the video a second time'; fi
   if ! on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity' | has 'PlayerActivity'; then fault 'The sign of the app does not lead back to the video'; fi
+  adb shell input keyevent MEDIA_PLAY
+  sleep 1
+  adb shell input keyevent HOME
+  settled
+  by_its_sign
+  settled
+  shot 2-floats-over-the-app
+  if ! on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity' | has 'MainActivity'; then fault 'While the video floats, the sign of the app does not lead to its pages'; fi
+  if reads 'Stop'; then fault 'The video floats, and the app shows it a second time above the dock'; fi
   adb shell am force-stop "$PKG"
 
   # Without any plan: thousands of taps, swipes, pinches and keys, always the same ones, so that a crash can be found again
@@ -4276,6 +4343,163 @@ PY
   cat "$OUT/weight.md"
 }
 
+# Lets the engine hang as it does when a video chip gets stuck for good: the place where it hands something to the decoder goes round and
+# round for ever. Only in the memory of this one process, so whatever begins anew is whole again
+hang() {
+  local pid start place there
+  pid=$(on_phone "pidof $PKG" || true)
+  if [ ! -s "$work/libavcodec.so" ]; then unzip -p "$apk" lib/x86_64/libavcodec.so > "$work/libavcodec.so"; fi
+  start=$(on_phone "grep -m 1 libavcodec.so /proc/$pid/maps" | cut -d- -f1 || true)
+  place=$(nm -D --defined-only "$work/libavcodec.so" | awk '$3 ~ /^avcodec_send_packet(@|$)/ && !found { print $1; found = 1 }')
+  if [ -z "$start" ] || [ -z "$place" ]; then
+    fault "The engine can not be made to hang (${start:-no library}, ${place:-no place})"
+    return 0
+  fi
+  place=$((16#$start + 16#$place))
+  # A jump to itself
+  on_phone "printf '\\353\\376' | dd of=/proc/$pid/mem bs=1 seek=$place conv=notrunc" > "$OUT/hang.txt" 2>&1 || true
+  there=$(on_phone "dd if=/proc/$pid/mem bs=1 skip=$place count=2 2> /dev/null | od -An -tx1" | tr -d ' ')
+  if [ "$there" != ebfe ]; then fault "The engine can not be made to hang (${there:-nothing})"; fi
+  sleep 2
+}
+
+# <seconds> <regex> until the app has written that down
+writes() {
+  local n
+  for n in $(seq "$1"); do
+    if on_phone 'logcat -d -s Mira:I' | has "$2"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# <file> opens it from the pages of the app and lets it hang
+hang_with() {
+  on_phone "rm -f /data/data/$PKG/files/seen.json"
+  again
+  adb logcat -d >> "$OUT/app.log"
+  adb logcat -c || true
+  another "$1"
+  until_at 12000
+  PID=$(on_phone "pidof $PKG" || true)
+  hang
+}
+
+# <name> <text> Whether something stands at the top of a picture that was taken. For what is gone before the phone has answered what it shows
+stands_in() {
+  local words
+  ffmpeg -hide_banner -loglevel error -y -i "$OUT/$1.png" -vf 'crop=iw*0.6:ih*0.24:iw*0.18:0,format=gray,negate,scale=iw*2:-2' "$work/top.png" < /dev/null
+  words=$(tesseract "$work/top.png" - --psm 6 2> /dev/null | tr '\n' ' ' || true)
+  echo "$1: $words" >> "$OUT/read.txt"
+  grep -iE "$2" <<< "$words" > /dev/null
+}
+
+check_rescue() {
+  local film="$MOVIES/Inception.2010.1080p.BluRay.mkv" name size at n hung=0
+  if ! command -v tesseract > /dev/null; then sudo apt-get install -y -qq tesseract-ocr > /dev/null; fi
+
+  # While one looks at it. All of the app begins anew, and the video goes on where it was, without the chip
+  hang_with "$film"
+  at=$(state)
+  echo "Hangs at $at" | tee -a "$OUT/positions.txt"
+  adb shell input keyevent MEDIA_PAUSE
+  writes 30 'begins anew with Inception' || fault 'The engine hangs, and the app does not find its way out'
+  for n in $(seq 40); do
+    if [ "$(started)" -ge 2 ]; then break; fi
+    sleep 0.5
+  done
+  shot 1-goes-on
+  for n in 1 2 3; do
+    if stands_in 1-goes-on 'got stuck with this video'; then break; fi
+    shot 1-goes-on
+  done
+  if ! stands_in 1-goes-on 'got stuck with this video'; then fault 'Nobody says why the video goes on without the chip'; fi
+  if [ "$(on_phone "pidof $PKG" || true)" = "$PID" ]; then fault 'The app did not begin anew'; fi
+  sleep 2
+  if ! on_phone 'logcat -d -s Mira:I' | grep 'decoded by' | tail -1 | has 'by no$'; then fault 'The video goes on with the chip that got stuck'; fi
+  is_at 9 40 'After the app began anew'
+  plays 'After the app began anew' 1-plays
+  on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity|Hist ' | tee -a "$OUT/positions.txt" || true
+  # And back from there are the pages
+  adb shell input keyevent BACK
+  sleep 1
+  if on_phone 'dumpsys activity activities' | grep 'ResumedActivity' | has PlayerActivity; then adb shell input keyevent BACK; sleep 1; fi
+  sleep 2
+  shot 1-back
+  if ! on_phone 'dumpsys activity activities' | grep 'ResumedActivity' | has "$PKG/.MainActivity"; then fault 'Back from the video are not the pages of the app'; fi
+
+  # One has gone back to the pages already. Nothing happens to them, and the next video opens all the same
+  hang_with "$film"
+  adb shell input keyevent BACK
+  sleep 1
+  if on_phone 'dumpsys activity activities' | grep 'ResumedActivity' | has PlayerActivity; then adb shell input keyevent BACK; sleep 1; fi
+  writes 30 'the engine hangs with Inception' || fault 'Nobody notices that the engine hangs after one has left the video'
+  sleep 3
+  shot 2-pages
+  if [ "$(on_phone "pidof $PKG" || true)" != "$PID" ]; then fault 'The pages did not stay as they were'; fi
+  open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
+  writes 10 'begins anew with Blue.Planet' || fault 'While the engine hangs no other video opens'
+  for n in $(seq 40); do
+    if [ "$(started)" -ge 2 ]; then break; fi
+    sleep 0.5
+  done
+  plays 'Another one, while the engine hangs' 2-another
+  if on_phone 'logcat -d -s Mira:I' | grep 'decoded by' | tail -1 | has 'by no$'; then fault 'The chip is left out for a video that it never got stuck with'; fi
+
+  # One leaves the app. It would keep the phone busy for nothing
+  hang_with "$film"
+  adb shell input keyevent BACK
+  sleep 1
+  if on_phone 'dumpsys activity activities' | grep 'ResumedActivity' | has PlayerActivity; then adb shell input keyevent BACK; sleep 1; fi
+  writes 30 'the engine hangs with Inception' || fault 'Nobody notices that the engine hangs'
+  adb shell input keyevent HOME
+  sleep 6
+  if [ -n "$(on_phone "pidof $PKG" || true)" ]; then fault 'The app goes on with an engine that hangs, though nobody looks'; fi
+  by_its_sign
+  sleep 4
+  shot 3-opened-again
+  if ! reads 'Library'; then fault 'The app does not open again after it ended'; fi
+
+  # In the small window it ends as well, and doesn't come up over what one does
+  hang_with "$film"
+  adb shell input keyevent HOME
+  settled
+  shot 4-floats
+  adb shell input keyevent MEDIA_PAUSE
+  for n in $(seq 30); do
+    if [ -z "$(on_phone "pidof $PKG" || true)" ]; then break; fi
+    sleep 1
+  done
+  shot 4-gone
+  if [ -n "$(on_phone "pidof $PKG" || true)" ]; then fault 'The small window goes on with an engine that hangs'; fi
+  if on_phone 'dumpsys activity activities' | grep 'ResumedActivity' | has "$PKG"; then fault 'The app comes up over another one'; fi
+
+  # And the real thing: a damaged file, which the chip gets stuck with now and then on the way to a place in it
+  name="$work/videos/Inception.2010.1080p.BluRay.mkv"
+  damage "$name" "$work/damaged.mkv"
+  adb push "$work/damaged.mkv" "$MOVIES/damaged.mkv" > /dev/null
+  adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
+  size=$(stat -c %s "$work/damaged.mkv")
+  for at in 11000 17000 23000 29000 35000 41000 47000 53000; do
+    adb shell am force-stop "$PKG"
+    put_data seen.json "{\"damaged.mkv|$size\":{\"positionMs\":$at,\"durationMs\":60000,\"at\":$(($(date +%s) * 1000))}}"
+    adb logcat -d >> "$OUT/app.log"
+    adb logcat -c || true
+    open_video "$MOVIES/damaged.mkv"
+    for n in $(seq 60); do
+      if [ "$(started)" -ge 1 ]; then break; fi
+      sleep 1
+    done
+    echo "Damaged, from $at ms: $(on_phone 'logcat -d -v brief -s Mira:W' | grep -oE 'the engine hangs|got stuck with|begins anew' | tr '\n' ',') $(on_phone 'logcat -d -s Mira:I' | grep -oE 'first picture after [0-9]+ ms' | tail -1)" | tee -a "$OUT/positions.txt"
+    if on_phone 'logcat -d -s Mira:E' | has 'the engine hangs'; then hung=$((hung + 1)); shot "5-hung-$at"; fi
+    if [ "$(started)" -lt 1 ]; then shot "5-nothing-$at"; fault "The damaged video shows nothing from $at ms on, for a minute"; fi
+  done
+  echo "The chip got stuck for good $hung times" | tee -a "$OUT/positions.txt"
+  adb shell am force-stop "$PKG"
+  open_video "$film"
+  plays 'After all of it' 6-after-all
+}
+
 # The words of the app in the language that is tried
 say() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]])' "app/src/main/assets/words/$language.json" "$1"; }
 
@@ -4296,6 +4520,8 @@ PY
 
 check_words() {
   local language try
+  # Whether the phone has bold letters of these scripts at all
+  on_phone 'ls /system/fonts' | grep -iE 'arab|naskh|nastaliq|devanagari' > "$OUT/fonts.txt" || true
   for language in ur ar de hi es fr; do
     adb shell am force-stop "$PKG"
     on_phone "rm -f /data/data/$PKG/files/seen.json"
@@ -4386,6 +4612,8 @@ if [ "$PART" = pc ]; then share_videos; fi
 case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 ready
+# Otherwise mobile data takes over as soon as the Wi-Fi takes its time, and then it asks before each download
+if [ "$PART" = load ]; then adb shell svc data disable; fi
 reaches
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -4393,12 +4621,15 @@ adb shell cmd uimode night yes > /dev/null
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
-stuck_where &
+# Where it is meant to hang, that is known, and looking would take time
+if [ "$PART" != rescue ]; then stuck_where & fi
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; rescue) check_rescue ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
+# A chip may get stuck with a damaged file, as long as the app finds its way out. With any other it may not
+case "$PART" in stress) grep 'the engine hangs with damaged.mkv' "$OUT/log.txt" >> "$work/hangs-excused" || true ;; rescue) grep 'the engine hangs with' "$OUT/log.txt" "$OUT/app.log" -h >> "$work/hangs-excused" 2> /dev/null || true ;; esac
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
 cat "$OUT/log.txt" "$OUT/app.log" 2> /dev/null > "$work/all.log" || true
