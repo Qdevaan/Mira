@@ -11,6 +11,16 @@ source "$RUNNER_TEMP/old-functions.sh" "$2"
 PART=upgrade
 web="$RUNNER_TEMP/web"
 
+# <ms> waits until the video got there, which takes a slow phone longer than a clock says
+until_at() {
+  local now try
+  for try in $(seq 60); do
+    now=$(state)
+    if [[ "$now" == *' '* ]] && [ "${now#* }" -ge "$1" ]; then return 0; fi
+    sleep 1
+  done
+}
+
 keep() {
   local one
   mkdir -p "$OUT/$1"
@@ -45,14 +55,14 @@ put_data settings.json '{"tint":"PINK","skipSeconds":15,"playNext":false,"voices
 before=$(started)
 open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
 first_picture $((before + 1))
-sleep 22
+until_at 20000
 shot 1-watched
 adb shell input keyevent BACK
 closed
 before=$(started)
 adb shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:8000/Open.Sea.2021.1080p.mkv" -t video/x-matroska -n "$PLAYER" > /dev/null
 first_picture $((before + 1))
-sleep 14
+until_at 13000
 adb shell input keyevent BACK
 closed
 again

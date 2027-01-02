@@ -86,8 +86,12 @@ if [ "$what" = story ]; then
   adb shell am force-stop "$PKG"
 
   again
-  adb shell input swipe 540 1700 540 900 400
-  sleep 1
+  # It lies below what one watches, wherever the phone's height puts it
+  for _ in 1 2 3; do
+    if reads 'Watch later'; then break; fi
+    adb shell input swipe 540 1700 540 900 400
+    sleep 1
+  done
   shot u-62-home-below
   expect 'Watch later' 'What was kept for later is gone'
   tab 'Folders'
