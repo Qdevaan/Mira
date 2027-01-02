@@ -21,7 +21,6 @@ permissions:
 
 env:
   OLD_RUN: '52158965116'
-  OLD_COMMIT: bcad73a
 
 jobs:
   story:
@@ -32,10 +31,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 384c47c
+          ref: bcad73a64ee883d47213b734708fc8cb474d2cf6
           path: old
-          fetch-depth: 0
-      - run: git -C old checkout -q "$OLD_COMMIT"
       - uses: actions/download-artifact@v4
         with:
           name: emulator
@@ -82,10 +79,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 384c47c
+          ref: bcad73a64ee883d47213b734708fc8cb474d2cf6
           path: old
-          fetch-depth: 0
-      - run: git -C old checkout -q "$OLD_COMMIT" && sed -i 's/swiftshader_indirect/swangle/' old/.github/scripts/check_on_phone.sh
+      - run: sed -i 's/swiftshader_indirect/swangle/' old/.github/scripts/check_on_phone.sh
       - uses: actions/download-artifact@v4
         with:
           name: emulator
