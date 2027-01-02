@@ -20,7 +20,8 @@
 # "files" looks for videos in folders that are out of sight, renames one, throws some away and takes them back, and saves the sound of one,
 # "pace" measures how long the app needs for each picture while something moves, with the films of "show",
 # "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
-# "manners" calls the phone while a video plays, pulls out the headphones, and leaves it alone for ten minutes,
+# "manners" calls the phone while a video plays, pulls out the headphones, and locks it,
+# "forgotten" leaves it alone for ten minutes,
 # "stress" uses it without any plan, throws it out again and again, and opens files that are broken,
 # "rescue" lets the engine hang, as a video chip that got stuck does it, and looks whether the app finds its way out by itself,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
@@ -4096,9 +4097,9 @@ gets() {
 told() { on_phone 'dumpsys media_session' | grep -A 14 "package=$PKG" | sed -n 's/.*description=//p' | head -1; }
 
 # How it behaves towards the rest of the phone: a call, headphones that are pulled out, the lock screen, those who need more time to reach a
-# button, what other apps delete, and somebody who doesn't come back
+# button, and what other apps delete
 check_manners() {
-  local before at id services
+  local before at id
   open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
   plays 'Before the call' 0-plays
 
@@ -4208,9 +4209,11 @@ check_manners() {
   adb shell am start -a android.intent.action.VIEW -d "content://media/external/video/media/${id:-0}" -t 'video/*' -n "$PLAYER" > /dev/null
   sees 10 'This video is no longer on your phone.' || fault 'Nobody says that the video is gone'
   shot 8-gone
-  adb shell am force-stop "$PKG"
+}
 
-  # Somebody listens, pauses, puts the phone away and forgets about it. After ten minutes nothing of the app is left running
+# Somebody listens, pauses, puts the phone away and forgets about it. After ten minutes nothing of the app is left running
+check_forgotten() {
+  local services
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   plays 'Before it is forgotten' 9-plays
   buttons
@@ -4797,7 +4800,7 @@ if [ "$PART" != rescue ]; then stuck_where & fi
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; manners) check_manners ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; rescue) check_rescue ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; manners) check_manners ;; forgotten) check_forgotten ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; rescue) check_rescue ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # A chip may get stuck with a damaged file, as long as the app finds its way out. With any other it may not
 case "$PART" in stress) grep 'the engine hangs with damaged.mkv' "$OUT/log.txt" >> "$work/hangs-excused" || true ;; rescue) grep 'the engine hangs with' "$OUT/log.txt" "$OUT/app.log" -h >> "$work/hangs-excused" 2> /dev/null || true ;; esac
