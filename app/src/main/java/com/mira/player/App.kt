@@ -35,6 +35,7 @@ import com.mira.player.player.Player
 import com.mira.player.player.Together
 import com.mira.player.player.WatchedOver
 import com.mira.player.ui.LastLight
+import com.mira.player.ui.Type
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,6 +51,7 @@ class App : Application() {
     app = this
     speak()
     // What the first page needs is read while Android still makes its window
+    background.launch { Type.ready(this@App) }
     background.launch {
       seen.now
       LastLight.now(true)

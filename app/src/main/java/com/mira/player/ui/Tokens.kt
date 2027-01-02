@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import android.content.Context
 import androidx.annotation.FontRes
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring as springOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -296,6 +298,12 @@ object Type {
   val caption = style(12, 16)
 
   val all = listOf(display, title, body, label, caption)
+
+  /** Reads the letters beforehand, so that the first page needn't wait for them. */
+  suspend fun ready(context: Context) = createFontFamilyResolver(context).let { all ->
+    all.preload(Small)
+    all.preload(Large)
+  }
 }
 
 /** For codes and addresses, which somebody may copy by hand: its zero has a stroke through it, so that it is no O. */
