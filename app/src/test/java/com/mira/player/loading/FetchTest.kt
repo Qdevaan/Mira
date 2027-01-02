@@ -55,6 +55,7 @@ class FetchTest {
     if (path == "/moved") return head("302 Found", "Location: /video.mp4", "Content-Length: 0")
     if (path == "/round") return head("302 Found", "Location: /round", "Content-Length: 0")
     if (path == "/gone") return head("404 Not Found", "Content-Length: 0")
+    if (path == "/silent") return Thread.sleep(20_000)
     val range = rows.firstOrNull { it.startsWith("Range:", ignoreCase = true) }?.substringAfter("bytes=")?.trim()
     val same = rows.firstOrNull { it.startsWith("If-Range:", ignoreCase = true) }?.substringAfter(':')?.trim()
     val here = now.incrementAndGet()
@@ -122,6 +123,31 @@ class FetchTest {
     val one = time(1)
     val eight = time(8)
     assertTrue("$eight ms with eight, $one ms with one", eight * 2 < one)
+  }
+
+  @Test
+  fun `goes on while the phone changes its network`() {
+    perSecond = 3_000_000
+    val into = Memory(file.size)
+    val changes = thread(isDaemon = true) {
+      repeat(8) {
+        Thread.sleep(60)
+        Web.anew()
+      }
+    }
+    runBlocking { fetch(6).run(parts(100_000), into::place) }
+    changes.join()
+    assertArrayEquals(file, into.bytes)
+  }
+
+  @Test
+  fun `stops at once while the server says nothing`() = runBlocking {
+    val job = launch(Dispatchers.IO) { fetch(2).run(listOf(Part(0, address.replace("video.mp4", "silent"))), Memory(file.size)::place) }
+    delay(500)
+    val start = System.nanoTime()
+    job.cancelAndJoin()
+    val took = (System.nanoTime() - start) / 1_000_000
+    assertTrue("$took ms", took < 3_000)
   }
 
   @Test

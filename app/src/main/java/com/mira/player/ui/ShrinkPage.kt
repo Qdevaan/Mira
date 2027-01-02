@@ -26,12 +26,12 @@ import com.mira.player.App
 import com.mira.player.data.Shrink
 import com.mira.player.data.Video
 import com.mira.player.held
+import com.mira.player.listed
 import com.mira.player.loading.Shrinking
 import com.mira.player.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
 
 /** A smaller copy, for when space runs out or a video is too large to send. */
 @Composable
@@ -83,7 +83,8 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
         if (now is Shrinking.State.Failed && !now.sound) Note(now.why)
         choices.forEach { one ->
           val same = one.side >= minOf(video.width, video.height) && video.height > 0
-          Choice(held("${one.side}p"), (if (same) tr("As sharp as now") + ", " else "") + tr("about {0}", size(one.bytes)), one.side == side) { side = one.side }
+          val large = tr("about {0}", size(one.bytes))
+          Choice(held("${one.side}p"), if (same) listOf(tr("As sharp as now"), large).listed() else large.replaceFirstChar { it.titlecase() }, one.side == side) { side = one.side }
         }
         Note(tr("Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it."))
         Solid(tr("Make it smaller"), wide) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }

@@ -280,15 +280,15 @@ private const val FAR = 40
 
 private fun dateOf(seconds: Long): LocalDate = Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).toLocalDate()
 
-/** As one would say it: today, yesterday, a day of the week, or a date. */
-internal fun dayOf(seconds: Long, today: LocalDate = LocalDate.now()): String {
+/** As one would say it: today, yesterday, a day of the week, or a date. [inside] is for where it doesn't begin the line. */
+internal fun dayOf(seconds: Long, today: LocalDate = LocalDate.now(), inside: Boolean = false): String {
   if (seconds <= 0) return ""
   val day = dateOf(seconds)
   val ago = ChronoUnit.DAYS.between(day, today)
   return when {
-    ago <= 0 -> tr("Today")
-    ago == 1L -> tr("Yesterday")
-    ago < 7 -> day.dayOfWeek.getDisplayName(Written.FULL_STANDALONE, Tongue.locale).replaceFirstChar { it.titlecase(Tongue.locale) }
+    ago <= 1 -> (if (ago == 1L) tr("Yesterday") else tr("Today")).let { word -> if (inside) word.replaceFirstChar { it.lowercase(Tongue.locale) } else word }
+    // Some languages write these with a small letter, others never
+    ago < 7 -> day.dayOfWeek.getDisplayName(Written.FULL_STANDALONE, Tongue.locale).let { word -> if (inside) word else word.replaceFirstChar { it.titlecase(Tongue.locale) } }
     else -> written(day, if (day.year == today.year) "d MMM" else "d MMM yyyy")
   }
 }

@@ -109,9 +109,9 @@ private fun Modifier.opens(video: Video, row: Boolean, onHold: (() -> Unit)?, on
   return if (row) inRow(holdLabel = label, onHold = hold, onClick = tap) else gives(holdLabel = label, onHold = hold, onClick = tap)
 }
 
-/** A video in any list. */
+/** A video in any list. [detail] is for those of which there is nothing else to say. */
 @Composable
-fun VideoRow(video: Video, seen: Seen?, title: String = video.title, upNext: Boolean = false, onHold: (() -> Unit)?, onPlay: () -> Unit) {
+fun VideoRow(video: Video, seen: Seen?, title: String = video.title, upNext: Boolean = false, detail: String = "", onHold: (() -> Unit)?, onPlay: () -> Unit) {
   val now = LocalPlaying.current == video.address
   Row(
     Modifier.fillMaxWidth().opens(video, true, onHold, onPlay).padding(start = Space.l, end = if (onHold != null) Space.xs else Space.l, top = Space.s, bottom = Space.s),
@@ -123,7 +123,7 @@ fun VideoRow(video: Video, seen: Seen?, title: String = video.title, upNext: Boo
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       Text(title, style = if (now || upNext) Type.body.strong else Type.body, color = if (now) colours.word else colours.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      val about = about(video, seen, now, upNext)
+      val about = about(video, seen, now, upNext).ifEmpty { detail }
       if (about.isNotEmpty()) Text(about, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (onHold != null && LocalChosen.current == null) Tap(Glyphs.Options, tr("Options"), tint = colours.muted, onClick = onHold)

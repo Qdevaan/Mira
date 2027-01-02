@@ -231,8 +231,8 @@ internal fun TopRow(stands: Boolean, video: Video?, float: (() -> Unit)?, clock:
 internal fun Title(video: Video?, chapter: String?, large: Boolean, modifier: Modifier = Modifier, onChapter: () -> Unit) {
   val tidy = video?.tidy
   val episode = tidy?.isEpisode == true && tidy.title.isNotEmpty()
-  val name = (if (episode) tidy?.title else video?.title).orEmpty()
-  val where = listOfNotNull(tidy?.number?.takeIf { episode }, chapter).listed().ifEmpty { video?.folder.orEmpty() }
+  val name = tidy?.bare.orEmpty()
+  val where = listOfNotNull(tidy?.number?.takeIf { episode }, chapter).listed().ifEmpty { tidy?.year?.toString() ?: video?.folder.orEmpty() }
   Column(
     modifier.then(if (chapter != null) Modifier.gives(label = tr("All chapters"), onClick = onChapter) else Modifier).semantics(mergeDescendants = true) { },
     verticalArrangement = Arrangement.spacedBy(Space.xs),

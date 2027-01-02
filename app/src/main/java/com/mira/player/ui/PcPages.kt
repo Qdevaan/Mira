@@ -51,7 +51,7 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
           RowBones(2, picture = false)
         } else {
           all.filter { there -> own.none { it.host == there.host } }.forEach { pc -> Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc } }
-          Goes(tr("Search again"), if (all.isNotEmpty()) "" else if (alone) tr("This phone isn't in a Wi-Fi.") else tr("No PC was found that shares a folder"), Glyphs.Search) { again++ }
+          Goes(tr("Search again"), if (all.isNotEmpty()) "" else if (alone) tr("This phone isn't in a Wi-Fi") else tr("No PC was found that shares a folder"), Glyphs.Search) { again++ }
         }
         Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") }
         Note(tr("To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN."), Modifier.padding(top = Space.s))

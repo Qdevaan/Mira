@@ -95,7 +95,7 @@ internal fun SubtitleLetters(onMove: (() -> Unit)?) {
     if (look.atTop) 10 else look.position,
   ) { place -> set { it.copy(position = place) } }
   if (onMove != null) Goes(tr("Move and resize with your fingers"), onClick = onMove)
-  OnOff(tr("Wrap long lines"), tr("They go on below instead of beyond the screen"), look.wrap) { on -> set { it.copy(wrap = on) } }
+  OnOff(tr("Wrap long lines"), tr("Instead of running off the screen"), look.wrap) { on -> set { it.copy(wrap = on) } }
   if (look.wrap) Slide(tr("Width"), look.width, 40..100, if (look.width == 100) tr("Whole screen") else "${look.width}%", 100) { width -> set { it.copy(width = width) } }
   OnOff(tr("In the black bar"), tr("Below the picture, where there is one"), look.inBars) { on -> set { it.copy(inBars = on) } }
   Apart()
@@ -126,8 +126,8 @@ internal fun SubtitleLanguages() {
   Among(
     tr("When to show"), listOf(Shown.ON to tr("Always"), Shown.FOREIGN to tr("Foreign only"), Shown.OFF to tr("Never")), settings.shown,
     when (settings.shown) {
-      Shown.ON -> tr("Subtitles are on when a video starts, if it has any.")
-      Shown.FOREIGN -> tr("Only when the sound isn't in your language.")
+      Shown.ON -> tr("Subtitles are on when a video starts, if it has any")
+      Shown.FOREIGN -> tr("Only when the sound isn't in your language")
       Shown.OFF -> tr("Off until you turn them on. Each video remembers your choice.")
     },
   ) { shown -> change { it.copy(shown = shown) } }
@@ -156,8 +156,8 @@ internal fun EqualizerSettings() {
 @Composable
 internal fun SoundTaste() {
   val settings = now()
-  Among(tr("Clearer voices"), listOf(Voices.OFF to tr("Off"), Voices.CLEARER to tr("Clearer"), Voices.MUCH_CLEARER to tr("Stronger")), settings.voices, tr("Speech gets louder than music and noise.")) { voices -> change { it.copy(voices = voices) } }
-  OnOff(tr("Even volume"), tr("Makes quiet scenes louder and loud ones quieter"), settings.evenVolume) { on -> change { it.copy(evenVolume = on) } }
+  Among(tr("Clearer voices"), listOf(Voices.OFF to tr("Off"), Voices.CLEARER to tr("Clearer"), Voices.MUCH_CLEARER to tr("Stronger")), settings.voices, tr("Speech gets louder than music and noise")) { voices -> change { it.copy(voices = voices) } }
+  OnOff(tr("Even volume"), tr("Quiet scenes louder, loud ones quieter"), settings.evenVolume) { on -> change { it.copy(evenVolume = on) } }
   OnOff(tr("Skip silence"), tr("Plays silent parts at four times the speed"), settings.skipSilence) { on -> change { it.copy(skipSilence = on) } }
   OnOff(tr("Softer on headphones"), tr("Blends left and right a little, as in a room"), settings.headphones) { on -> change { it.copy(headphones = on) } }
   OnOff(tr("Mono"), tr("Both ears get the full sound"), settings.mono) { on -> change { it.copy(mono = on) } }
@@ -199,10 +199,10 @@ internal fun PictureTaste() {
       Sharper.DRAWN -> tr("Made for anime and cartoons, with Anime4K. Uses a lot of battery. If the video stutters, take “On”.")
     },
   ) { how -> change { it.copy(sharper = how) } }
-  Among(tr("Eye comfort"), listOf(Comfort.OFF to tr("Off"), Comfort.SOFT to tr("Soft"), Comfort.STRONG to tr("Strong")), settings.comfort, tr("Warmer colours and less glare, for watching in the dark.")) { how -> change { it.copy(comfort = how) } }
+  Among(tr("Eye comfort"), listOf(Comfort.OFF to tr("Off"), Comfort.SOFT to tr("Soft"), Comfort.STRONG to tr("Strong")), settings.comfort, tr("Warmer colours and less glare, for watching in the dark")) { how -> change { it.copy(comfort = how) } }
   OnOff(tr("Crop black bars"), tr("Only bars that are part of the video itself"), settings.cutBars) { on -> change { it.copy(cutBars = on) } }
   OnOff(tr("Ambient light"), tr("The video's colours glow in the black bars"), on = settings.glow) { on -> change { it.copy(glow = on) } }
-  OnOff(tr("Smoother motion"), tr("Fills in frames for fast screens. Uses more battery"), settings.smooth) { on -> change { it.copy(smooth = on) } }
+  OnOff(tr("Smoother motion"), tr("Fills in frames for fast screens. Uses more battery."), settings.smooth) { on -> change { it.copy(smooth = on) } }
   OnOff(tr("Deinterlace"), tr("For old TV recordings with combed edges on moving things"), settings.deinterlace) { on -> change { it.copy(deinterlace = on) } }
 }
 
@@ -212,7 +212,7 @@ internal fun DecodingSettings() {
   Among(
     tr("Decoding"), listOf(Decoding.AUTO to tr("Auto"), Decoding.HARDWARE to tr("Hardware"), Decoding.SOFTWARE to tr("Software")), settings.decoding,
     when (settings.decoding) {
-      Decoding.AUTO -> tr("The phone's video chip where it does well, software for everything else.")
+      Decoding.AUTO -> tr("The phone's video chip where it does well, software for everything else")
       Decoding.HARDWARE -> tr("The video chip for everything it accepts. Software only if it can't.")
       Decoding.SOFTWARE -> tr("Never the video chip. For videos that look wrong otherwise. Uses more battery.")
     },
@@ -288,8 +288,8 @@ internal fun PlayerHabits() {
     }
   }
   Note(tr("Up to {0}, to have them at hand. Everything is under “More” too.", MOST_SHORTCUTS))
-  Among(tr("Hide buttons after"), listOf(2, 4, 6, 10).map { it to tr("{0} s", it) }, settings.hideAfter, tr("After this time the buttons disappear.")) { seconds -> change { it.copy(hideAfter = seconds) } }
-  OnOff(tr("Show remaining time"), tr("At the end of the timeline. You can also tap the time to switch"), settings.remaining) { on -> change { it.copy(remaining = on) } }
+  Among(tr("Hide buttons after"), listOf(2, 4, 6, 10).map { it to tr("{0} s", it) }, settings.hideAfter, tr("After this time the buttons disappear")) { seconds -> change { it.copy(hideAfter = seconds) } }
+  OnOff(tr("Show remaining time"), tr("At the end of the timeline. You can also tap the time to switch."), settings.remaining) { on -> change { it.copy(remaining = on) } }
   OnOff(tr("Clock and battery"), tr("At the top, with the buttons"), settings.clock) { on -> change { it.copy(clock = on) } }
 
   // Only where there is one
@@ -313,7 +313,7 @@ internal fun Beginnings() {
   Among(tr("Rotation"), listOf(Turning.VIDEO to tr("Fit the video"), Turning.SIDEWAYS to tr("Landscape"), Turning.PHONE to tr("Same as phone")), settings.turning) { how -> change { it.copy(turning = how) } }
   Heading(tr("While you watch"))
   OnOff(tr("Autoplay the next episode"), on = settings.playNext) { on -> change { it.copy(playNext = on) } }
-  OnOff(tr("Small window when you leave"), tr("The video keeps playing over your other apps"), settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
+  OnOff(tr("Small window when you leave"), tr("Keeps playing over other apps"), settings.floatWhenLeaving) { on -> change { it.copy(floatWhenLeaving = on) } }
   OnOff(tr("What did they say?"), tr("Skipping back shows subtitles for the part you missed"), settings.helpWhenSkippingBack) { on -> change { it.copy(helpWhenSkippingBack = on) } }
   OnOff(tr("Skip intros automatically"), tr("When the video has chapters, or you marked the intro"), settings.skipIntros) { on -> change { it.copy(skipIntros = on) } }
 }

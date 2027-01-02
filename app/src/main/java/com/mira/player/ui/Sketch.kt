@@ -49,7 +49,9 @@ internal fun GestureSketch(settings: Settings, modifier: Modifier = Modifier, on
 private fun Zones(settings: Settings, modifier: Modifier, onChange: (((Settings) -> Settings) -> Unit)?) {
   val brighter = Move(Glyphs.Brightness, tr("Up and down: brightness"), settings.swipeLevels) { it.copy(swipeLevels = !it.swipeLevels) }
   val louder = Move(Glyphs.Volume, tr("Up and down: volume"), settings.swipeLevels) { it.copy(swipeLevels = !it.swipeLevels) }
-  fun skip(on: Boolean) = Move(if (on) Glyphs.Forward else Glyphs.Rewind, tr("Double tap: {0} s", settings.skipSeconds), settings.doubleTap) { it.copy(doubleTap = !it.doubleTap) }
+  // On two lines, the first says what the finger does and the second what comes of it
+  val skips = tr("Double tap: {0} s", settings.skipSeconds).split(": ").joinToString(": ") { it.replace(' ', '\u00A0') }
+  fun skip(on: Boolean) = Move(if (on) Glyphs.Forward else Glyphs.Rewind, skips, settings.doubleTap) { it.copy(doubleTap = !it.doubleTap) }
   val film by Film.shown.collectAsStateWithLifecycle()
   Box(modifier.fillMaxWidth().clip(Radius.control).background(Over.ground)) {
     if (onChange != null) film?.let { Still(it, Modifier.matchParentSize(), cut = Cut.TALL, corner = Corner.control) }

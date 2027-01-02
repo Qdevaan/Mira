@@ -50,7 +50,7 @@ internal fun Encryption() {
         Text(tr("You can keep watching. Leave Mira open until it is done."), style = Type.caption, color = colours.muted)
       }
     }
-    OnOff(tr("Encrypt private videos"), tr("No other app and no PC can open them, even if somebody finds the files."), on, Glyphs.Shield) {
+    OnOff(tr("Encrypt private videos"), tr("No other app and no PC can open them, even if somebody finds the files"), on, Glyphs.Shield) {
       if (!it) stopping = true else fresh = vault.code() ?: Code.new()
     }
     if (on) Goes(tr("Show the recovery code"), tr("For a new phone, or after installing Mira again"), Glyphs.Code) { showing = vault.code() }

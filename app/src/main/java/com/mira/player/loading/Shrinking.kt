@@ -7,17 +7,24 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultAssetLoaderFactory
+import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
+import androidx.media3.transformer.EncoderSelector
+import androidx.media3.transformer.EncoderUtil
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.google.common.collect.ImmutableList
 import com.mira.player.App
 import com.mira.player.data.FileKind
 import com.mira.player.data.Shrink
@@ -65,9 +72,10 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
       ShrinkService.start(app)
       _state.value = try {
         withContext(Dispatchers.IO) { if (app.cacheDir.usableSpace < how.bytes * 5 / 2 + SPARE) throw Trouble(tr("There isn't enough space on the phone.")) }
-        val made = convert(video, file, MimeTypes.BASE_TYPE_VIDEO) { item, transformer ->
-          val settings = VideoEncoderSettings.Builder().setBitrate(how.bitrate).build()
-          transformer.setVideoMimeType(mime(how.kind)).setEncoderFactory(DefaultEncoderFactory.Builder(app).setRequestedVideoEncoderSettings(settings).build())
+        val made = convert(video, file, MimeTypes.BASE_TYPE_VIDEO) { item, transformer, without ->
+          val writes = DefaultEncoderFactory.Builder(app).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(how.bitrate).build())
+          if (without == Chip.WRITES) writes.setVideoEncoderSelector(SOFT)
+          transformer.setVideoMimeType(mime(how.kind)).setEncoderFactory(writes.build())
           item.setEffects(Effects(emptyList(), listOf(Presentation.createForShortSide(how.side))))
         }
         // Otherwise one would delete the large one for a picture nobody can see anything in
@@ -98,7 +106,7 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
       ShrinkService.start(app)
       _state.value = try {
         if (withContext(Dispatchers.IO) { isSilent(video) }) throw Trouble(tr("This video has no sound."))
-        convert(video, file, MimeTypes.BASE_TYPE_AUDIO) { item, transformer ->
+        convert(video, file, MimeTypes.BASE_TYPE_AUDIO) { item, transformer, _ ->
           transformer.setAudioMimeType(MimeTypes.AUDIO_AAC)
           item.setRemoveVideo(true)
         }
@@ -139,8 +147,25 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
     _state.value = null
   }
 
+  /** What of it the video chip of the phone does. */
+  private enum class Chip { READS, WRITES }
+
+  /** If the chip gives up in the middle of it, as some do with a large or a damaged video, it begins again without it. That takes longer. */
   @OptIn(UnstableApi::class)
-  private suspend fun convert(video: Video, into: File, kind: String, how: (EditedMediaItem.Builder, Transformer.Builder) -> Unit): ExportResult {
+  private suspend fun convert(video: Video, into: File, kind: String, how: (EditedMediaItem.Builder, Transformer.Builder, Chip?) -> Unit): ExportResult = try {
+    convert(video, into, kind, null, how)
+  } catch (broken: IOException) {
+    val without = when ((broken.cause as? ExportException)?.errorCode) {
+      ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FAILED, ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> Chip.READS
+      ExportException.ERROR_CODE_ENCODER_INIT_FAILED, ExportException.ERROR_CODE_ENCODING_FAILED, ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED -> Chip.WRITES
+      else -> throw broken
+    }
+    Log.w("Mira", "the video chip gives up while it $without, software goes on", broken)
+    convert(video, into, kind, without, how)
+  }
+
+  @OptIn(UnstableApi::class)
+  private suspend fun convert(video: Video, into: File, kind: String, without: Chip?, how: (EditedMediaItem.Builder, Transformer.Builder, Chip?) -> Unit): ExportResult {
     lateinit var transformer: Transformer
     val watch = scope.launch {
       val holder = ProgressHolder()
@@ -152,7 +177,9 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
     try {
       return suspendCancellableCoroutine { waits ->
         val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(video.address)))
-        transformer = Transformer.Builder(app).also { how(item, it) }
+        transformer = Transformer.Builder(app).also { how(item, it, without) }.apply {
+          if (without == Chip.READS) setAssetLoaderFactory(DefaultAssetLoaderFactory(app, DefaultDecoderFactory.Builder(app).setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE).build(), Clock.DEFAULT, null))
+        }
           .addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
               if (waits.isActive) waits.resume(exportResult)
@@ -183,6 +210,10 @@ class Shrinking(private val app: App, private val scope: CoroutineScope) {
 
   companion object {
     private const val SPARE = 200L * 1024 * 1024
+
+    /** Whatever isn't done by the chip comes first. */
+    @OptIn(UnstableApi::class)
+    private val SOFT = EncoderSelector { mime -> ImmutableList.copyOf(EncoderUtil.getSupportedEncoders(mime).sortedBy { EncoderUtil.isHardwareAccelerated(it, mime) }) }
 
     private fun mime(kind: Shrink.Kind) = if (kind == Shrink.Kind.HEVC) "video/hevc" else "video/avc"
 

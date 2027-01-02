@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -98,10 +102,13 @@ internal fun SearchPage(shelves: Shelves?, seen: Map<String, Seen>, shut: Boolea
   val empty = asked.isBlank()
   val under = rememberUnder()
   val density = LocalDensity.current
-  val below = with(density) { WindowInsets.ime.union(WindowInsets.navigationBars).getBottom(density) + (Size.square + Space.xl).roundToPx() }
+  val keys = WindowInsets.ime
+  val phone = keys.union(WindowInsets.navigationBars)
+  val ground = colours.background
 
   Box(Modifier.fillMaxSize()) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalAround provides remember(below) { Around { below } }) {
+    // Read where it is used, and not here: while the keyboard comes, the page only has to be laid out anew
+    CompositionLocalProvider(LocalAround provides remember(phone, density) { Around { with(density) { phone.getBottom(this) + (Size.square + Space.xl).roundToPx() } } }) {
       Box(Modifier.fillMaxSize().under(under).lit().leavesUnderTheClock()) {
         Rows(rememberLazyGridState()) {
           if (empty) {
@@ -127,6 +134,14 @@ internal fun SearchPage(shelves: Shelves?, seen: Map<String, Seen>, shut: Boolea
         }
       }
     }
+    // The list goes out behind the field, and doesn't look out below it
+    Spacer(
+      Modifier.fillMaxSize().drawBehind {
+        val foot = size.height - keys.getBottom(this)
+        val high = phone.getBottom(this) - keys.getBottom(this) + (Size.square + Space.m + Space.xxl).toPx()
+        drawRect(Fade.rises(ground, foot - high, foot), Offset(0f, foot - high), size.copy(height = high))
+      },
+    )
     AskField(asked, under, first, Modifier.align(Alignment.BottomCenter), onBack) { asked = it }
   }
 }
@@ -162,7 +177,7 @@ private fun AskField(text: String, under: Under, first: FocusRequester, modifier
   ) {
     Icon(Glyphs.Search, null)
     Box(Modifier.weight(1f)) {
-      if (text.isEmpty()) Text(tr("Search your videos"), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (text.isEmpty()) Text(tr("Search your videos"), Modifier.padding(start = Size.caret), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
       BasicTextField(
         text, onChange, Modifier.fillMaxWidth().focusRequester(first).semantics { contentDescription = tr("Search your videos") }, singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keyboard?.hide() },

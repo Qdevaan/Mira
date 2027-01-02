@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.preferKeepClear
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -72,7 +73,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.flow.collectLatest
-
 
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
 enum class Tab(private val english: String, private val sign: () -> ImageVector, private val full: () -> ImageVector) {
@@ -146,12 +146,12 @@ internal fun Dock(
       }
     }
     if (low) {
-      Row(Modifier.widthIn(max = Size.dockWide * 2), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.Bottom) {
+      Row(Modifier.widthIn(max = Size.dockWide * 2).preferKeepClear(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.Bottom) {
         if (playing != null) now(Modifier.weight(1f))
         places(Modifier.weight(1.3f))
       }
     } else {
-      Column(Modifier.widthIn(max = Size.dockWide), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+      Column(Modifier.widthIn(max = Size.dockWide).preferKeepClear(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         now(Modifier)
         places(Modifier)
       }

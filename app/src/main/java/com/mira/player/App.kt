@@ -168,8 +168,12 @@ class App : Application() {
 
   /** Whether one has shown who one is, for those who lock the whole app. */
   val open = MutableStateFlow(false)
+
   /** Whether one can see any of the app's screens. */
   val inFront = MutableStateFlow(false)
+
+  /** Whether the video is in the small window, above this or other apps. */
+  val floating = MutableStateFlow(false)
 
   /** Null while the app is on the screen, also when that is made anew. */
   private var leftAt: Long? = null

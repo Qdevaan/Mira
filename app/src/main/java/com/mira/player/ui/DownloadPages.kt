@@ -119,11 +119,15 @@ internal fun rate(bytes: Long): String = held(if (bytes >= 1_000_000) String.for
 private fun left(now: Downloads.Now): String? {
   if (now.speed < 1_000 || now.size <= now.held) return null
   val seconds = (now.size - now.held) / now.speed
-  return if (seconds < 90) tr("{0} s left", seconds + 1) else if (seconds < 5_400) tr("{0} min left", seconds / 60 + 1) else tr("{0} h left", seconds / 3_600 + 1)
+  return if (seconds < 90) tr("{0} s left", seconds + 1) else if (seconds < 5_400) minutesLeft((seconds / 60 + 1).toInt()) else hoursLeft((seconds / 3_600 + 1).toInt())
 }
 
 /** "Today, 02:00". */
-internal fun whenOf(at: Long): String = "${dayOf(at / 1000).let { day -> if (at / 1000 > System.currentTimeMillis() / 1000 && day == tr("Today") && !isToday(at)) tr("Tomorrow") else day }}, ${DateFormat.getTimeFormat(App.app).format(Date(at))}"
+internal fun whenOf(at: Long): String {
+  val day = dayOf(at / 1000)
+  val tomorrow = at > System.currentTimeMillis() && day == tr("Today") && !isToday(at)
+  return listOf(if (tomorrow) tr("Tomorrow") else day, DateFormat.getTimeFormat(App.app).format(Date(at))).listed()
+}
 
 private fun isToday(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
 
@@ -237,7 +241,7 @@ internal fun GoingRow(one: Download, now: Downloads.Now?, place: Int, modifier: 
 @Composable
 internal fun DoneRow(one: Download, video: Video?, modifier: Modifier = Modifier, onOpen: () -> Unit, onMore: () -> Unit) {
   val gone by rememberGone(one, video)
-  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000)).filter { it.isNotEmpty() }.listed()
+  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000, inside = one.label.isNotEmpty())).filter { it.isNotEmpty() }.listed()
   Row(
     modifier.fillMaxWidth().inRow(holdLabel = tr("Options"), onHold = onMore, onClick = if (gone) onMore else onOpen).heightIn(min = Size.tile).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),

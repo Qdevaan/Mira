@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +36,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 
 /** Lets a sheet go down first, and does then what one asked for. */
@@ -58,6 +62,7 @@ fun Sheet(title: String, onClose: () -> Unit, foot: (@Composable (Leave) -> Unit
     onClose, sheetState = state, sheetMaxWidth = Size.sheet, shape = RectangleShape, containerColor = Color.Transparent, contentColor = palette.text, tonalElevation = Dp.Hairline, scrimColor = Over.shade,
     dragHandle = null, contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) },
   ) {
+    Seamless()
     Column(
       Modifier.fillMaxWidth().fluid().risen().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
@@ -74,6 +79,13 @@ fun Sheet(title: String, onClose: () -> Unit, foot: (@Composable (Leave) -> Unit
   }
 }
 
+/** Android lays a shade of its own behind the three buttons at the bottom. In a sheet that would be a seam. */
+@Composable
+private fun Seamless() {
+  val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+  if (Build.VERSION.SDK_INT >= 29) SideEffect { window.isNavigationBarContrastEnforced = false }
+}
+
 /** What comes up from the lower edge: round above, and with the light on that edge only. */
 @Composable
 internal fun Modifier.risen(ground: Color = colours.sheet): Modifier {
@@ -82,7 +94,7 @@ internal fun Modifier.risen(ground: Color = colours.sheet): Modifier {
     drawContent()
     val hair = Size.hair.toPx()
     val round = Corner.sheet.toPx()
-    clipRect(bottom = round) { drawRoundRect(bright, Offset(hair / 2, hair / 2), Area(size.width - hair, size.height + round), CornerRadius(round - hair / 2), Stroke(hair), alpha = 0.5f) }
+    clipRect(bottom = round) { drawRoundRect(Fade.ends(bright, round), Offset(hair / 2, hair / 2), Area(size.width - hair, size.height + round), CornerRadius(round - hair / 2), alpha = 0.5f, style = Stroke(hair)) }
   }
 }
 

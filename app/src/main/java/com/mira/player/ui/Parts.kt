@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -117,8 +118,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-
-
 
 // To press
 
@@ -296,8 +295,8 @@ internal fun Switch(on: Boolean) {
 @Composable
 private fun Said(title: String, detail: String, modifier: Modifier = Modifier, chosen: Boolean = false, ink: Color = colours.text) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xs / 2)) {
-    Text(title, color = ink, style = if (chosen) Type.body.strong else Type.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    if (detail.isNotEmpty()) Text(detail, style = Type.caption, color = colours.muted)
+    Text(title, color = ink, style = (if (chosen) Type.body.strong else Type.body).even, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    if (detail.isNotEmpty()) Text(detail, style = Type.caption.even, color = colours.muted)
   }
 }
 
@@ -387,7 +386,7 @@ fun Does(title: String, icon: ImageVector, detail: String = "", ink: Color = col
 
 @Composable
 fun MoreOrLess(title: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
-  Row(Modifier.onCard().fillMaxWidth().heightIn(min = Size.row).padding(start = if (LocalOnCard.current) Space.l else LocalEdge.current, end = Space.s), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.onCard().fillMaxWidth().heightIn(min = Size.row).padding(horizontal = if (LocalOnCard.current) Space.l else LocalEdge.current), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f).padding(vertical = Space.s))
     Row(Modifier.height(Size.track).background(colours.high, Radius.play), verticalAlignment = Alignment.CenterVertically) {
       Step(Glyphs.Remove, tr("Less: {0}", title), onLess)
@@ -660,7 +659,7 @@ fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boo
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
   ) {
     Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Text(text, Modifier.whole(), color = ink, style = style, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+    Text(text, Modifier.whole(), color = ink, style = style.even, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -702,7 +701,7 @@ fun Doors(names: List<String>, sign: (String) -> ImageVector?, says: (String) ->
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier) {
-  Text(text, modifier.padding(horizontal = LocalEdge.current, vertical = Space.s), style = Type.label, color = colours.muted)
+  Text(text, modifier.padding(horizontal = LocalEdge.current, vertical = Space.s), style = Type.label.even, color = colours.muted)
 }
 
 /** The way back, and below it the name of the page, as large as on the first pages. */
@@ -714,7 +713,7 @@ fun PageTitle(text: String, onBack: (() -> Unit)?, end: @Composable () -> Unit =
       Spacer(Modifier.weight(1f))
       end()
     }
-    Text(text, Modifier.padding(top = Space.l).semantics { heading() }, style = Type.display.atMost(1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(text, Modifier.padding(top = Space.l).semantics { heading() }, style = Type.display.atMost(1.3f).even, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -793,7 +792,7 @@ fun Field(
     ) {
       if (icon != null) Icon(icon, null, Modifier.size(Size.icon))
       Box(Modifier.weight(1f).padding(vertical = Space.xs)) {
-        if (text.isEmpty() && !label) Text(hint, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (text.isEmpty() && !label) Text(hint, Modifier.padding(start = Size.caret), color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicTextField(
           text, onChange, inner.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true, textStyle = (if (keyboard.autoCorrectEnabled == false || keyboard.keyboardType == KeyboardType.Uri) Type.body.code else Type.body).copy(color = colours.text),
           cursorBrush = SolidColor(colours.accent), keyboardOptions = keyboard, keyboardActions = actions,
@@ -822,7 +821,7 @@ fun Question(
     if (no != null) Quiet(no, Modifier.fillMaxWidth(), enabled = !busy) { leave(onClose) }
   }
 }) {
-  CompositionLocalProvider(LocalEdge provides Dp.Hairline) {
+  CompositionLocalProvider(LocalEdge provides Dp.Hairline, LocalTextStyle provides LocalTextStyle.current.even) {
     Column(Modifier.weight(1f, fill = false).scrolls()) { Grouped(edge = Dp.Hairline, margin = Space.l, gap = Space.m) { content() } }
   }
 }

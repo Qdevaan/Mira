@@ -16,17 +16,26 @@ fun clock(ms: Long): String {
   }
 }
 
+/** To the nearest minute, and never none. */
+private fun minutes(ms: Long): Int = ((ms + 30_000) / 60_000).coerceAtLeast(1).toInt()
+
 /** How long is left, as one would say it. */
 fun left(ms: Long): String {
-  val minutes = (ms + 59_999) / 60_000
-  return if (minutes < 60) tr("{0} min left", minutes) else tr("{0} h {1} min left", minutes / 60, minutes % 60)
+  val minutes = minutes(ms)
+  return if (minutes < 60) minutesLeft(minutes) else if (minutes % 60 == 0) hoursLeft(minutes / 60) else tr("{0} h {1} min left", minutes / 60, minutes % 60)
 }
 
 /** The same where there is room for a few letters only. */
 fun brief(ms: Long): String {
-  val minutes = (ms + 59_999) / 60_000
-  return if (minutes < 60) tr("{0} min", minutes) else tr("{0} h {1} min", minutes / 60, minutes % 60)
+  val minutes = minutes(ms)
+  return if (minutes < 60) tr("{0} min", minutes) else if (minutes % 60 == 0) hours(minutes / 60) else tr("{0} h {1} min", minutes / 60, minutes % 60)
 }
+
+fun hours(count: Int): String = trn(count, "1 h", "{0} h")
+
+fun hoursLeft(count: Int): String = trn(count, "1 h left", "{0} h left")
+
+fun minutesLeft(count: Int): String = trn(count, "1 min left", "{0} min left")
 
 fun size(bytes: Long): String = held(
   when {

@@ -120,7 +120,7 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
       }
       Triple(part, inset, y).also { y += part.height }
     }
-    if (on) y += between
+    if (on && !flat) y += between
     layout(wide, y) {
       if (cards.size != made.size || cards.zip(made).any { (a, b) -> a.top != b.top || a.bottom != b.bottom || a.lines != b.lines }) cards = made
       placed.forEach { (part, inset, at) -> part.placeRelative(inset, at) }

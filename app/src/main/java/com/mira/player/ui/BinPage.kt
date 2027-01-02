@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.Bin
 import com.mira.player.data.Library
+import com.mira.player.listed
 import com.mira.player.tr
 import com.mira.player.trn
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +94,7 @@ internal fun BinPage(onBack: () -> Unit) {
           whole("how") { Note(tr("Your phone deletes them for good when their time is up.")) }
           items(inside, { it.video.address }, contentType = { "row" }) { one ->
             val address = one.video.address
-            PickRow(one.video, one.video.title, trn(one.days(now), "1 day left", "{0} days left") + ", " + size(one.video.size), address in picked) { on -> picked = if (on) picked + address else picked - address }
+            PickRow(one.video, one.video.title, listOf(trn(one.days(now), "1 day left", "{0} days left"), size(one.video.size)).listed(), address in picked) { on -> picked = if (on) picked + address else picked - address }
           }
           whole("room") { Spacer(Modifier.height(Size.dock + Space.xl)) }
         }

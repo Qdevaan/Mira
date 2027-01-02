@@ -24,11 +24,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  * After mpvKt's Thumbnailer (https://github.com/abdallahmehiz/mpvKt, Apache License 2.0).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Preview(private val context: Context, private val main: MPV) {
+class Preview(private val context: Context, private val main: MPV, private val onSilence: (Video?) -> Unit) {
   // One thread for all of it, so nothing is opened, drawn on and closed at once
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-  private var mpv: MPV? = null
+  @Volatile private var mpv: MPV? = null
+
+  /** What it was given last. */
+  @Volatile private var given: Video? = null
+  @Volatile private var work: Work? = null
+  private val pulse = Pulse(CoroutineScope(SupervisorJob()), simple = { mpv?.getPropertyInt("pid") }, busyMs = { work?.ms() }) { onSilence(given) }
+
+  private fun <T> MPV.ask(what: MPV.() -> T): T {
+    pulse.asked()
+    return try { what() } finally { pulse.answered() }
+  }
+
   private var surface: Surface? = null
   private var size = "0x0"
   private var open = false
@@ -51,7 +62,13 @@ class Preview(private val context: Context, private val main: MPV) {
       val local = video.uri.scheme == "content" || video.uri.scheme == "file"
       val source = if (local) video.source(context, closeAfter = true) else null
       open = source != null
-      if (source == null) mpv?.command("stop") else engine().command("loadfile", source)
+      given = video
+      if (source == null) mpv?.ask { command("stop") } else engine().ask {
+        // Up to Full HD software is quick enough for single pictures. Then the chip has only the video itself to do
+        val size = if (video.width > 0) video.width * video.height else (main.getPropertyInt("video-params/w") ?: 0) * (main.getPropertyInt("video-params/h") ?: 0)
+        setPropertyString("hwdec", if (size in 1..FULL_HD) "no" else main.getPropertyString("hwdec") ?: "no")
+        command("loadfile", source)
+      }
     }
   }
 
@@ -60,7 +77,7 @@ class Preview(private val context: Context, private val main: MPV) {
       open = false
       _ready.value = false
       wanted.value = null
-      mpv?.command("stop")
+      mpv?.ask { command("stop") }
     }
   }
 
@@ -74,14 +91,14 @@ class Preview(private val context: Context, private val main: MPV) {
     scope.launch {
       surface = new
       size = "${width}x$height"
-      mpv?.draw()
+      mpv?.ask { draw() }
     }
   }
 
   fun resize(width: Int, height: Int) {
     scope.launch {
       size = "${width}x$height"
-      mpv?.setPropertyString("android-surface-size", size)
+      mpv?.ask { setPropertyString("android-surface-size", size) }
     }
   }
 
@@ -90,7 +107,7 @@ class Preview(private val context: Context, private val main: MPV) {
     scope.launch {
       if (surface === old) {
         surface = null
-        mpv?.run {
+        mpv?.ask {
           setPropertyString("vo", "null")
           setPropertyString("force-window", "no")
           detachSurface()
@@ -110,7 +127,9 @@ class Preview(private val context: Context, private val main: MPV) {
 
   private fun engine(): MPV = mpv ?: run {
     val folder = context.cacheDir.resolve("preview").apply { mkdirs() }.path
-    MPV(context, configDir = folder, cacheDir = folder).apply {
+    val (made, thread) = Work.of("core") { MPV(context, configDir = folder, cacheDir = folder) }
+    work = thread
+    made.apply {
       withoutExtras()
       setOptionString("profile", "fast")
       setOptionString("msg-level", "all=error")
@@ -123,7 +142,6 @@ class Preview(private val context: Context, private val main: MPV) {
       setOptionString("sid", "no")
       setOptionString("sub-auto", "no")
       setOptionString("osd-level", "0")
-      setOptionString("hwdec", main.getPropertyString("hwdec") ?: "no")
       setOptionString("vd-lavc-film-grain", "cpu")
       // Speed matters more than beauty here
       setOptionString("hr-seek", "no")
@@ -142,9 +160,14 @@ class Preview(private val context: Context, private val main: MPV) {
     if (!open) return
     val shown = withTimeoutOrNull(2_000) {
       engine.eventFlow
-        .onSubscription { engine.command("seek", (ms / 1000.0).toString(), "absolute+keyframes") }
+        .onSubscription { engine.ask { command("seek", (ms / 1000.0).toString(), "absolute+keyframes") } }
         .first { it.first == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART }
     }
     if (shown != null) _ready.value = true
+  }
+
+  private companion object {
+    /** In pixels. Some videos have a few lines more. */
+    const val FULL_HD = 1920 * 1088
   }
 }

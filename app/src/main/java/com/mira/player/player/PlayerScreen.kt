@@ -1,6 +1,7 @@
 package com.mira.player.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.offset
 import com.mira.player.App
 import com.mira.player.data.Library
 import com.mira.player.data.Settings
@@ -567,15 +570,13 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (trouble != null) Ground() else if (blind && !paged) video?.let { OnlyHeard(it, !showing && !seeking) }
 
       // On a page the light of the film is all around the picture. Else the video gets a little darker where the buttons are
-      AnimatedVisibility((showing || seeking) && trouble == null, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Fade.video)) }
+      AnimatedVisibility((showing || seeking || (paged && panel != null)) && trouble == null, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Fade.video)) }
 
       // What belongs onto the picture stays there, wherever that is
-      Box(if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()) {
+      val onPicture = if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()
+      Box(onPicture) {
         if (paged && blind) video?.let { Still(it, Modifier.fillMaxSize(), cut = Cut.FULL, corner = Dp.Hairline) }
         if (waiting || (!started && trouble == null)) Waiting(video, Modifier.align(Alignment.Center).then(if (paged) Modifier else Modifier.offset(up)))
-        if (soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended && !signed) {
-          OnlySound(Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.keepsClear(Space.l).padding(top = told))) { player.setSoundOnly(false) }
-        }
         Signs({ sign }, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack, paged)
       }
 
@@ -590,6 +591,11 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         showing && (paged || !seeking), Modifier.align(Alignment.TopCenter),
         enter = appear + slideInVertically(tween(Motion.NORMAL)) { -it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { -it / 2 },
       ) { TopRow(stands, video.takeIf { trouble == null }, doings.float.takeIf { trouble == null }, settings.clock, settings.kids.on, frame::close, doings.rotate) }
+
+      // In the same line, and above it, as that keeps every touch to itself
+      if (soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended && !signed) {
+        Box(onPicture) { OnlySound(Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.keepsClear(Space.l).padding(top = told))) { player.setSoundOnly(false) } }
+      }
 
       val goings = Goings(
         paused, ended, loaded, settings.skipSeconds, player.previous?.let { { player.playPrevious() } }, player.next?.let { { player.playNext() } }, player.previous != null || player.next != null,
@@ -673,7 +679,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (previews) PreviewCard(player.preview, seeking && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f), { target ?: 0L }, duration, { line }, if (stands) Space.l else Space.xl, { if (chapters.size > 1) target?.let { Chapter.at(chapters, it)?.title } else null })
 
       val notice by Notices.now.collectAsState()
-      if (showing && larger && !fills && !seeking && !signed && notice == null) {
+      if (showing && larger && !fills && !soundOnly && !seeking && !signed && notice == null) {
         Brief(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = told), { zoomTo(1f) }) {
           Icon(Glyphs.Shrink, null, Modifier.size(Size.icon), tint = Over.text)
           Text(tr("Show the whole picture"), color = Over.text, style = Type.label.strong)
@@ -695,7 +701,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       }
     }
 
-    NoticePlace(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = told)) { Modifier.pane(Over.panel) }
+    val panelled = animateDpAsState(if (panel != null && screen.width > screen.height) Size.panel + Space.m * 2 else Dp.Hairline, Motion.settle(), label = "panelled")
+    NoticePlace(Modifier.align(Alignment.TopCenter).beside { panelled.value }.keepsClear(Space.l).padding(top = told)) { Modifier.pane(Over.panel) }
 
     if (!settings.guided && loaded && trouble == null && panel == null) Guide(settings, player) { player.settings { it.copy(guided = true) } }
 
@@ -753,6 +760,13 @@ internal const val SHEET = 0.55f
 
 /** And so much of any screen two lines of subtitles need, with the room that they keep below them. */
 private const val WORDS = 0.17f
+
+/** In the middle of what is left of the screen when something on the right takes [wide] of it. It makes room while that comes. */
+private fun Modifier.beside(wide: () -> Dp): Modifier = layout { one, room ->
+  val off = wide().roundToPx()
+  val part = one.measure(room.offset(horizontal = -off))
+  layout(part.width + off, part.height) { part.place(0, 0) }
+}
 
 @Composable
 private fun OnlySound(modifier: Modifier, onClick: () -> Unit) = Brief(modifier, onClick) {

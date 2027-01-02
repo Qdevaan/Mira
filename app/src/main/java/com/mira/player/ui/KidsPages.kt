@@ -43,7 +43,7 @@ internal fun KidsSetup(folders: List<Folder>, onBack: () -> Unit) {
     whole("time") {
       Column {
         Heading(tr("Time a day"))
-        OneOf(listOf(30 to tr("{0} min", 30), 60 to tr("{0} h", 1), 120 to tr("{0} h", 2), 0 to tr("No limit")), kids.minutes) { minutes -> change { it.copy(minutes = minutes) } }
+        OneOf(listOf(30 to tr("{0} min", 30), 60 to hours(1), 120 to hours(2), 0 to tr("No limit")), kids.minutes) { minutes -> change { it.copy(minutes = minutes) } }
       }
     }
     whole("which") { Section(tr("Folders for children"), chosen.size) }

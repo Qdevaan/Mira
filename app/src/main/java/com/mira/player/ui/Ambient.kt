@@ -326,11 +326,11 @@ fun Modifier.lit(): Modifier {
 
 /**
  * What goes up under the title of a page goes away softly there. [title] is how far down the title reaches right now, and nothing happens
- * while it is 0. It is the light of the page itself that lies over it, so that there is no bar to be seen. It begins at [from], and only
- * [much] of it is there.
+ * while it is 0. It is the light of the page itself that lies over it, so that there is no bar to be seen. It begins at [from], only
+ * [much] of it is there, and [more] is what lies on the page there.
  */
 @Composable
-fun Modifier.leavesAbove(from: () -> Float = { 0f }, much: () -> Float = { 1f }, title: Density.() -> Float): Modifier {
+fun Modifier.leavesAbove(from: () -> Float = { 0f }, much: () -> Float = { 1f }, more: DrawScope.() -> Unit = {}, title: Density.() -> Float): Modifier {
   val light = LocalLight.current
   val palette = colours
   val layer = remember { Paint() }
@@ -343,14 +343,18 @@ fun Modifier.leavesAbove(from: () -> Float = { 0f }, much: () -> Float = { 1f },
     if (high <= first || there <= 0f) return@drawWithContent
     val soft = ceil(Space.l.toPx())
     val whole = size
+    fun ground(top: Float, bottom: Float) = clipRect(top = top, bottom = bottom) {
+      with(light) { paint(palette, whole) }
+      more()
+    }
     fun part(top: Float, bottom: Float, alpha: Float, leaves: Boolean) {
       layer.alpha = alpha
       drawIntoCanvas { it.saveLayer(Rect(0f, top, whole.width, bottom), layer) }
-      clipRect(top = top, bottom = bottom) { with(light) { paint(palette, whole) } }
+      ground(top, bottom)
       if (leaves) strip(Fade.leaves, top, bottom - top, blend = BlendMode.DstIn)
       drawIntoCanvas { it.restore() }
     }
-    if (there >= 1f) clipRect(top = first, bottom = high) { with(light) { paint(palette, whole) } } else part(first, high, there, false)
+    if (there >= 1f) ground(first, high) else part(first, high, there, false)
     // The soft part comes with the other one, and not before it
     part(high, high + soft, there * ((high - first) / soft).coerceAtMost(1f), true)
   }

@@ -2,6 +2,7 @@ package com.mira.player.player
 
 import com.mira.player.data.PictureLook
 import com.mira.player.data.Voices
+import com.mira.player.ui.brief
 import com.mira.player.ui.clock
 import com.mira.player.ui.left
 import com.mira.player.ui.times
@@ -76,6 +77,12 @@ class PlayerPartsTest {
     assertEquals("0:00", clock(-5))
     assertEquals("1 min left", left(59_000))
     assertEquals("1 h 1 min left", left(3_660_000))
+    assertEquals("1 h left", left(3_601_000))
+    // As long as the clock says: a minute and a moment isn't two
+    assertEquals("1 min", brief(60_020))
+    assertEquals("1 min", brief(1_000))
+    assertEquals("2 h", brief(7_195_000))
+    assertEquals("1 h 31 min", brief(5_460_000))
     assertEquals("1×", times(1.0))
     assertEquals("1.25×", times(1.25))
     assertEquals("0.5×", times(0.5))
