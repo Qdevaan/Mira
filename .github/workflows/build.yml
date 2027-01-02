@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: What to try on the phone, as a list. "pc-2" is "pc" once more, and "show" takes pictures with real films
+        description: What to try on the phone, as a list. "pc-2" is "pc" once more, "screens-16" is "screens" on Android 16, and "show" takes pictures with real films
         default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress"]'
       pin:
         description: Write down the checksum of every library anew, after one was changed
@@ -52,11 +52,9 @@ jobs:
           OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_KEY }}
         run: bash gradlew :app:assembleRelease
       - name: Collect the APKs
-        run: |
-          mkdir -p out
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk out/Mira.apk
-          cp app/build/outputs/apk/release/app-x86_64-release.apk out/emulator.apk
-          ls -l out
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: bash .github/scripts/collect.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: mira

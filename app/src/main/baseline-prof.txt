@@ -1,3 +1,25 @@
 # Made ready for the phone's processor when the app is installed, instead of while it is used
 HSPLcom/mira/player/**;->**(**)**
 Lcom/mira/player/**;
+# What it stands on. Some of these bring a list of their own, but those leave out much that a list needs while it is scrolled
+HSPLandroidx/compose/**;->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/activity/**;->**(**)**
+Landroidx/activity/**;
+HSPLandroidx/collection/**;->**(**)**
+Landroidx/collection/**;
+HSPLandroidx/core/view/**;->**(**)**
+HSPLandroidx/core/graphics/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**
+Landroidx/lifecycle/**;
+HSPLandroidx/savedstate/**;->**(**)**
+Landroidx/savedstate/**;
+HSPLkotlin/**;->**(**)**
+Lkotlin/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;
+# Reads what the app has kept
+HSPLkotlinx/serialization/**;->**(**)**
+Lkotlinx/serialization/**;
+HSPLis/xyz/mpv/**;->**(**)**
+Lis/xyz/mpv/**;

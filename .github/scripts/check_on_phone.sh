@@ -27,14 +27,19 @@ set -euo pipefail
 
 apk="$1"
 OUT="${OUT:-phone}"
-# "pc-2" does the same as "pc", to try something several times at once
 PART="${PART:-formats}"
+# Without Google's apps, which keep a small computer busy
+case "$PART" in
+  *-15) IMAGE='system-images;android-35;default;x86_64' ;;
+  *-16) IMAGE='system-images;android-36;default;x86_64' ;;
+  *-17) IMAGE='system-images;android-37.0;default;x86_64' ;;
+  *) IMAGE='system-images;android-34;default;x86_64' ;;
+esac
+# "pc-2" does the same as "pc", to try something several times at once
 PART="${PART%%-*}"
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
 MOVIES=/sdcard/Movies
-# Without Google's apps, which keep a small computer busy
-IMAGE='system-images;android-34;default;x86_64'
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 work=$(mktemp -d)
@@ -119,6 +124,18 @@ start_phone() {
 }
 
 on_phone() { adb shell "$1" | tr -d '\r'; }
+
+# Since Android 15 the app is made ready for the processor while it is installed. Otherwise the first minutes are slower than they need to be
+ready() {
+  local how
+  if [ "$(on_phone 'getprop ro.build.version.sdk')" -lt 35 ]; then return 0; fi
+  how=$(on_phone "pm art dump $PKG" | grep -oE 'status=[a-z-]+\].*reason=[a-z-]+' | head -1 || true)
+  echo "Android $(on_phone 'getprop ro.build.version.release') installed it with ${how:-nothing}" | tee -a "$OUT/positions.txt"
+  if [[ "$how" != *speed-profile*reason=install* ]]; then
+    on_phone "pm art dump $PKG" > "$OUT/art.txt" || true
+    fault 'The app is not made ready when it is installed'
+  fi
+}
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 
 # <file> <seconds> <what FFmpeg is to do>
@@ -2940,6 +2957,9 @@ check_pace() {
   put_data settings.json '{"look":"DARK"}'
   again
   sleep 15
+  # A phone does that at night, and newer ones at once
+  on_phone "cmd package compile -m speed-profile -f $PKG" | tail -1
+  echo "The app is ready with $(on_phone "dumpsys package dexopt" | grep -A 6 "\[$PKG\]" | grep -oE 'status=[a-z-]+' | head -1)" | tee -a "$OUT/pace.txt"
   : > "$work/opens.txt"
   for n in 1 2 3 4 5 6; do
     adb shell am force-stop "$PKG"
@@ -4240,6 +4260,7 @@ wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
 case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
+ready
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 # Nobody holds this phone. Without this it stays as the player turned it
