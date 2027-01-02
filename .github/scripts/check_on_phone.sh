@@ -2997,6 +2997,59 @@ check_start() {
   shot 1-home
 }
 
+# Says how often the app has drawn so far
+drawn() { on_phone "dumpsys gfxinfo $PKG" | sed -n 's/^Total frames rendered: //p' | head -1; }
+
+# <picture> What is on it below the clock, as one number
+below_clock() { ffmpeg -hide_banner -loglevel error -i "$OUT/$1.png" -vf 'crop=iw:ih-200:0:200' -f md5 - < /dev/null; }
+
+# <name> Takes a picture, and says whether the app goes on drawing although nobody touches it
+stands() {
+  local from to
+  shot "$1"
+  from=$(drawn)
+  sleep 3
+  to=$(drawn)
+  echo "$1: $(below_clock "$1"), and $((to - from)) pictures in 3 s" | tee -a "$OUT/stretch.txt"
+}
+
+check_stretch() {
+  local n
+  put_data settings.json '{"look":"DARK"}'
+  again
+  sleep 5
+  tab 'All'
+  sleep 3
+  stands a0-still
+  for n in 1 2 3; do
+    adb shell input swipe 540 900 540 1700 200
+    sleep 2
+    stands "a$n-once"
+  done
+  for n in 1 2 3; do
+    for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
+    sleep 2
+    stands "b$n-five"
+    sleep 4
+    stands "b$n-five-later"
+  done
+  # Does it go away when something else is drawn
+  adb shell input tap 540 2150
+  sleep 2
+  stands c-tapped
+  for n in 1 2; do
+    for _ in 1 2 3 4 5; do adb shell input swipe 540 1700 540 900 200; done
+    sleep 2
+    stands "d$n-end"
+  done
+  tab 'Home'
+  sleep 2
+  stands e0-home
+  for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
+  sleep 2
+  stands e1-home
+}
+
 check_pace() {
   local n one
   put_data settings.json '{"look":"DARK"}'
@@ -4315,7 +4368,7 @@ adb logcat -G 8M || true
 put_data settings.json '{}'
 case "$PART" in show | pace | start) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; start) check_start ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; start) check_start ;; stretch) check_stretch ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
