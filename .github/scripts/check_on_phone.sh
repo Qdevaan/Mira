@@ -2924,10 +2924,12 @@ check_pace() {
   shot 3-player
 }
 
-# On another kind of phone: does it live?
+# On another kind of phone, or without some of the app's ways to draw: does it live?
 check_gpu() {
   emulator -help-gpu > "$OUT/gpu.txt" 2>&1 || true
-  adb shell dumpsys SurfaceFlinger | grep -iE 'GLES|renderengine|blur' | head -8 | tee "$OUT/chip.txt"
+  on_phone 'dumpsys SurfaceFlinger' > "$work/chip.txt" || true
+  grep -iE 'GLES|renderengine|blur' "$work/chip.txt" > "$OUT/chip.txt" || true
+  if [ "$PART" = why ]; then put_data off.txt "$KIND"; fi
   again
   sleep 6
   shot 1-home
@@ -4161,12 +4163,12 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update | gpu) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update | gpu | why) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | gpu | show | pace) : ;; *) put_videos ;; esac
+case "$PART" in look | update | gpu | why | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -4177,7 +4179,7 @@ adb logcat -G 8M || true
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; gpu) check_gpu ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; gpu | why) check_gpu ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
