@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -109,6 +110,7 @@ import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.fluid
 import com.mira.player.ui.pane
+import com.mira.player.ui.rememberReadOut
 import com.mira.player.ui.rim
 import com.mira.player.ui.scrolls
 import com.mira.player.ui.strong
@@ -192,7 +194,6 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   }
   var sign by remember { mutableStateOf<Sign?>(null) }
   var faster by remember { mutableStateOf(false) }
-  var speedBefore by remember { mutableStateOf(1.0) }
   var movingSubtitles by remember { mutableStateOf(false) }
 
   /** Learning, and there are lines to go to. */
@@ -234,12 +235,16 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     touched++
   }
 
-  LaunchedEffect(controls, touched, paused, panel, seeking, ended, trouble, soundOnly) {
-    if (controls && !soundOnly && !paused && panel == null && !seeking && !ended && trouble == null) {
-      delay(settings.hideAfter * 1000L)
+  val readOut by rememberReadOut()
+  val helped = LocalAccessibilityManager.current
+  LaunchedEffect(controls, touched, paused, panel, seeking, ended, trouble, soundOnly, readOut) {
+    if (controls && !readOut && !soundOnly && !paused && panel == null && !seeking && !ended && trouble == null) {
+      val usual = settings.hideAfter * 1000L
+      delay(helped?.calculateRecommendedTimeoutMillis(usual, containsIcons = true, containsText = true, containsControls = true) ?: usual)
       controls = false
     }
   }
+  LaunchedEffect(readOut) { if (readOut) look() }
   LaunchedEffect(Unit) {
     snapshotFlow { sign }.collectLatest {
       if (it == null) return@collectLatest
@@ -357,7 +362,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (mouse && !locked) {
         player.toggle()
         look()
-      } else if (controls) {
+      } else if (controls && !readOut) {
         controls = false
       } else {
         look()
@@ -392,12 +397,11 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (locked || !loaded) return
       if (on && !paused && settings.holdSpeed > 0) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        speedBefore = player.speed.value
         faster = true
-        player.setSpeed(settings.holdSpeed)
+        player.hurry(settings.holdSpeed)
       } else if (!on && faster) {
         faster = false
-        player.setSpeed(speedBefore)
+        player.hurry(null)
       }
     }
 
@@ -697,7 +701,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       trouble?.let { Trouble(video, it, barred, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
 
       following?.let { next ->
-        UpNext(next, if (paged) with(density) { (screen.height - top - high).toDp() } + Space.m else footHigh + Space.s, player::playNext) { stays = true }
+        UpNext(next, if (readOut) 20 else 5, if (paged) with(density) { (screen.height - top - high).toDp() } + Space.m else footHigh + Space.s, player::playNext) { stays = true }
       }
     }
 
@@ -840,8 +844,8 @@ private fun BoxScope.Trouble(video: Video?, text: String, hidden: Boolean, onAga
 
 /** What comes next, and when. */
 @Composable
-private fun BoxScope.UpNext(next: Video, above: Dp, onPlay: () -> Unit, onStay: () -> Unit) {
-  var left by remember(next.address) { mutableIntStateOf(5) }
+private fun BoxScope.UpNext(next: Video, seconds: Int, above: Dp, onPlay: () -> Unit, onStay: () -> Unit) {
+  var left by remember(next.address) { mutableIntStateOf(seconds) }
   LaunchedEffect(next.address) {
     while (true) {
       delay(1_000)

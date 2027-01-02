@@ -8,6 +8,7 @@ import `is`.xyz.mpv.propFlow
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.Surface
 import com.mira.player.Anew
@@ -39,6 +40,7 @@ import com.mira.player.tr
 import com.mira.player.ui.Thumbs
 import com.mira.player.ui.size
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -200,6 +202,12 @@ class Player(private val app: App) {
   /** As it was chosen. Where nobody speaks it may go faster. */
   private val _speed = MutableStateFlow(1.0)
   val speed: StateFlow<Double> = _speed.asStateFlow()
+
+  /** Faster for as long as a finger is held. That isn't what one chose, so nothing remembers it. */
+  private val hurried = MutableStateFlow<Double?>(null)
+
+  /** As fast as it goes right now. */
+  val going: StateFlow<Double> = combine(_speed, hurried) { chosen, held -> held ?: chosen }.stateIn(scope, SharingStarted.Eagerly, 1.0)
   val positionMs: StateFlow<Long> = mpv.propFlow<Double>("time-pos").atMostEvery(200).map { ms(it) }
     .stateIn(scope, SharingStarted.Eagerly, 0L)
   val durationMs: StateFlow<Long> = mpv.propFlow<Double>("duration").map { ms(it) }.stateIn(scope, SharingStarted.Eagerly, 0L)
@@ -369,7 +377,7 @@ class Player(private val app: App) {
   val loop: StateFlow<Loop> = _loop.asStateFlow()
 
   /** How many pictures a second the screen gets from the video, at the speed it has. 0 while it stands still, and where there are none. */
-  val pace: StateFlow<Double> = combine(mpv.propFlow<Double>("container-fps"), _speed, paused, pictureless) { own, speed, paused, none -> if (own == null || own < 1 || paused || none) 0.0 else own * speed }
+  val pace: StateFlow<Double> = combine(mpv.propFlow<Double>("container-fps"), going, paused, pictureless) { own, speed, paused, none -> if (own == null || own < 1 || paused || none) 0.0 else own * speed }
     .stateIn(scope, SharingStarted.Eagerly, 0.0)
 
   // As bright as the screen can
@@ -406,6 +414,7 @@ class Player(private val app: App) {
   }
   private val session = Session(app, this)
   val sessionToken get() = session.token
+  val card get() = session.card
 
   private fun setUp() {
     mpv.setPropertyString("idle", "yes")
@@ -554,8 +563,10 @@ class Player(private val app: App) {
       combine(_shines, told) { on, _ -> on }.collectLatest { on ->
         var times = 0
         while (on) {
+          // Without a place for the pictures there is nothing to tell. The next one begins this anew
+          val place = surface ?: break
           // Making a new window for the pictures forgets it, and nobody tells when that happens
-          surface?.let { if (Light.tell(it)) Log.i(TAG, "shown as HDR") }
+          if (Light.tell(place)) Log.i(TAG, "shown as HDR")
           delay(if (times++ < 60) 30 else 500)
         }
       }
@@ -592,6 +603,7 @@ class Player(private val app: App) {
     _anchor.value = null
     _ended.value = false
     asleep = false
+    lostAtMs = null
     _helpUntilMs.value = null
     if (onlySound) {
       onlySound = false
@@ -644,7 +656,7 @@ class Player(private val app: App) {
         setPropertyString("sub-speed", (seen?.subtitleSpeed ?: 1.0).toString())
         _speed.value = settings.lectures[Places.keyOf(video)] ?: seen?.speed ?: settings.startSpeed
         if (reshaped) shape(Shape())
-        setPropertyDouble("speed", _speed.value)
+        setPropertyDouble("speed", hurried.value ?: _speed.value)
         setPropertyDouble("sub-delay", seen?.subtitleDelay ?: 0.0)
         setPropertyDouble("video-zoom", 0.0)
         setPropertyDouble("video-pan-x", 0.0)
@@ -710,7 +722,6 @@ class Player(private val app: App) {
     seen?.subtitleFile?.let { addSubtitles(Uri.parse(it), seen.letters, byHand = false) }
     seen?.soundFile?.let { addSound(Uri.parse(it), byHand = false) }
     if (video.far) addFromPc(video, seen)
-    session.show(video)
     if (!_soundOnly.value) watchTheChip()
     ask {
       Log.i(TAG, "opened ${video.named}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
@@ -731,13 +742,23 @@ class Player(private val app: App) {
         setPropertyBoolean("pause", false)
       }
     }
-    Log.w(TAG, "can't open ${video?.named}: $reason")
-    _barred.value = video != null && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
+    val gone = video != null && isGone(video)
+    Log.w(TAG, "can't open ${video?.named}: ${if (gone) "it is gone" else reason}")
+    _barred.value = video != null && !gone && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
     _trouble.value = when {
+      gone -> tr("This video is no longer on your phone.")
       _video.value?.far == true -> tr("This video can't be read from your PC. Is it on, and on the same Wi-Fi?")
       _video.value?.web == true -> tr("This link can't be played. Check the address and the connection.")
       else -> tr("This file can't be played. It may be damaged, protected or no video at all.")
     }
+  }
+
+  /** Deleted or moved by another app in the meantime. Only known of what Android would let Mira see. */
+  private fun isGone(video: Video): Boolean = when {
+    video.streamed || video.hidden -> false
+    video.loose -> Library.mayReadAllFiles() && video.path?.let { File(it).exists() } == false
+    video.uri.authority == MediaStore.AUTHORITY && Library.mayRead(app) -> runCatching { app.contentResolver.openFileDescriptor(video.uri, "r")?.close() }.exceptionOrNull() is FileNotFoundException
+    else -> false
   }
 
   /** What comes over the air also ends when the connection does. That is no reason to call it watched. */
@@ -757,14 +778,18 @@ class Player(private val app: App) {
   private fun onLost(video: Video) {
     Log.w(TAG, "the connection ended in the middle of ${video.named}")
     remember()
+    lostAtMs = positionMs.value
     _loaded.value = false
     ask { command("stop") }
     _trouble.value = if (video.far) tr("Your PC no longer answers. Is it on, and on the same Wi-Fi?") else tr("The connection was lost.")
   }
 
-  /** Once more, from where it was. */
+  /** Where it was when the connection ended. */
+  private var lostAtMs: Long? = null
+
+  /** Once more, from where it was, also for those who begin every video at its beginning. */
   fun again() {
-    _video.value?.let { play(it, _queue.value) }
+    _video.value?.let { play(it, _queue.value, atMs = lostAtMs) }
   }
 
   private fun onEnd() {
@@ -820,6 +845,7 @@ class Player(private val app: App) {
     keepSight()
     setSoundOnly(false)
     sleepIn(null)
+    hurried.value = null
     waitingForSurface = null
     _video.value = null
     _loaded.value = false
@@ -1168,7 +1194,11 @@ class Player(private val app: App) {
   // Moving about
 
   fun setPaused(paused: Boolean) {
-    if (!paused) asleep = false
+    if (!paused) {
+      asleep = false
+      // While the phone slept too, the timer stood still. The evening it was meant for is over
+      if (_sleep.value?.atMs?.let { it < SystemClock.elapsedRealtime() } == true) sleepIn(null)
+    }
     if (!paused && _ended.value) {
       _ended.value = false
       seekTo(0)
@@ -1243,13 +1273,20 @@ class Player(private val app: App) {
 
   /** A little faster or slower for a moment, without that being what one chose. Null is as it was chosen. */
   fun nudge(speed: Double?) {
-    val to = speed ?: _speed.value
+    val to = speed ?: going.value
     if (nudged == speed) return
     nudged = speed
     ask { setPropertyDouble("speed", to) }
   }
 
   private var nudged: Double? = null
+
+  /** While a finger is held. Null once it is lifted. */
+  fun hurry(speed: Double?) {
+    if (hurried.value == speed) return
+    hurried.value = speed
+    ask { setPropertyDouble("speed", speed ?: _speed.value) }
+  }
 
   fun setSpeed(speed: Double) {
     _speed.value = speed
@@ -1310,7 +1347,8 @@ class Player(private val app: App) {
           val now = quiet.hears(level, SystemClock.elapsedRealtime())
           if (now != fast) {
             fast = now
-            setPropertyDouble("speed", if (now) maxOf(_speed.value, 1.0) * IN_SILENCE else _speed.value)
+            val usual = hurried.value ?: _speed.value
+            setPropertyDouble("speed", if (now) maxOf(usual, 1.0) * IN_SILENCE else usual)
           }
         }
       }

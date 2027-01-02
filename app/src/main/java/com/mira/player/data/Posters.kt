@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.mira.player.App
 import com.mira.player.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -87,6 +89,8 @@ class Posters(private val context: Context, library: Library, settings: Kept<Set
   }
 
   private suspend fun learn(key: String, from: String, ask: suspend () -> Found?): Boolean {
+    // Nobody needs them while the app can't be seen
+    App.app.inFront.first { it }
     val poster = try {
       val found = ask()
       val file = found?.picture?.let { keep(it, key) }

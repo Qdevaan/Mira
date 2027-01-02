@@ -19,9 +19,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 /** Keeps the sound going when the screen is off or another app is open. Only there for "Sound only". */
 class Background : Service() {
@@ -39,9 +43,17 @@ class Background : Service() {
     } else {
       startForeground(ID, notification())
     }
-    combine(player.paused, player.video) { _, _ -> }.onEach {
+    combine(player.paused, player.card) { _, _ -> }.onEach {
       getSystemService(NotificationManager::class.java).notify(ID, notification())
     }.launchIn(scope)
+    // Who pauses and doesn't come back has left. Where one was is kept, and nothing of Mira runs any more
+    scope.launch {
+      combine(player.paused, App.app.inFront) { paused, front -> paused && !front }.distinctUntilChanged().collectLatest { left ->
+        if (!left) return@collectLatest
+        delay(LEFT_MS)
+        player.stop()
+      }
+    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,6 +78,7 @@ class Background : Service() {
 
   private fun notification(): Notification {
     val video = player.video.value
+    val card = player.card.value
     val skip = App.app.settings.now.skipSeconds
     fun button(does: String, icon: Int, text: String) = Notification.Action.Builder(
       Icon.createWithResource(this, icon), text,
@@ -74,7 +87,9 @@ class Background : Service() {
     val open = PendingIntent.getActivity(this, 0, Intent(this, PlayerActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_play)
-      .setContentTitle(if (video?.hidden == true) tr("Private video") else video?.title ?: "Mira")
+      .setContentTitle(card.title)
+      .setContentText(card.about)
+      .setLargeIcon(card.picture)
       .setContentIntent(open)
       .setOngoing(!player.paused.value)
       .setVisibility(if (video?.hidden == true) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
@@ -91,6 +106,7 @@ class Background : Service() {
     private const val BACK = "back"
     private const val TOGGLE = "toggle"
     private const val ON = "on"
+    private const val LEFT_MS = 10 * 60_000L
 
     fun set(context: Context, on: Boolean) {
       val service = Intent(context, Background::class.java)

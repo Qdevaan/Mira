@@ -20,6 +20,7 @@
 # "files" looks for videos in folders that are out of sight, renames one, throws some away and takes them back, and saves the sound of one,
 # "pace" measures how long the app needs for each picture while something moves, with the films of "show",
 # "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
+# "manners" calls the phone while a video plays, pulls out the headphones, and leaves it alone for ten minutes,
 # "stress" uses it without any plan, throws it out again and again, and opens files that are broken,
 # "rescue" lets the engine hang, as a video chip that got stuck does it, and looks whether the app finds its way out by itself,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
@@ -4081,6 +4082,159 @@ check_rest() {
   cat "$OUT/rest.md"
 }
 
+# Until the player is like this. <seconds> <PLAYING or PAUSED>
+gets() {
+  local n
+  for n in $(seq "$1"); do
+    if [[ "$(state)" == "$2"* ]]; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# What the phone itself says of the video that plays, such as "Blue Planet, Episode 1, null"
+told() { on_phone 'dumpsys media_session' | grep -A 14 "package=$PKG" | sed -n 's/.*description=//p' | head -1; }
+
+# How it behaves towards the rest of the phone: a call, headphones that are pulled out, the lock screen, those who need more time to reach a
+# button, what other apps delete, and somebody who doesn't come back
+check_manners() {
+  local before at id services
+  open_video "$MOVIES/Series/Blue.Planet.S01E01.1080p.x264.mkv"
+  plays 'Before the call' 0-plays
+
+  # Somebody calls. Android says so to every app that can be heard, and says it again once the call is over
+  adb emu gsm call 5550100 > /dev/null
+  if ! gets 12 PAUSED; then fault "The video goes on during a call ($(state))"; fi
+  shot 1-call
+  adb emu gsm cancel 5550100 > /dev/null
+  if ! gets 12 PLAYING; then fault "The video does not go on after the call ($(state))"; fi
+  plays 'After the call' 2-after-the-call
+  # And goes somewhere else meanwhile
+  adb emu gsm call 5550101 > /dev/null
+  if ! gets 12 PAUSED; then fault "The video goes on during the second call ($(state))"; fi
+  adb shell input keyevent HOME
+  sleep 2
+  adb emu gsm cancel 5550101 > /dev/null
+  sleep 9
+  at=$(state)
+  echo "Left during a call, and after it: $at" | tee -a "$OUT/positions.txt"
+  if [[ "$at" == PLAYING* ]]; then fault 'After a call the video is heard although nobody sees it'; fi
+  shot 2-left-during-a-call
+
+  # The headphones are pulled out
+  adb shell am start -n "$PLAYER" > /dev/null
+  sleep 2
+  adb shell input keyevent MEDIA_PLAY
+  plays 'Back again' 3-back
+  adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY > /dev/null
+  if ! gets 5 PAUSED; then fault "Without the headphones it goes on aloud ($(state))"; fi
+
+  # Only heard, with the screen off. The phone shows what it is, with its picture
+  buttons
+  tap 'More'
+  sleep 1
+  tap 'Sound only'
+  sleep 1
+  tap 'Close'
+  sleep 1
+  adb shell input keyevent MEDIA_PLAY
+  if ! gets 5 PLAYING; then fault "Without its picture it does not play ($(state))"; fi
+  echo "The phone calls it: $(told)" | tee -a "$OUT/positions.txt"
+  if [[ "$(told)" != 'Blue Planet, Episode 1'* ]]; then fault "The phone does not know what plays: $(told)"; fi
+  adb shell input keyevent SLEEP
+  sleep 3
+  before=$(state)
+  sleep 6
+  at=$(state)
+  echo "With the screen off: $before, then $at" | tee -a "$OUT/positions.txt"
+  if [[ "$at" != PLAYING* ]] || [ "${at#* }" -le "$((${before#* } + 3000))" ]; then fault 'With the screen off nothing is heard any more'; fi
+  adb shell input keyevent WAKEUP
+  sleep 2
+  shot 4-lock-screen
+  adb shell wm dismiss-keyguard
+  sleep 1
+  adb shell input keyevent HOME
+  sleep 1
+  adb shell cmd statusbar expand-notifications
+  sleep 2
+  shot 5-at-the-top
+  at=$(CROP=900:260:90:500 colour "$OUT/5-at-the-top.png")
+  echo "Colour of its picture at the top: ${at:-none}" | tee -a "$OUT/positions.txt"
+  if ! python3 -c "import sys; sys.exit(0 if float('${at:-0}') > 8 else 1)"; then fault "There is no picture of the video at the top (colour ${at:-none})"; fi
+  no_shade
+
+  # A finger rests on it until the end, so that it goes faster. The next time it is as fast as before
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=1280x720:r=25:d=20' -f lavfi -i 'sine=f=330:d=20' -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/Short.mp4" < /dev/null
+  adb push "$work/Short.mp4" "$MOVIES/" > /dev/null
+  adb shell am force-stop "$PKG"
+  open_video "$MOVIES/Short.mp4"
+  gets 15 PLAYING || true
+  sleep 1
+  (adb shell input swipe 700 250 700 250 13000 || true) &
+  sleep 4
+  shot 6-held
+  wait $! || true
+  sleep 3
+  shot 6-at-the-end
+  adb shell am force-stop "$PKG"
+  on_phone "cat /data/data/$PKG/files/seen.json" > "$OUT/seen.json"
+  if ! has 'Short.mp4' < "$OUT/seen.json"; then fault 'Nothing was remembered of the short video'; fi
+  if has '"speed":2' < "$OUT/seen.json"; then fault 'What was only faster while a finger rested on it stays as fast'; fi
+
+  # Who needs more time to reach a button has said so to the phone
+  adb shell settings put secure accessibility_interactive_ui_timeout_ms 60000
+  open_video "$MOVIES/Inception.2010.1080p.BluRay.mkv"
+  plays 'With more time' 7-plays
+  # The buttons are there, or come now
+  adb shell input tap 700 250
+  sleep 1
+  pause
+  if ! reads 'Play'; then adb shell input tap 700 250; fi
+  sleep 1
+  adb shell input keyevent MEDIA_PLAY
+  sleep 8
+  pause
+  shot 7-after-eight-seconds
+  expect 'Play' 'The buttons go although the phone was told to leave them longer'
+  adb shell settings delete secure accessibility_interactive_ui_timeout_ms > /dev/null
+  adb shell am force-stop "$PKG"
+
+  # Another app has deleted it
+  on_phone "cp '$MOVIES/Short.mp4' '$MOVIES/Gone.mp4'"
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
+  sleep 3
+  id=$(on_phone "content query --uri content://media/external/video/media --projection _id --where \"_display_name='Gone.mp4'\"" | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+  on_phone "rm -f '$MOVIES/Gone.mp4'"
+  adb shell am start -a android.intent.action.VIEW -d "content://media/external/video/media/${id:-0}" -t 'video/*' -n "$PLAYER" > /dev/null
+  sees 10 'This video is no longer on your phone.' || fault 'Nobody says that the video is gone'
+  shot 8-gone
+  adb shell am force-stop "$PKG"
+
+  # Somebody listens, pauses, puts the phone away and forgets about it. After ten minutes nothing of the app is left running
+  open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
+  plays 'Before it is forgotten' 9-plays
+  buttons
+  tap 'More'
+  sleep 1
+  tap 'Sound only'
+  sleep 1
+  tap 'Close'
+  adb shell input keyevent HOME
+  sleep 2
+  services=$(on_phone "dumpsys activity services $PKG" | grep -c 'ServiceRecord{' || true)
+  echo "Paused and left: $services services" | tee -a "$OUT/positions.txt"
+  sleep 300
+  adb shell true
+  sleep 310
+  printf '| When | Processor | Connections | Services | Keeps awake |\n|---|---|---|---|---|\n' > "$OUT/rest.md"
+  at_rest 'The sound was paused, and nobody came back for ten minutes'
+  if on_phone 'dumpsys notification --noredact' | has "pkg=$PKG"; then fault 'Its card is still there after ten minutes'; fi
+  by_its_sign
+  sleep 4
+  shot 9-ten-minutes-later
+  expect 'Resume' 'What one listened to is not offered any more'
+}
+
 # With a keyboard: the Tab key goes from one thing to the next, and one sees where it is
 walks() {
   local n places
@@ -4643,7 +4797,7 @@ if [ "$PART" != rescue ]; then stuck_where & fi
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; rescue) check_rescue ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; manners) check_manners ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; rescue) check_rescue ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # A chip may get stuck with a damaged file, as long as the app finds its way out. With any other it may not
 case "$PART" in stress) grep 'the engine hangs with damaged.mkv' "$OUT/log.txt" >> "$work/hangs-excused" || true ;; rescue) grep 'the engine hangs with' "$OUT/log.txt" "$OUT/app.log" -h >> "$work/hangs-excused" 2> /dev/null || true ;; esac
