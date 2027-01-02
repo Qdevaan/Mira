@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import com.mira.player.held
+import com.mira.player.listed
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -83,7 +84,7 @@ internal fun Faders(values: List<Int>, range: IntRange, names: List<Pair<String,
       }
       Row(Modifier.fillMaxSize()) {
         values.forEachIndexed { n, value ->
-          val name = "${names[n].second}, ${names[n].first}"
+          val name = listOf(names[n].second, names[n].first).listed()
           Spacer(
             Modifier.weight(1f).fillMaxHeight().semantics {
               contentDescription = name

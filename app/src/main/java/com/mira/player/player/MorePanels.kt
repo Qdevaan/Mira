@@ -61,7 +61,7 @@ fun LooksPanel(player: Player) {
   // Only where there is something to choose
   if (hdr && player.canShine) {
     val resting = settings.comfort != Comfort.OFF
-    OnOff(tr("HDR brightness"), if (resting) tr("Paused while “Eye comfort” is on") else tr("Shows bright scenes at full brightness. Uses more battery"), settings.hdr && !resting) { on ->
+    OnOff(tr("HDR brightness"), if (resting) tr("Paused while “Eye comfort” is on") else tr("Shows bright scenes at full brightness. Uses more battery."), settings.hdr && !resting) { on ->
       player.settings { it.copy(hdr = on, comfort = if (on) Comfort.OFF else it.comfort) }
     }
   }
@@ -130,7 +130,7 @@ fun TimingPanel(player: Player) {
   val first = anchor
   Goes(
     if (first == null) tr("Match two places") else tr("They fit here too"),
-    if (first == null) tr("Near the beginning, move them until they fit, then tap here") else tr("They fit at {0}. Go near the end, move them until they fit again, then tap here", clock((first.at * 1000).toLong())),
+    if (first == null) tr("Near the beginning, move them until they fit, then tap here") else tr("They fit at {0}. Go near the end, move them until they fit again, then tap here.", clock((first.at * 1000).toLong())),
   ) {
     val fine = player.fitsHere()
     if (!fine) Notices.wrong(tr("That is too close to the first place")) else Notices.say(if (first == null) tr("Now go near the end") else tr("Matched"))
@@ -180,9 +180,9 @@ fun RepeatPanel(player: Player) {
     from == null -> Goes(tr("Start the part here, at {0}", clock(position)), tr("Repeats a part of the video"), onClick = player::markLoop)
     to == null -> Goes(tr("End the part here, at {0}", clock(position)), tr("Starts at {0}", clock(from)), onClick = player::markLoop)
     else -> {
-      Goes(tr("Stop repeating"), "${clock(from)} to ${clock(to)}", onClick = player::markLoop)
+      Goes(tr("Stop repeating"), "${clock(from)}–${clock(to)}", onClick = player::markLoop)
       if (video?.hidden != true && video?.uri?.scheme in setOf("content", "file")) {
-        Goes(if (cutting) tr("Saving the clip") else tr("Save this part as a clip"), tr("In “Movies”, folder “Mira”. The quality stays the same")) {
+        Goes(if (cutting) tr("Saving the clip") else tr("Save this part as a clip"), tr("In “Movies”, folder “Mira”. The quality stays the same.")) {
           if (!cutting) {
             cutting = true
             player.cutClip { fine ->
@@ -208,9 +208,9 @@ fun SecondPanel(player: Player) {
   val tracks by player.tracks.collectAsState()
   val subtitles = tracks.filter { it.kind == TrackKind.SUBTITLES && it.isText }
   val second = subtitles.firstOrNull { it.second }
-  OnOff(tr("Line by line"), tr("Swipe to move between lines. Pause and tap a word to look it up"), settings.learn) { on -> player.settings { it.copy(learn = on) } }
+  OnOff(tr("Line by line"), tr("Swipe to move between lines. Pause and tap a word to look it up."), settings.learn) { on -> player.settings { it.copy(learn = on) } }
   if (subtitles.size < 2) return
-  Heading(tr("A second language at the top"))
+  Heading(tr("A second language"))
   Choice(tr("Off"), chosen = second == null) { player.chooseSecond(null) }
   subtitles.filter { !it.selected }.forEach { track -> Choice(track.label, track.detail, track == second) { player.chooseSecond(track.id) } }
 }

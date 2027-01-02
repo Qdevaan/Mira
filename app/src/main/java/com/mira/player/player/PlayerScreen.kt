@@ -1,6 +1,7 @@
 package com.mira.player.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.offset
 import com.mira.player.App
 import com.mira.player.data.Library
 import com.mira.player.data.Settings
@@ -698,7 +701,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       }
     }
 
-    NoticePlace(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = told)) { Modifier.pane(Over.panel) }
+    val panelled = animateDpAsState(if (panel != null && screen.width > screen.height) Size.panel + Space.m * 2 else Dp.Hairline, Motion.settle(), label = "panelled")
+    NoticePlace(Modifier.align(Alignment.TopCenter).beside { panelled.value }.keepsClear(Space.l).padding(top = told)) { Modifier.pane(Over.panel) }
 
     if (!settings.guided && loaded && trouble == null && panel == null) Guide(settings, player) { player.settings { it.copy(guided = true) } }
 
@@ -756,6 +760,13 @@ internal const val SHEET = 0.55f
 
 /** And so much of any screen two lines of subtitles need, with the room that they keep below them. */
 private const val WORDS = 0.17f
+
+/** In the middle of what is left of the screen when something on the right takes [wide] of it. It makes room while that comes. */
+private fun Modifier.beside(wide: () -> Dp): Modifier = layout { one, room ->
+  val off = wide().roundToPx()
+  val part = one.measure(room.offset(horizontal = -off))
+  layout(part.width + off, part.height) { part.place(0, 0) }
+}
 
 @Composable
 private fun OnlySound(modifier: Modifier, onClick: () -> Unit) = Brief(modifier, onClick) {

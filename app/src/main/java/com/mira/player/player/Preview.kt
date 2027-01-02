@@ -32,7 +32,8 @@ class Preview(private val context: Context, private val main: MPV, private val o
 
   /** What it was given last. */
   @Volatile private var given: Video? = null
-  private val pulse = Pulse(CoroutineScope(SupervisorJob()), simple = { mpv?.getPropertyInt("pid") }) { onSilence(given) }
+  @Volatile private var work: Work? = null
+  private val pulse = Pulse(CoroutineScope(SupervisorJob()), simple = { mpv?.getPropertyInt("pid") }, busyMs = { work?.ms() }) { onSilence(given) }
 
   private fun <T> MPV.ask(what: MPV.() -> T): T {
     pulse.asked()
@@ -126,7 +127,9 @@ class Preview(private val context: Context, private val main: MPV, private val o
 
   private fun engine(): MPV = mpv ?: run {
     val folder = context.cacheDir.resolve("preview").apply { mkdirs() }.path
-    MPV(context, configDir = folder, cacheDir = folder).apply {
+    val (made, thread) = Work.of("core") { MPV(context, configDir = folder, cacheDir = folder) }
+    work = thread
+    made.apply {
       withoutExtras()
       setOptionString("profile", "fast")
       setOptionString("msg-level", "all=error")

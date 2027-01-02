@@ -123,7 +123,11 @@ private fun left(now: Downloads.Now): String? {
 }
 
 /** "Today, 02:00". */
-internal fun whenOf(at: Long): String = "${dayOf(at / 1000).let { day -> if (at / 1000 > System.currentTimeMillis() / 1000 && day == tr("Today") && !isToday(at)) tr("Tomorrow") else day }}, ${DateFormat.getTimeFormat(App.app).format(Date(at))}"
+internal fun whenOf(at: Long): String {
+  val day = dayOf(at / 1000)
+  val tomorrow = at > System.currentTimeMillis() && day == tr("Today") && !isToday(at)
+  return listOf(if (tomorrow) tr("Tomorrow") else day, DateFormat.getTimeFormat(App.app).format(Date(at))).listed()
+}
 
 private fun isToday(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
 
@@ -237,7 +241,7 @@ internal fun GoingRow(one: Download, now: Downloads.Now?, place: Int, modifier: 
 @Composable
 internal fun DoneRow(one: Download, video: Video?, modifier: Modifier = Modifier, onOpen: () -> Unit, onMore: () -> Unit) {
   val gone by rememberGone(one, video)
-  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000)).filter { it.isNotEmpty() }.listed()
+  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000, inside = one.label.isNotEmpty())).filter { it.isNotEmpty() }.listed()
   Row(
     modifier.fillMaxWidth().inRow(holdLabel = tr("Options"), onHold = onMore, onClick = if (gone) onMore else onOpen).heightIn(min = Size.tile).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),

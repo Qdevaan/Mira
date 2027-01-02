@@ -94,7 +94,7 @@ internal fun Modifier.risen(ground: Color = colours.sheet): Modifier {
     drawContent()
     val hair = Size.hair.toPx()
     val round = Corner.sheet.toPx()
-    clipRect(bottom = round) { drawRoundRect(bright, Offset(hair / 2, hair / 2), Area(size.width - hair, size.height + round), CornerRadius(round - hair / 2), Stroke(hair), alpha = 0.5f) }
+    clipRect(bottom = round) { drawRoundRect(Fade.ends(bright, round), Offset(hair / 2, hair / 2), Area(size.width - hair, size.height + round), CornerRadius(round - hair / 2), alpha = 0.5f, style = Stroke(hair)) }
   }
 }
 

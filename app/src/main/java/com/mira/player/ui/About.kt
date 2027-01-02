@@ -80,6 +80,6 @@ internal fun AboutMira() {
 private fun Fact(name: String, text: String) {
   Column(Modifier.onCard().fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
     Text(name, style = Type.body.strong)
-    Text(text, style = Type.label, color = colours.muted)
+    Text(text, style = Type.label.even, color = colours.muted)
   }
 }

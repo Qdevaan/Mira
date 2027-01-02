@@ -151,9 +151,15 @@ internal class Fetch(
   private suspend fun get(part: Part, place: Place) {
     val start = part.from + place.held
     if (part.to >= 0 && start > part.to) return place.done()
-    val connection = Web.open(part.address, start, part.to, part.tag)
-    open += connection
+    val context = currentCoroutineContext()
+    // Also those that still wait for an answer, or else one that is stopped would wait with them
+    val mine = ArrayList<HttpURLConnection>(1)
     try {
+      val connection = Web.open(part.address, start, part.to, part.tag) { one ->
+        mine += one
+        open += one
+        context.ensureActive()
+      }
       val status = connection.responseCode
       // There is no more than what is here already
       if (status == 416 && part.to < 0 && start > part.from) return place.done()
@@ -193,8 +199,8 @@ internal class Fetch(
       if (broken is CancellationException) throw broken
       throw IOException(broken)
     } finally {
-      open -= connection
-      connection.disconnect()
+      open -= mine.toSet()
+      mine.forEach { it.disconnect() }
     }
   }
 

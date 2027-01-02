@@ -33,9 +33,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.mira.player.App
 import com.mira.player.MainActivity
+import com.mira.player.Tongue
 import com.mira.player.data.Comfort
 import com.mira.player.data.PictureLook
 import com.mira.player.data.Sharper
@@ -148,7 +151,8 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, behind: 
       exit = if (lying) slideOutHorizontally(tween(Motion.NORMAL)) { it } + fadeOut(tween(Motion.NORMAL)) else slideOutVertically(tween(Motion.NORMAL)) { it },
     ) {
       Column(
-        (if (lying) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(Space.m) else Modifier)
+        // The keyboard brings the phone's own buttons with it, and those may stand at the side
+        (if (lying) Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.End)).padding(Space.m) else Modifier)
           .graphicsLayer { if (lying) translationX = pushed.value else translationY = pushed.value }
           .then(if (lying) Modifier.width(Sizes.panel).pane(Over.panel, Radius.panel, Corner.sheet) else Modifier.widthIn(max = Sizes.sheet).fillMaxWidth().heightIn(max = most).risen(Over.panel))
           // Not through to the video
@@ -162,21 +166,19 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, behind: 
           ),
         ) {
           if (!lying) Grip()
-          Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) Space.xs else Space.l, end = Space.xs, top = if (lying) Space.m else Dp.Hairline, bottom = Space.xs).heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically) {
+          CompositionLocalProvider(LocalLayoutDirection provides reading()) { Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) Space.xs else Space.l, end = Space.xs, top = if (lying) Space.m else Dp.Hairline, bottom = Space.xs).heightIn(min = Sizes.touch), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) Tap(Glyphs.Back, tr("Back"), onClick = onBack)
             Text(shown?.title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Tap(Glyphs.Close, tr("Close"), onClick = onClose)
-          }
+          } }
         }
-        CompositionLocalProvider(LocalEdge provides Space.l, LocalFlat provides true) {
-          AnimatedContent(shown, transitionSpec = { pass(deeper = behind(targetState) == initialState, fromRight = false) }, label = "panel") { which ->
+        CompositionLocalProvider(LocalEdge provides Space.l, LocalFlat provides true, LocalLayoutDirection provides reading()) {
+          AnimatedContent(shown, transitionSpec = { pass(deeper = behind(targetState) == initialState, fromRight = Tongue.fromRight) }, label = "panel") { which ->
             if (which == Panel.SAID || which == Panel.QUEUE) {
               // A long list, which scrolls by itself
               Column(Modifier.imePadding()) { content(which) }
             } else {
-              Column(Modifier.imePadding().scrolls().padding(bottom = Space.l)) {
-                CompositionLocalProvider(LocalLayoutDirection provides reading()) { Grouped { which?.let { this@Column.content(it) } } }
-              }
+              Column(Modifier.imePadding().scrolls().padding(bottom = Space.l)) { Grouped { which?.let { this@Column.content(it) } } }
             }
           }
         }

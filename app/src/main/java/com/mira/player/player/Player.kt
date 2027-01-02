@@ -45,6 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -79,6 +80,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Player(private val app: App) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val mpv: MPV
+  private val work: Work?
 
   /**
    * Everything that is asked of the engine is asked here, one after the other. It may answer late, and while it draws it may itself wait for
@@ -86,7 +88,15 @@ class Player(private val app: App) {
    */
   private val engine = Executors.newSingleThreadExecutor { Thread(it, "engine") }
   private val line = engine.asCoroutineDispatcher()
-  private val pulse = Pulse(scope, simple = { mpv.getPropertyInt("pid") }, onSilence = ::onSilence)
+  private val pulse = Pulse(
+    scope,
+    simple = {
+      Log.w(TAG, "the engine takes long to answer")
+      mpv.getPropertyInt("pid")
+    },
+    busyMs = { work?.ms() },
+    onSilence = ::onSilence,
+  )
 
   private fun ask(what: MPV.() -> Unit) {
     pulse.asked()
@@ -108,7 +118,10 @@ class Player(private val app: App) {
 
   init {
     Utils.copyAssets(app)
-    mpv = MPV(app, configDir = app.filesDir.path, cacheDir = app.cacheDir.path)
+    val (made, thread) = Work.of("core") { MPV(app, configDir = app.filesDir.path, cacheDir = app.cacheDir.path) }
+    mpv = made
+    work = thread
+    if (thread == null) Log.w(TAG, "nobody knows in which thread the engine works")
     setUp()
   }
 
@@ -522,6 +535,7 @@ class Player(private val app: App) {
       }
     }.launchIn(scope)
     app.settings.flow.map { it.subtitleLook to it.comfort }.distinctUntilChanged().onEach { setLook(it.first) }.launchIn(scope)
+    tracks.map { all -> all.any { it.second } }.distinctUntilChanged().drop(1).onEach { setLook(app.settings.now.subtitleLook) }.launchIn(scope)
     // Styled subtitles measure in a unit of their own
     tracks.map { all -> all.firstOrNull { it.kind == TrackKind.SUBTITLES && it.selected }?.id }.distinctUntilChanged().filterNotNull()
       .onEach { app.settings.now.subtitleLook.let { look -> if (look.everywhere) setLook(look) } }.launchIn(scope)
@@ -1571,16 +1585,19 @@ class Player(private val app: App) {
 
   private fun setLook(look: SubtitleLook) {
     val raised = highest < 100
-    val position = if (look.atTop) 100 else minOf(look.position, highest)
+    // Two languages share the edge that they grow from, so each gets a place for its lower end: one of them at the top,
+    // as far from the edge as the other, and below the title while that is there
+    val two = tracks.value.any { it.second }
+    val upper = ((if (raised) 15 else 0) + 12 * look.scale).roundToInt().coerceAtMost(50)
+    val hangs = look.atTop && !two
     val comfort = app.settings.now.comfort
     ask {
       setPropertyDouble("sub-scale", look.scale)
-      setPropertyInt("sub-pos", position)
-      put("sub-align-y", if (look.atTop) "top" else "bottom")
-      // The second language is where the first isn't, and below the title while that is there
-      put("secondary-sub-pos", if (look.atTop) (if (raised) "70" else "100") else if (raised) "27" else "0")
-      // Below the title, while that is there
-      put("sub-margin-y", if (look.atTop && raised) "130" else "34")
+      setPropertyDouble("secondary-sub-scale", look.scale)
+      setPropertyInt("sub-pos", if (hangs) 100 else if (look.atTop) upper else minOf(look.position, highest))
+      setPropertyInt("secondary-sub-pos", if (look.atTop) highest else upper)
+      put("sub-align-y", if (hangs) "top" else "bottom")
+      put("sub-margin-y", if (hangs && raised) "130" else "34")
       // White letters would be the brightest thing on the screen
       put("sub-color", if (look.colour == Ink.WHITE && comfort != Comfort.OFF) "#FFE8CFA8" else SubtitleInks.of(look.colour))
       put("sub-border-style", if (look.border == Edge.BOX) "background-box" else "outline-and-shadow")

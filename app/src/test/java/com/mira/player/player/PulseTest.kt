@@ -21,7 +21,7 @@ class PulseTest {
   private val silent = AtomicInteger()
   private val noticed = CountDownLatch(1)
 
-  private fun pulse(simple: () -> Unit) = Pulse(scope, stepMs = 5, simple = simple) {
+  private fun pulse(busyMs: () -> Long? = { null }, simple: () -> Unit) = Pulse(scope, stepMs = 5, simple = simple, busyMs = busyMs) {
     silent.incrementAndGet()
     noticed.countDown()
   }
@@ -64,6 +64,22 @@ class PulseTest {
     Thread.sleep(300)
     assertEquals(1, silent.get())
     stuck.countDown()
+  }
+
+  @Test
+  fun isSureSoonIfTheEngineWorksWithoutAnEnd() {
+    fun waits(busyMs: () -> Long?): Long {
+      val stuck = CountDownLatch(1)
+      val seen = CountDownLatch(1)
+      val at = System.nanoTime()
+      Pulse(scope, stepMs = 5, simple = { stuck.await() }, busyMs = busyMs) { seen.countDown() }.asked()
+      assertTrue(seen.await(10, TimeUnit.SECONDS))
+      stuck.countDown()
+      return System.nanoTime() - at
+    }
+    val busy = waits { System.nanoTime() / 1_000_000 }
+    val asleep = waits { 7 }
+    assertTrue("$busy and $asleep", asleep > busy * 3 / 2)
   }
 
   @Test

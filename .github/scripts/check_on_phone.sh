@@ -291,6 +291,11 @@ opens() {
   done
   local what
   what=$(echo "$log" | grep ': opened' | tail -1 | sed 's/.*: picture/picture/' || true)
+  # One of a few pictures may be over before the app could ask what it is
+  if [ "$what" = 'picture null, sound null' ] && [ -z "${2:-}" ]; then
+    opens "$1" again
+    return 0
+  fi
   sleep 0.5
   adb exec-out screencap -p | ffmpeg -hide_banner -loglevel error -y -i - -vf scale=480:-2 "$OUT/$1.png" < /dev/stdin || true
   if echo "$log" | has 'first picture after' && [ "$what" != 'picture null, sound null' ]; then
@@ -920,6 +925,11 @@ check_pinch() {
   # Some phones have eleven of them, one for each screen they could have. The first one is the real one
   on_phone 'getevent -pl' > "$work/devices.txt"
   screen=$(awk '/^add device/ { device = $4; name = "" } /name:/ { name = $0 } /ABS_MT_POSITION_X/ { if (name ~ /multi_touch_1"/ && !real) real = device; if (!first) first = device } END { print real ? real : first }' "$work/devices.txt")
+  # The phone with Android 17 has none: whoever taps there goes past the glass
+  if [ -z "$screen" ]; then
+    echo 'This phone has no glass for two fingers, so nothing is pinched' | tee -a "$OUT/positions.txt"
+    return 0
+  fi
   most=$(on_phone "getevent -pl $screen" | sed -n 's/.*ABS_MT_POSITION_X.*max \([0-9]*\).*/\1/p' | head -1)
   echo "The screen is $screen, up to $most" | tee -a "$OUT/positions.txt"
   python3 - "$screen" "${most:-32767}" > "$work/pinch.sh" <<'PY'
@@ -1291,7 +1301,7 @@ check_speed() {
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
   plays 'Opened right after another' 0-one-after-another
   if [ "$(middle < "$work/opens.txt")" -gt 4000 ]; then fault 'The app takes too long to open'; fi
-  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 8000 ]; then fault 'Videos take too long to start'; fi
+  if [ ! -s "$work/starts.txt" ]; then fault 'No video showed a first picture'; elif [ "$(middle < "$work/starts.txt")" -gt 12000 ]; then fault 'Videos take too long to start'; fi
   # How long all of it takes depends on this computer, which has no graphics chip and is shared with others. What the app itself
   # is to blame for doesn't: waiting although everything is ready, or being given another screen on the way
   sed -n 's/.*engine \([0-9]*\), asked \([0-9]*\).*/\1 \2/p' "$OUT/starts.txt" | while read -r ready asked; do
@@ -1439,6 +1449,19 @@ check_more() {
   if on_phone 'logcat -d -s mpv' | grep -iE 'shader.*(error|fail)|error.*shader'; then fault 'A filter for the picture does not work'; fi
   adb shell am force-stop "$PKG"
   hangs | grep -vxFf "$work/hangs-before" > "$work/hangs-excused" || true
+  # Both languages again: larger, and then with the first one at the top
+  put_data settings.json '{"subtitleLook":{"scale":1.4}}'
+  open_video "$bars"
+  sleep 5
+  shot 7-two-larger
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"subtitleLook":{"position":8}}'
+  open_video "$bars"
+  sleep 5
+  shot 7-two-changed-places
+  buttons
+  shot 7-two-below-the-title
+  adb shell am force-stop "$PKG"
   put_data settings.json '{}'
 
   # A picture for the gallery, and the sound alone
@@ -1526,6 +1549,9 @@ check_more() {
   shot 15-sleep
   tap 'When this video ends'
   sleep 1
+  # While the list still moves a tap only stops it
+  if reads 'In 45 minutes'; then tap 'When this video ends'; sleep 1; fi
+  if reads 'In 45 minutes'; then fault 'The sleep timer can not be set'; fi
   buttons
   timeline 95
   sleep 1
@@ -4314,27 +4340,23 @@ PY
   cat "$OUT/weight.md"
 }
 
-# Lets the engine hang, as a video chip that got stuck does it: what it asks Android next never comes back
+# Lets the engine hang as it does when a video chip gets stuck for good: the place where it hands something to the decoder goes round and
+# round for ever. Only in the memory of this one process, so whatever begins anew is whole again
 hang() {
-  local pid thread=''
+  local pid start place there
   pid=$(on_phone "pidof $PKG" || true)
-  on_phone "debuggerd -b $pid" > "$work/threads.txt" 2>&1 || true
-  # The first one it began
-  thread=$(python3 - "$work/threads.txt" <<'PY'
-import re, sys
-threads = []
-for one in re.split(r'\n(?=")', open(sys.argv[1], encoding='utf-8', errors='replace').read()):
-    name = re.match(r'"(Thread-\d+)" sysTid=(\d+)', one)
-    if name and 'libmpv.so' in one: threads.append(int(name[2]))
-print(min(threads, default=''))
-PY
-)
-  if [ -z "$thread" ]; then
-    cp "$work/threads.txt" "$OUT/threads.txt"
-    fault 'The thread of the engine is not to be found'
+  if [ ! -s "$work/libavcodec.so" ]; then unzip -p "$apk" lib/x86_64/libavcodec.so > "$work/libavcodec.so"; fi
+  start=$(on_phone "grep -m 1 libavcodec.so /proc/$pid/maps" | cut -d- -f1 || true)
+  place=$(nm -D --defined-only "$work/libavcodec.so" | awk '$3 ~ /^avcodec_send_packet(@|$)/ && !found { print $1; found = 1 }')
+  if [ -z "$start" ] || [ -z "$place" ]; then
+    fault "The engine can not be made to hang (${start:-no library}, ${place:-no place})"
     return 0
   fi
-  timeout 300 "$(type -P adb)" shell "strace -p $thread -e trace=all -e inject=all:delay_enter=900000000 -o /dev/null" > "$OUT/strace.txt" 2>&1 &
+  place=$((16#$start + 16#$place))
+  # A jump to itself
+  on_phone "printf '\\353\\376' | dd of=/proc/$pid/mem bs=1 seek=$place conv=notrunc" > "$OUT/hang.txt" 2>&1 || true
+  there=$(on_phone "dd if=/proc/$pid/mem bs=1 skip=$place count=2 2> /dev/null | od -An -tx1" | tr -d ' ')
+  if [ "$there" != ebfe ]; then fault "The engine can not be made to hang (${there:-nothing})"; fi
   sleep 2
 }
 
@@ -4482,6 +4504,8 @@ PY
 
 check_words() {
   local language try
+  # Whether the phone has bold letters of these scripts at all
+  on_phone 'ls /system/fonts' | grep -iE 'arab|naskh|nastaliq|devanagari' > "$OUT/fonts.txt" || true
   for language in ur ar de hi es fr; do
     adb shell am force-stop "$PKG"
     on_phone "rm -f /data/data/$PKG/files/seen.json"
@@ -4572,6 +4596,8 @@ if [ "$PART" = pc ]; then share_videos; fi
 case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 ready
+# Otherwise mobile data takes over as soon as the Wi-Fi takes its time, and then it asks before each download
+if [ "$PART" = load ]; then adb shell svc data disable; fi
 reaches
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null

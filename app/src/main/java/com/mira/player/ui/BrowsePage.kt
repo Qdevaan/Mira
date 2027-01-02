@@ -475,7 +475,7 @@ private fun Address(at: String, onClose: () -> Unit, onGo: (String) -> Unit) {
     Icon(Glyphs.Search, null, Modifier.size(Size.icon))
     Box(Modifier.weight(1f)) {
       val hint = tr("Search or address")
-      if (text.text.isEmpty()) Text(hint, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (text.text.isEmpty()) Text(hint, Modifier.padding(start = Size.caret), color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
       BasicTextField(
         text, { text = it }, Modifier.fillMaxWidth().focusRequester(ready).semantics { contentDescription = hint }, singleLine = true, textStyle = Type.body.copy(color = colours.text), cursorBrush = SolidColor(colours.accent),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { if (text.text.isNotBlank()) onGo(text.text) else onClose() },

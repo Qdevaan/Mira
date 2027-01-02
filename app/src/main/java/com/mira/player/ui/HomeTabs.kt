@@ -448,7 +448,7 @@ private fun Films(shelves: Shelves, seen: Map<String, Seen>, state: LazyGridStat
 private fun LazyGridScope.offer(settings: Settings) {
   if (!settings.posters) across("posters") {
     OnItsCard(Modifier.padding(top = Space.s)) {
-      Goes(tr("Show posters for films and shows"), tr("Looks up their names on TVmaze and Wikipedia"), Glyphs.Poster) { App.app.settings.change { it.copy(posters = true) } }
+      Goes(tr("Show posters"), tr("Looks up films and shows on TVmaze and Wikipedia"), Glyphs.Poster) { App.app.settings.change { it.copy(posters = true) } }
     }
   }
 }
@@ -546,7 +546,7 @@ internal fun PlacesPage(folders: List<Folder>, onBack: () -> Unit) {
           Still(folder.videos.first(), Modifier.width(Size.thumbSmall).aspectRatio(16f / 9f), corner = Corner.small)
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs / 2)) {
             Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(videos(folder.videos.size) + ", " + Places.keyOf(folder.videos.first()), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(videos(folder.videos.size), Places.keyOf(folder.videos.first())).listed(), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           Box {
             Icon(when (place) { Spot.MAIN -> Glyphs.Home; Spot.PERSONAL -> Glyphs.Personal; Spot.NOWHERE -> Glyphs.Hidden }, null, Modifier.size(Size.icon), tint = colours.muted)

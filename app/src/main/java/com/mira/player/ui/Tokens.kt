@@ -1,6 +1,13 @@
 package com.mira.player.ui
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.fonts.Font as PhoneFont
+import android.graphics.fonts.FontFamily as PhoneFontFamily
+import android.graphics.fonts.FontStyle as PhoneFontStyle
+import android.os.Build
 import androidx.annotation.FontRes
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring as springOf
@@ -26,8 +33,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
@@ -38,10 +47,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
 import com.mira.player.R
 import com.mira.player.data.Letters
 import com.mira.player.data.Look
 import com.mira.player.data.Tint
+import java.nio.ByteBuffer
 import kotlin.math.atan2
 import kotlin.math.cbrt
 import kotlin.math.cos
@@ -138,6 +149,9 @@ object Size {
 
   /** A few answers side by side, or a way from little to much. */
   val track = 40.dp
+
+  /** The line that blinks where one writes. What stands there before one does begins behind it. */
+  val caret = 2.dp
 
   /** What one holds on that way: a fine line. */
   val hold = 3.dp
@@ -282,10 +296,46 @@ private val MEDIUM = FontWeight(540)
 private val STRONG = FontWeight(680)
 
 /** Inter is drawn for each size anew: open for small letters, and close for large ones. */
+private fun inter(cut: Float) = FontFamily(listOf(MEDIUM, STRONG).map { InterCut(cut, it) })
+
+/**
+ * Inter has neither Arabic letters nor those of Hindi. The phone adds them from fonts of its own, but strong ones for strong words only when it
+ * is told how strong those are. Compose doesn't say that, so the letters are put together here.
+ */
 @OptIn(ExperimentalTextApi::class)
-private fun inter(cut: Float) = FontFamily(
-  listOf(MEDIUM, STRONG).map { Font(R.font.inter, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight), FontVariation.Setting("opsz", cut))) },
-)
+private class InterCut(val size: Float, override val weight: FontWeight) :
+  AndroidFont(FontLoadingStrategy.Blocking, Letterer, FontVariation.Settings(FontVariation.weight(weight.weight), FontVariation.Setting("opsz", size))) {
+  override val style get() = FontStyle.Normal
+}
+
+private object Letterer : AndroidFont.TypefaceLoader {
+  /** The file, once for all cuts of it. */
+  private var file: ByteBuffer? = null
+
+  @Synchronized
+  private fun file(context: Context): ByteBuffer = file ?: context.resources.openRawResource(R.font.inter).use { it.readBytes() }.let { all ->
+    ByteBuffer.allocateDirect(all.size).apply {
+      put(all)
+      rewind()
+    }
+  }.also { file = it }
+
+  override fun loadBlocking(context: Context, font: AndroidFont): Typeface {
+    val cut = font as InterCut
+    // One can tell the phone to make all letters bolder
+    val more = if (Build.VERSION.SDK_INT >= 31) context.resources.configuration.fontWeightAdjustment.takeIf { it != Configuration.FONT_WEIGHT_ADJUSTMENT_UNDEFINED } ?: 0 else 0
+    val weight = (cut.weight.weight + more).coerceIn(1, 1000)
+    val axes = "'wght' $weight, 'opsz' ${cut.size}"
+    if (Build.VERSION.SDK_INT < 29) return Paint().apply {
+      typeface = ResourcesCompat.getFont(context, R.font.inter)
+      fontVariationSettings = axes
+    }.typeface
+    val inter = PhoneFont.Builder(file(context)).setFontVariationSettings(axes).setWeight(weight).build()
+    return Typeface.CustomFallbackBuilder(PhoneFontFamily.Builder(inter).build()).setStyle(PhoneFontStyle(weight, PhoneFontStyle.FONT_SLANT_UPRIGHT)).build()
+  }
+
+  override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface = loadBlocking(context, font)
+}
 
 private val Small = inter(14f)
 private val Large = inter(32f)
@@ -341,7 +391,7 @@ fun TextStyle.like(letters: Letters): TextStyle = copy(
 /** Right on a video, which may be as light as the letters are. */
 val TextStyle.onVideo: TextStyle get() = copy(shadow = Shadow(BLACK.copy(alpha = 0.7f), Offset(0f, 2f), 18f))
 
-/** Lines of about the same length, for a few words in the middle of a page. */
+/** Lines of about the same length, so that no word is left alone on the last one. */
 val TextStyle.even: TextStyle get() = copy(lineBreak = LineBreak.Heading)
 
 /**
@@ -650,6 +700,9 @@ object Fade {
 
   /** For a line that comes from the left: it isn't cut off there, but comes out of nothing. It leaves what is right of [wide]. */
   fun begins(wide: Float) = Brush.horizontalGradient(0f to BLACK.copy(alpha = 0f), 1f to BLACK, startX = 0f, endX = wide)
+
+  /** For a line around an upper edge: where the corners end, [high] below it, it is gone. */
+  fun ends(ink: Color, high: Float) = Brush.verticalGradient(0f to ink, 0.4f to ink, 1f to ink.copy(alpha = 0f), startY = 0f, endY = high)
 
   /** From the page up into nothing, behind what floats at the bottom. */
   fun rises(ground: Color, from: Float, to: Float) =

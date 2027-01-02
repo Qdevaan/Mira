@@ -1,6 +1,7 @@
 package com.mira.player.data
 
 import com.mira.player.Tongue
+import com.mira.player.listed
 import com.mira.player.tr
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -15,7 +16,7 @@ data class Tidy(val title: String, val season: Int? = null, val episode: Int? = 
     get() = when {
       episode == null -> if (year != null) "$title ($year)" else title
       title.isEmpty() -> number
-      else -> "$title, $inside"
+      else -> listOf(title, inside).listed()
     }
 
   /** Within a sentence. */

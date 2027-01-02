@@ -15,9 +15,14 @@ import kotlinx.coroutines.launch
  * It only looks while an answer is owed, so nothing runs while nothing is asked. And it counts its steps instead of reading a clock, because
  * Android may let an app stand still for hours in the middle of anything.
  *
- * [simple] is a question that an engine always answers at once.
+ * [simple] is a question that an engine always answers at once. [busyMs] is how long the thread that would answer has worked so far. With a
+ * chip that got stuck it works without an end, so that is sure soon. While it sleeps it waits for something itself, such as a slow screen,
+ * and gets more time.
  */
-internal class Pulse(private val scope: CoroutineScope, private val stepMs: Long = 500, private val simple: () -> Unit, private val onSilence: suspend () -> Unit) {
+internal class Pulse(
+  private val scope: CoroutineScope, private val stepMs: Long = 500, private val simple: () -> Unit, private val busyMs: () -> Long? = { null },
+  private val onSilence: suspend () -> Unit,
+) {
   private val owed = AtomicInteger()
   private val answers = AtomicInteger()
   private val looking = AtomicBoolean()
@@ -59,15 +64,24 @@ internal class Pulse(private val scope: CoroutineScope, private val stepMs: Long
       runCatching(simple)
       there.set(true)
     }
-    repeat(PATIENCE) {
-      delay(stepMs)
-      if (there.get()) return true
+    repeat(AGAIN) {
+      val before = busyMs()
+      val at = System.nanoTime()
+      repeat(PATIENCE) {
+        delay(stepMs)
+        if (there.get()) return true
+      }
+      val busy = (busyMs() ?: return@repeat) - (before ?: return@repeat)
+      if (busy * 1_000_000 > (System.nanoTime() - at) / 2) return false
     }
     return false
   }
 
   private companion object {
-    /** In steps. So long it is waited, twice. */
+    /** In steps. So long it waits before it asks, and then once more if the engine is busy. */
     const val PATIENCE = 10
+
+    /** So often it waits if the engine isn't. */
+    const val AGAIN = 5
   }
 }

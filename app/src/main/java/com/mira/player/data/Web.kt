@@ -67,8 +67,11 @@ internal object Web {
   /**
    * Also follows from http to https and back, which Java doesn't.
    * [from] and [to], which belongs to it, are asked for. Not every server cares. With [same] only if the file is still the same.
+   * [began] gets every connection before it waits for an answer, so that it can be cut.
    */
-  fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null, extra: Map<String, String> = emptyMap()): HttpURLConnection {
+  fun open(
+    address: String, from: Long = 0, to: Long = -1, same: String? = null, extra: Map<String, String> = emptyMap(), began: (HttpURLConnection) -> Unit = {},
+  ): HttpURLConnection {
     var at = address
     var step = 0
     var again = 2
@@ -90,12 +93,14 @@ internal object Web {
         connection.setRequestProperty("Range", "bytes=$from-${if (to >= 0) to else ""}")
         if (same != null) connection.setRequestProperty("If-Range", same)
       }
+      began(connection)
       val before = network
       waiting += connection
       val status = try {
         connection.responseCode
-      } catch (cut: IOException) {
-        if (network == before || again-- == 0) throw cut
+      } catch (cut: Exception) {
+        // One that is cut right now stumbles over itself, and then throws anything
+        if (network == before || again-- == 0) throw cut as? IOException ?: IOException(cut)
         continue
       } finally {
         waiting -= connection

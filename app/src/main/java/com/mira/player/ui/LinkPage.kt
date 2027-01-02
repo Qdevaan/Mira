@@ -198,7 +198,7 @@ internal fun LinkPage(seen: Map<String, Seen>, state: LazyGridState, go: Go, onB
           )
           trouble?.let { text ->
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.m)) {
-              Text(text, style = Type.label, color = colours.error)
+              Text(text, style = Type.label.even, color = colours.error)
               plays?.let { address -> Soft(tr("Play it instead")) { change(""); go.play(App.app.link(address)) } }
             }
           }
@@ -222,7 +222,7 @@ internal fun LinkPage(seen: Map<String, Seen>, state: LazyGridState, go: Go, onB
       if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links")) }
       items(recent, { it.address }, contentType = { "link" }) { link ->
         val video = link.video(seen[link.address]?.durationMs ?: 0)
-        VideoRow(video, seen[video.key], onHold = { held = video }) { go.play(App.app.link(link.address)) }
+        VideoRow(video, seen[video.key], detail = Pages.nameOf(link.address).takeIf { it != video.title }.orEmpty(), onHold = { held = video }) { go.play(App.app.link(link.address)) }
       }
     }
   }

@@ -249,7 +249,7 @@ private fun LibrarySettings(onPlaces: () -> Unit, onKids: () -> Unit) {
   val settings = now()
   Goes(tr("Choose folders"), tr("Which ones show up, and where"), Glyphs.Folder, onClick = onPlaces)
   HiddenFolders()
-  OnOff(tr("Posters"), tr("For films and shows. Looks up their names on TVmaze and Wikipedia"), settings.posters, Glyphs.Poster) { on -> change { it.copy(posters = on) } }
+  OnOff(tr("Posters"), tr("For films and shows. Looks up their names on TVmaze and Wikipedia."), settings.posters, Glyphs.Poster) { on -> change { it.copy(posters = on) } }
   Apart()
   OnOff(tr("Lock Mira"), tr("Asks for your fingerprint after a minute away"), settings.lock, Glyphs.Finger) { on ->
     if (!on || mayLock(context)) {
@@ -286,7 +286,7 @@ private fun OnlineSettings() {
     Goes(tr("Set up"), tr("Needs a free key, only once")) { writing = true }
   } else {
     if (settings.subtitleKey.isNotEmpty()) Goes(tr("Use another key")) { writing = true }
-    Note(tr("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download."))
+    Note(tr("Ready. Find them while you watch, under “Subtitles”, or along with a download."))
   }
   if (writing) AskForKey { writing = false }
 }
@@ -299,7 +299,7 @@ private fun LoadingSettings() {
   val context = LocalContext.current
   val settings = now()
   Among(tr("Usual quality"), HEIGHTS, HEIGHTS.firstOrNull { it.first >= settings.quality }?.first ?: 2160, tr("Mira suggests it first, and takes it for a whole list")) { high -> change { it.copy(quality = high) } }
-  Among(tr("Connections per download"), listOf(1, 4, 8, 16).map { it to "$it" }, settings.connections, tr("More can be faster. Mira uses fewer where a server limits them")) { count -> change { it.copy(connections = count) } }
+  Among(tr("Connections per download"), listOf(1, 4, 8, 16).map { it to "$it" }, settings.connections, tr("More can be faster. Mira uses fewer where a server limits them.")) { count -> change { it.copy(connections = count) } }
   Among(tr("Simultaneous downloads"), (1..Downloads.MOST_AT_ONCE).map { it to "$it" }, settings.downloads) { count ->
     change { it.copy(downloads = count) }
     App.app.downloads.start()
