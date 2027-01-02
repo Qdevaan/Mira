@@ -364,10 +364,12 @@ data class Accent(
   val ink: Color,
   /** What stands on it. */
   val on: Color,
-  /** For larger places with something white on them, such as a switch that is on. */
+  /** For larger places, such as a switch that is on. */
   val fill: Color,
   /** For words. On a light page a colour that can be read would be a dull one, so they stay dark there. */
   val word: Color,
+  /** What slides over a [fill]. */
+  val knob: Color = WHITE,
 )
 
 /**
@@ -408,6 +410,7 @@ class Palette(
   val accent: Color get() = accents.value.ink
   val onAccent: Color get() = accents.value.on
   val fill: Color get() = accents.value.fill
+  val knob: Color get() = accents.value.knob
   val word: Color get() = accents.value.word
 }
 
@@ -502,7 +505,7 @@ internal fun hueOf(tint: Tint): Float? = when (tint) {
   Tint.PURPLE -> 300f
 }
 
-private val PLAIN_DARK = Accent(WHITE, BLACK, Color(0xFF8E8E93), WHITE)
+private val PLAIN_DARK = Accent(WHITE, BLACK, WHITE, WHITE, INK)
 private val PLAIN_LIGHT = Accent(INK, WHITE, Color(0xFF3A3A40), INK)
 
 /** Around these, a colour that is as dark as the others would be a brown. */
@@ -529,7 +532,7 @@ internal fun accentOf(tint: Tint, dark: Boolean, phone: Pair<Color, Color>? = nu
 }
 
 /** Halfway from one to the other, and everywhere between. */
-internal fun between(from: Accent, to: Accent, part: Float) = Accent(lerp(from.ink, to.ink, part), if (part < 0.5f) from.on else to.on, lerp(from.fill, to.fill, part), lerp(from.word, to.word, part))
+internal fun between(from: Accent, to: Accent, part: Float) = Accent(lerp(from.ink, to.ink, part), if (part < 0.5f) from.on else to.on, lerp(from.fill, to.fill, part), lerp(from.word, to.word, part), lerp(from.knob, to.knob, part))
 
 fun isDark(look: Look, phoneIsDark: Boolean): Boolean = when (look) {
   Look.DARK, Look.BLACK -> true

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -318,12 +317,12 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
 
 class TileOf(val icon: ImageVector, val name: String, val on: Boolean = false, val onClick: () -> Unit)
 
-/** Four in a row, equally high. What is left over keeps its size. */
+/** Four in a row. What is left over keeps its size. */
 @Composable
 private fun Tiles(tiles: List<TileOf>) = Column(Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current), verticalArrangement = Arrangement.spacedBy(Space.s)) {
   tiles.chunked(4).forEach { row ->
-    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-      row.forEach { Tile(it.icon, it.name, Modifier.weight(1f).fillMaxHeight(), it.on, onClick = it.onClick) }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+      row.forEach { Tile(it.icon, it.name, Modifier.weight(1f), it.on, onClick = it.onClick) }
       repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     }
   }
@@ -339,9 +338,9 @@ fun QueuePanel(player: Player, onDone: () -> Unit) {
   val seen by App.app.seen.flow.collectAsState()
   val here = queue.indexOfFirst { it.address == video?.address }
   val list = rememberLazyListState((here - 1).coerceAtLeast(0))
-  Row(Modifier.padding(horizontal = LocalEdge.current).padding(bottom = Space.s).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-    Tile(Glyphs.Shuffle, tr("Shuffle"), Modifier.weight(1f).fillMaxHeight(), mixed, toggles = true) { player.mix(!mixed) }
-    Tile(Glyphs.Queue, tr("Play all"), Modifier.weight(1f).fillMaxHeight(), onward, toggles = true) { player.goOnward(!onward) }
+  Row(Modifier.padding(horizontal = LocalEdge.current).padding(bottom = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    Tile(Glyphs.Shuffle, tr("Shuffle"), Modifier.weight(1f), mixed, toggles = true) { player.mix(!mixed) }
+    Tile(Glyphs.Queue, tr("Play all"), Modifier.weight(1f), onward, toggles = true) { player.goOnward(!onward) }
   }
   CompositionLocalProvider(LocalPlaying provides video?.address) {
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = Space.l)) {

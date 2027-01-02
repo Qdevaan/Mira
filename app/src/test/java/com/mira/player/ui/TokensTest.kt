@@ -138,7 +138,7 @@ class TokensTest {
     assertTrue("$name: on the accent", contrast(palette.onAccent, palette.accent) >= 3f)
     assertTrue("$name: on the large button", contrast(palette.onPill, palette.pill) >= 7f)
     // The knob of a switch that is on
-    assertTrue("$name: knob ${contrast(Over.text, palette.fill)}", contrast(Over.text, palette.fill) >= 1.5f)
+    assertTrue("$name: knob ${contrast(palette.knob, palette.fill)}", contrast(palette.knob, palette.fill) >= 1.5f)
   }
 
   @Test

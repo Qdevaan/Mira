@@ -67,9 +67,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -157,11 +161,22 @@ internal fun Name(text: String, ink: Color, modifier: Modifier = Modifier, style
 private fun Modifier.fits() = layout { words, room ->
   val most = if (room.hasBoundedWidth) (room.maxWidth / LEAST).toInt() else Constraints.Infinity
   val whole = words.measure(Constraints(maxWidth = most))
-  val part = if (room.hasBoundedWidth && whole.width > room.maxWidth) room.maxWidth.toFloat() / whole.width else 1f
+  smaller(whole, if (room.hasBoundedWidth && whole.width > room.maxWidth) room.maxWidth.toFloat() / whole.width else 1f)
+}
+
+/** For a name on two lines. A word that is too long makes all of it smaller, and isn't broken in two. */
+private fun Modifier.whole() = layout { words, room ->
+  val longest = words.minIntrinsicWidth(Constraints.Infinity)
+  val much = room.hasBoundedWidth && longest > room.maxWidth
+  smaller(words.measure(Constraints(maxWidth = if (much) longest else room.maxWidth)), if (much) room.maxWidth.toFloat() / longest else 1f)
+}
+
+/** Drawn smaller, so that the letters needn't be measured again. */
+private fun MeasureScope.smaller(whole: Placeable, part: Float): MeasureResult {
   val wide = (whole.width * part).roundToInt()
   val high = (whole.height * part).roundToInt()
-  layout(wide, high) {
-    whole.placeWithLayer((wide - whole.width) / 2, (high - whole.height) / 2) {
+  return layout(wide, high) {
+    if (part == 1f) whole.place(0, 0) else whole.placeWithLayer((wide - whole.width) / 2, (high - whole.height) / 2) {
       scaleX = part
       scaleY = part
     }
@@ -239,7 +254,7 @@ internal fun Switch(on: Boolean) {
     }.padding((Size.switchHeight - Size.knob) / 2),
   ) {
     Box(
-      Modifier.graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.switchHeight).toPx() }.squashes(on).size(Size.knob).shadow(Size.hair * 2, Radius.play).background(Over.text, Radius.play),
+      Modifier.graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.switchHeight).toPx() }.squashes(on).size(Size.knob).shadow(Size.hair * 2, Radius.play).drawBehind { drawRect(lerp(Over.text, palette.knob, there)) },
     )
   }
 }
@@ -526,28 +541,20 @@ internal fun sideBySide(count: Int, widest: Float, width: Float): Int {
   return ((count + lines - 1) / lines).coerceAtLeast(1)
 }
 
-/** A name on two lines at most. A word that is too long gets smaller letters, and isn't broken in two. */
-@Composable
-private fun Whole(text: String, ink: Color, style: TextStyle) = BoxWithConstraints(contentAlignment = Alignment.Center) {
-  val measurer = rememberTextMeasurer()
-  val density = LocalDensity.current
-  val longest = remember(text, style, density) { text.split(' ').maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } }
-  val fitting = if (longest > constraints.maxWidth) style.smaller(constraints.maxWidth.toFloat() / longest) else style
-  Text(text, color = ink, style = fitting, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-}
-
-/** A sign with its name below. What is on is as light as the large button. */
+/** A sign with its name below. What is on is as light as the large button. All of them are equally high: a name on two lines fits into each. */
 @Composable
 fun Tile(icon: ImageVector, text: String, modifier: Modifier = Modifier, on: Boolean = false, toggles: Boolean = false, onClick: () -> Unit) {
   val ground by animateColorAsState(if (on) colours.pill else colours.high, tween(Motion.QUICK), label = "ground")
   val ink = if (on) colours.onPill else colours.text
+  val style = Type.caption.atMost(1.3f)
+  val high = with(LocalDensity.current) { Size.icon + Space.xs + style.lineHeight.toDp() * 2 + Space.s * 2 }
   Column(
-    modifier.heightIn(min = Size.tile).clip(Radius.art).background(ground).then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
+    modifier.height(high).clip(Radius.art).background(ground).then(if (toggles) Modifier.toggleable(on, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
       .padding(vertical = Space.s, horizontal = Space.xs),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
   ) {
     Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-    Whole(text, ink, Type.caption.atMost(1.3f))
+    Text(text, Modifier.whole(), color = ink, style = style, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
   }
 }
 

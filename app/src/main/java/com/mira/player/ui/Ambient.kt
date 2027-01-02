@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
+import com.mira.player.R
 import com.mira.player.data.Look
 import com.mira.player.data.Tint
 import com.mira.player.data.Video
@@ -88,6 +89,18 @@ object Ambient {
 
   /** The same, if it is there already. */
   fun now(hue: Float, dark: Boolean): ImageBitmap? = made.get(key("hue $hue", dark, 1f))
+
+  /** Until the first film has been watched, the light comes from the picture that Mira says hello with. */
+  suspend fun first(context: Context, dark: Boolean): ImageBitmap? {
+    val key = key("hello", dark, 1f)
+    return made.get(key) ?: withContext(Dispatchers.Default) {
+      val small = BitmapFactory.Options().apply {
+        inSampleSize = 8
+        inScaled = false
+      }
+      runCatching { make(pointsOf(BitmapFactory.decodeResource(context.resources, R.drawable.hello, small)), dark, 1f) }.getOrNull()
+    }?.also { made.put(key, it) }
+  }
 
   private fun make(points: IntArray, dark: Boolean, strength: Float): ImageBitmap {
     return Bitmap.createBitmap(paint(softened(points), dark, strength, OUT_WIDE, OUT_HIGH), OUT_WIDE, OUT_HIGH, Bitmap.Config.ARGB_8888).quick().asImageBitmap()
@@ -247,7 +260,7 @@ internal fun rememberLight(film: Video?, dark: Boolean, strength: Float = 1f): P
     val next = when {
       off -> null
       // Until there is a film, the light of the last one stays
-      own -> film?.let { Ambient.of(context, it, dark, strength) } ?: LastLight.now(dark)
+      own -> film?.let { Ambient.of(context, it, dark, strength) } ?: LastLight.now(dark) ?: Ambient.first(context, dark)
       else -> hue?.let { Ambient.of(it, dark) }
     }
     light.turnTo(next)

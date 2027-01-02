@@ -300,7 +300,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   val highest = when {
     page -> if (!inBars) 100 else ((top + high) / screen.height * 100).roundToInt() + if (controls && !locked || panel != null) -1 else 9
     lifted -> if (inBars) 42 else 100
-    controls && !locked && panel == null && screen.height > 0 -> (99 - foot * 100 / screen.height).coerceIn(50, 100)
+    // They keep away a little by themselves
+    controls && !locked && panel == null && screen.height > 0 -> (102 - foot * 100 / screen.height).coerceIn(50, 100)
     else -> 100
   }
   LaunchedEffect(highest) { player.raiseSubtitles(highest) }
