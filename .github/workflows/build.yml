@@ -4,111 +4,26 @@ name: Build
 # Android only installs an update that is signed with the same key, so always keep the same one.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       parts:
         description: What to try on the phone, as a list. "pc-2" is "pc" once more, and "show" takes pictures with real films
         default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress"]'
-      pin:
-        description: Write down the checksum of every library anew, after one was changed
-        type: boolean
-        default: false
+      run:
+        description: The number of the run whose app to try
+        required: true
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.run }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: temurin
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-      - name: Write the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > mira.p12
-          {
-            echo "storeFile=mira.p12"
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=mira"
-            echo "keyPassword=$KEYSTORE_PASSWORD"
-          } > keystore.properties
-      - name: Build the app
-        env:
-          OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_KEY }}
-        run: bash gradlew :app:assembleRelease
-      - name: Collect the APKs
-        run: |
-          mkdir -p out
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk out/Mira.apk
-          cp app/build/outputs/apk/release/app-x86_64-release.apk out/emulator.apk
-          ls -l out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mira
-          path: out/Mira.apk
-          if-no-files-found: error
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: emulator
-          path: out/emulator.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  tests:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: temurin
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-      - name: Make videos to test with
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
-          bash .github/scripts/make_samples.sh "$RUNNER_TEMP/samples"
-      - name: Write down the checksums
-        if: inputs.pin
-        run: bash gradlew --write-verification-metadata sha256 :app:assembleRelease :app:testDebugUnitTest
-      - uses: actions/upload-artifact@v4
-        if: inputs.pin
-        with:
-          name: checksums
-          path: gradle/verification-metadata.xml
-      - name: Test
-        env:
-          SAMPLES: ${{ runner.temp }}/samples
-        run: bash gradlew :app:testDebugUnitTest
-      - name: Try the sound filters on real sound
-        run: |
-          bash .github/scripts/check_sound.sh app/build/filters.txt
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test reports
-          path: app/build/reports/tests/
-
   phone:
     name: phone (${{ matrix.part }})
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -121,6 +36,8 @@ jobs:
         with:
           name: emulator
           path: ${{ runner.temp }}
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
       - name: Try the app on a phone
         env:
           PART: ${{ matrix.part }}
