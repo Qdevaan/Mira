@@ -30,7 +30,9 @@ OUT="${OUT:-phone}"
 PART="${PART:-formats}"
 # What draws on a phone without a graphics chip. That of Android 17 breaks down with the usual one. "screens-17-guest" tries another
 GPU=swangle
-case "$PART" in *-17*) GPU=swiftshader_indirect ;; esac
+# That of Android 17 also falls over a shortcut for reading pictures, with everything that runs on it
+SHORTCUTS=''
+case "$PART" in *-17*) GPU=swiftshader_indirect SHORTCUTS='-feature -ReadColorBufferDma' ;; esac
 case "${PART##*-}" in guest | lavapipe | software | host | swangle | swiftshader_indirect) GPU="${PART##*-}" PART="${PART%-*}" ;; esac
 # "show-s25" has the screen of a Galaxy S25 Ultra as it is when one buys it: as wide as the others, but everything on it is larger
 S25=''
@@ -105,7 +107,8 @@ start_phone() {
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  # shellcheck disable=SC2086
+  emulator -avd phone $SHORTCUTS -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
