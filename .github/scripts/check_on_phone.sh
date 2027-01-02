@@ -3014,40 +3014,35 @@ stands() {
 }
 
 check_stretch() {
-  local n
+  local n still
   put_data settings.json '{"look":"DARK"}'
   again
-  sleep 5
-  tab 'All'
-  sleep 3
-  stands a0-still
-  for n in 1 2 3; do
-    adb shell input swipe 540 900 540 1700 200
-    sleep 2
-    stands "a$n-once"
-  done
-  for n in 1 2 3; do
+  sleep 6
+  stands 0-still
+  still=$(below_clock 0-still)
+  for n in $(seq 7); do
     for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
-    sleep 2
-    stands "b$n-five"
-    sleep 4
-    stands "b$n-five-later"
+    sleep 3
+    stands "$n-five"
+    if [ "$(below_clock "$n-five")" = "$still" ]; then continue; fi
+    sleep 5
+    stands "$n-five-later"
+    if [ "$(below_clock "$n-five-later")" = "$still" ]; then continue; fi
+    if [ ! -f "$OUT/stuck.hprof.gz" ]; then
+      timeout 60 adb shell am profile start --sampling 1000 "$PKG" /data/local/tmp/stuck.trace || true
+      sleep 3
+      timeout 60 adb shell am profile stop "$PKG" || true
+      sleep 2
+      adb pull /data/local/tmp/stuck.trace "$OUT/stuck.trace" > /dev/null || true
+      timeout 90 adb shell am dumpheap "$PKG" /data/local/tmp/stuck.hprof || true
+      sleep 3
+      adb pull /data/local/tmp/stuck.hprof "$OUT/stuck.hprof" > /dev/null || true
+      gzip -f "$OUT/stuck.hprof" || true
+    fi
+    adb shell input swipe 540 1000 540 1060 300
+    sleep 3
+    stands "$n-touched"
   done
-  # Does it go away when something else is drawn
-  adb shell input tap 540 2150
-  sleep 2
-  stands c-tapped
-  for n in 1 2; do
-    for _ in 1 2 3 4 5; do adb shell input swipe 540 1700 540 900 200; done
-    sleep 2
-    stands "d$n-end"
-  done
-  tab 'Home'
-  sleep 2
-  stands e0-home
-  for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
-  sleep 2
-  stands e1-home
 }
 
 check_pace() {
