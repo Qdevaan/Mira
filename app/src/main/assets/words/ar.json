@@ -298,7 +298,6 @@
 "Customise": "تخصيص",
 "Download this video": "تنزيل هذا الفيديو",
 "Equalizer": "موازن الصوت",
-"Exactly": "بدقة",
 "Find subtitles online": "البحث عن ترجمة عبر الإنترنت",
 "Float": "نافذة عائمة",
 "From your phone": "من هاتفك",
@@ -1020,5 +1019,6 @@
 "Looks up films and shows on TVmaze and Wikipedia": "يبحث عن الأفلام والمسلسلات في TVmaze وويكيبيديا",
 "Instead of running off the screen": "بدل الخروج من الشاشة",
 "Quiet scenes louder, loud ones quieter": "يرفع المشاهد الهادئة ويخفض الصاخبة",
-"Keeps playing over other apps": "يستمر فوق التطبيقات الأخرى"
+"Keeps playing over other apps": "يستمر فوق التطبيقات الأخرى",
+"Exact speed": "السرعة بدقة"
 }

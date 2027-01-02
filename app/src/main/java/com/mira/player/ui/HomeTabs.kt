@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -104,8 +105,13 @@ private const val MOST = 12
 /** The large pictures at the top: what one was watching, and then what one wanted to watch and what is new. */
 internal fun heroes(shelves: Shelves): List<Video> = (shelves.goOn.take(1) + shelves.wanted.take(2) + shelves.fresh).distinctBy { it.key }.take(HEROES)
 
-/** How high the large picture is, for the height of the screen. */
-private fun part(dark: Boolean, wide: Boolean) = if (dark) (if (wide) 0.82f else 0.534f) else if (wide) 0.56f else 0.44f
+/** How high the large picture is. On a phone that stands, what one was watching shows below it, with its names right above the dock. */
+@Composable
+private fun heroOf(screen: Dp, dark: Boolean, wide: Boolean): Dp {
+  if (wide) return screen * (if (dark) 0.82f else 0.56f)
+  val dock = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() } + Space.xs + Size.dock
+  return if (dark) (screen - dock - Size.first).coerceIn(screen * 0.42f, screen * 0.58f) else (screen - dock - Size.firstBelow).coerceIn(screen * 0.34f, screen * 0.48f)
+}
 
 /** What goes on sideways under a name. The cards lean into the way they are pushed. */
 private fun LazyGridScope.shelf(name: String, videos: List<Video>, seen: Map<String, Seen>, go: Go, shelves: Shelves, wide: Dp = Size.card, onOpen: (() -> Unit)? = null) {
@@ -131,7 +137,7 @@ internal fun HomeTab(shelves: Shelves, seen: Map<String, Seen>, front: Boolean, 
   val wide = maxWidth >= Size.wide
   val columns = columnsOf(maxWidth - Space.xxl, Size.cell)
   val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-  val picture = screen * part(colours.dark, wide)
+  val picture = heroOf(screen, colours.dark, wide)
   val banner = rememberBanner(state, picture)
   // The show one is in the middle of comes first
   val shows = remember(shelves, seen) { shelves.shows.sortedByDescending { show -> show.episodes.maxOf { seen[it.key]?.at ?: 0 } }.take(MOST) }
@@ -209,18 +215,25 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
       }
     }
     OnPicture(
-      Glyphs.Settings, tr("Settings"), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.m, end = Space.l), go::settings,
+      Glyphs.Settings, tr("Settings"),
+      // It goes up with the picture, and is gone before it gets under the clock
+      Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = (1f - banner.up / Space.xxl.toPx()).coerceIn(0f, 1f) }
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.m, end = Space.l),
+      go::settings,
     )
     BoxWithConstraints {
       val measurer = rememberTextMeasurer()
       // As many lines for all of them as the longest name needs, so that nothing below moves while one swipes
       val room = constraints.maxWidth - with(density) { Space.xxl.roundToPx() }
-      val lines = remember(films, style, density, room) { films.maxOf { measurer.measure(nameOf(it), style, maxLines = 2, constraints = Constraints(maxWidth = room.coerceAtLeast(1))).lineCount } }
+      val lines = remember(films, style, density, room) { films.map { measurer.measure(it.tidy.bare, style, maxLines = 2, constraints = Constraints(maxWidth = room.coerceAtLeast(1))).lineCount } }
+      val most = lines.max()
       val high = with(density) { style.lineHeight.toDp() }
-      val from = (if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.6f) - high * (lines - 1)).coerceAtLeast(Dp.Hairline)
+      val from = (if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.6f) - high * (most - 1)).coerceAtLeast(Dp.Hairline)
+      // What a short name leaves free is above it. A picture goes on there, but on a light page it is empty, and looks better on both sides
+      val spare = if (dark) Dp.Hairline else high * (most - lines.getOrElse(state.currentPage) { most }) / 2
       SideEffect { banner.words = with(density) { from.roundToPx() } }
       Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = from), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
-        HeroWords(now, seen[now.key], state, style, high * lines, wide)
+        HeroWords(now, seen[now.key], state, style, high * most, spare, wide)
         Row(Modifier.padding(top = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) { HeroButtons(now, seen[now.key], go, shelves) }
         Dots(films.size, { state.currentPage + state.currentPageOffsetFraction }, Modifier.padding(top = Space.l))
       }
@@ -228,22 +241,21 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
   }
 }
 
-private fun nameOf(film: Video) = film.tidy.let { if (it.isEpisode && it.title.isNotEmpty()) it.title else film.title }
-
-/** They follow the finger: gone by the time the next ones come. */
+/** They follow the finger: gone by the time the next ones come. The name has room for [high], and all of it goes up by [spare]. */
 @Composable
-private fun HeroWords(film: Video, known: Seen?, state: PagerState, style: TextStyle, high: Dp, wide: Boolean) {
+private fun HeroWords(film: Video, known: Seen?, state: PagerState, style: TextStyle, high: Dp, spare: Dp, wide: Boolean) {
   val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
   Column(
     Modifier.graphicsLayer {
       val by = state.currentPageOffsetFraction
       alpha = (1f - abs(by) * 2f).coerceIn(0f, 1f)
       translationX = -towards * by * Space.xxl.toPx() * 2
+      translationY = -spare.toPx()
     },
     horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
   ) {
     Box(Modifier.height(high), contentAlignment = Alignment.BottomCenter) {
-      Text(nameOf(film), Modifier.semantics { heading() }, style = style.even, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (wide) TextAlign.Start else TextAlign.Center)
+      Text(film.tidy.bare, Modifier.semantics { heading() }, style = style.even, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (wide) TextAlign.Start else TextAlign.Center)
     }
     Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
       val tidy = film.tidy

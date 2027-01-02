@@ -168,6 +168,10 @@ object Size {
   val dock = 64.dp
   val dockWide = 520.dp
 
+  /** So much of the first page shows between its large picture and them: what one was watching, down to the names. On a light page the words stand below the picture too. */
+  val first = 324.dp
+  val firstBelow = 400.dp
+
   /** How high the ground rises behind them. */
   val fade = 136.dp
   val clock = 56.dp

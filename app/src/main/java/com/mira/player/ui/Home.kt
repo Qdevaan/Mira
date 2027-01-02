@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -522,14 +523,18 @@ internal fun Modifier.aboveTheEdge(): Modifier {
 
 /** The first page before anything is known: its large picture, and the cards below it. */
 @Composable
-private fun HomeBones() = Column(Modifier.fillMaxSize()) {
+private fun HomeBones() = Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).padding(bottom = Space.xs + Size.dock)) {
   Spacer(Modifier.weight(1f))
-  Column(Modifier.fillMaxWidth().padding(bottom = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
+  Column(Modifier.fillMaxWidth().padding(bottom = Space.xxl + Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
     Bone(Modifier.fillMaxWidth(0.5f).height(Space.xxl), Radius.play)
     Bone(Modifier.fillMaxWidth(0.3f).height(Space.m), Radius.play)
     Bone(Modifier.size(Size.thumb + Space.xxl, Size.button), Radius.play)
   }
-  Row(Modifier.padding(start = Space.l, bottom = Size.fade + Space.xxl), horizontalArrangement = Arrangement.spacedBy(Space.m)) { repeat(2) { Bone(Modifier.weight(if (it == 0) 1f else 0.6f).aspectRatio(if (it == 0) 16f / 9f else 16f / 15f)) } }
+  BoneLine(0.4f, Modifier.padding(horizontal = Space.l))
+  Row(Modifier.padding(start = Space.l, top = Space.m, bottom = Space.xl + Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+    Bone(Modifier.size(Size.card, Size.card * 9 / 16))
+    Bone(Modifier.weight(1f).height(Size.card * 9 / 16))
+  }
 }
 
 /** A wall of pictures before anything is known. */

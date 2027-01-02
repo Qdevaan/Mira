@@ -56,4 +56,11 @@ class NamesTest {
     assertEquals("Inception (2010)", Names.of("Inception.2010.1080p.mkv").label)
     assertEquals("Episode 3", Names.of("S01E03.mkv").label)
   }
+
+  @Test
+  fun inLargeLetters() {
+    assertEquals("Show Name", Names.of("Show.Name.S02E04.mkv").bare)
+    assertEquals("Inception", Names.of("Inception.2010.1080p.mkv").bare)
+    assertEquals("Episode 3", Names.of("S01E03.mkv").bare)
+  }
 }

@@ -262,7 +262,7 @@ private val SPEEDS = listOf(0.75, 1.0, 1.25, 1.5, 2.0)
 fun SpeedSettings(player: Player) {
   val speed by player.speed.collectAsState()
   OneOf(SPEEDS.map { it to times(it) }, speed) { player.setSpeed(it) }
-  Slide(tr("Exactly"), (speed * 20).roundToInt(), 5..80, times(speed), 20) { player.setSpeed(it / 20.0) }
+  Slide(tr("Exact speed"), (speed * 20).roundToInt(), 5..80, times(speed), 20) { player.setSpeed(it / 20.0) }
 }
 
 /** What belongs to the screen, and not to the video. */
