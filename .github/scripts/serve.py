@@ -86,7 +86,9 @@ class Handler(SimpleHTTPRequestHandler):
             with open(file, "rb") as source:
                 digest = hashlib.sha256(source.read()).hexdigest()
             asset = {"name": "Mira-x86_64.apk", "url": f"http://10.0.2.2:{port}/repos/asset", "size": os.path.getsize(file), "digest": f"sha256:{digest}"}
-            body = json.dumps([{"tag_name": "v1.0.1", "assets": [asset]}, {"tag_name": "v9.9.99999", "body": "Everything is better.", "assets": [asset]}]).encode()
+            told = os.path.join(root, "tag.txt")
+            tag = open(told).read().strip() if os.path.exists(told) else "v9.9.99999"
+            body = json.dumps([{"tag_name": "v1.0.1", "assets": [asset]}, {"tag_name": tag, "body": "Everything is better.", "assets": [asset]}]).encode()
         elif path == "/repos/asset" and self.headers.get("Accept") == "application/octet-stream":
             status, more = 302, {"Location": f"http://10.0.2.2:{port}/new.apk"}
         else:
