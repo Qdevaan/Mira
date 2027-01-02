@@ -88,7 +88,7 @@ start_phone() {
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle}" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
