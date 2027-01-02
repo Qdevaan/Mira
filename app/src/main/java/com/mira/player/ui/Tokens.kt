@@ -49,6 +49,7 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
+
 /*
  * Everything the screens are made of. No screen has a number, a colour or a corner of its own: TokensTest sees to that.
  */
@@ -134,10 +135,13 @@ object Size {
   val switchWidth = 52.dp
   val switchHeight = 32.dp
   val knob = 26.dp
-  val slide = 36.dp
 
-  /** A few answers side by side. */
+  /** A few answers side by side, or a way from little to much. */
   val track = 40.dp
+
+  /** What one holds on that way: a fine line. */
+  val hold = 3.dp
+  val holdHigh = 14.dp
 
   /** A row, and one that says more below its name. */
   val row = 52.dp
@@ -631,6 +635,9 @@ object Fade {
   /** What is left of the page where a list goes away under its title. */
   val leaves = Brush.verticalGradient(0f to BLACK, 0.3f to BLACK.copy(alpha = 0.86f), 0.7f to BLACK.copy(alpha = 0.3f), 1f to Color.Transparent)
 
+  /** The same the other way round. */
+  val comes = Brush.verticalGradient(0f to Color.Transparent, 0.3f to BLACK.copy(alpha = 0.3f), 0.7f to BLACK.copy(alpha = 0.86f), 1f to BLACK)
+
   /** Over a whole video: dark where the buttons are, and clear in the middle. */
   val video = Brush.verticalGradient(0f to BLACK.copy(alpha = 0.52f), 0.3f to BLACK.copy(alpha = 0.16f), 0.52f to BLACK.copy(alpha = 0.2f), 0.7f to BLACK.copy(alpha = 0.46f), 1f to BLACK.copy(alpha = 0.76f))
 
@@ -640,6 +647,9 @@ object Fade {
 
   /** Under the speed of a download. */
   fun below(ink: Color) = Brush.verticalGradient(listOf(ink.copy(alpha = 0.42f), ink.copy(alpha = 0.03f)))
+
+  /** For a line that comes from the left: it isn't cut off there, but comes out of nothing. It leaves what is right of [wide]. */
+  fun begins(wide: Float) = Brush.horizontalGradient(0f to BLACK.copy(alpha = 0f), 1f to BLACK, startX = 0f, endX = wide)
 
   /** From the page up into nothing, behind what floats at the bottom. */
   fun rises(ground: Color, from: Float, to: Float) =

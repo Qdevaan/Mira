@@ -182,6 +182,13 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       _metered.value = network.isActiveNetworkMetered
       _online.value = network.activeNetwork != null
       network.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+        private var last: Network? = null
+
+        override fun onAvailable(which: Network) {
+          if (last != null && last != which) Web.anew()
+          last = which
+        }
+
         override fun onCapabilitiesChanged(which: Network, can: NetworkCapabilities) = seeNetwork(true, !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
         override fun onLost(which: Network) = seeNetwork(false, _metered.value)
       })

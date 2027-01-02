@@ -514,7 +514,6 @@
 "The video chip for everything it accepts. Software only if it can't.": "चिप जो कुछ स्वीकार करे, वह चिप से। सॉफ़्टवेयर केवल जब वह न कर सके।",
 "The video keeps playing over your other apps": "वीडियो दूसरे ऐप्स के ऊपर चलता रहता है",
 "The video's colours glow in the black bars": "वीडियो के रंग काली पट्टियों में चमकते हैं",
-"The video's own choice": "वीडियो की अपनी पसंद",
 "They go on below instead of beyond the screen": "स्क्रीन से बाहर जाने की बजाय नीचे जारी रहती हैं",
 "This is how your subtitles\nwill look in a video.": "वीडियो में आपके सबटाइटल\nऐसे दिखेंगे।",
 "Tint": "रंगत",
@@ -535,7 +534,6 @@
 "Width": "चौड़ाई",
 "Wrap long lines": "लंबी पंक्तियाँ तोड़ें",
 "Yellow": "पीला",
-"Your phone's language": "आपके फ़ोन की भाषा",
 "{0} Hz": "{0} Hz",
 "Accent colour": "मुख्य रंग",
 "Adds to what is already here": "जो पहले से है उसमें जुड़ता है",
@@ -874,7 +872,6 @@
 "A video": "एक वीडियो",
 "Write an address": "पता लिखें",
 "Nothing found yet": "अभी कुछ नहीं मिला",
-"is on its way": "रास्ते में है",
 "found on this page": "इस पेज पर मिला",
 "Search or address": "खोजें या पता लिखें",
 "Download what is there": "वहाँ जो है उसे डाउनलोड करें",
@@ -1016,5 +1013,10 @@
 "Another video is being converted. This one can follow when it is done.": "दूसरा वीडियो बदला जा रहा है। उसके बाद इसकी बारी आ सकती है।",
 "The sound is saved": "आवाज़ सहेज ली गई",
 "Hidden folders": "छिपे फ़ोल्डर",
-"Shows videos from folders that were put out of sight": "उन फ़ोल्डरों के वीडियो दिखाता है जिन्हें किसी ने छिपाया है"
+"Shows videos from folders that were put out of sight": "उन फ़ोल्डरों के वीडियो दिखाता है जिन्हें किसी ने छिपाया है",
+"Jump to": "समय पर जाएँ",
+"Connect it to the same Wi-Fi as your TV.": "इसे उसी वाई-फ़ाई से जोड़ें जिससे आपका टीवी जुड़ा है।",
+"Download started": "डाउनलोड शुरू हुआ",
+"{0}: {1}": "{0}: {1}",
+"{0} s": "{0} से."
 }

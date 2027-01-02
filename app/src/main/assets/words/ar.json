@@ -514,7 +514,6 @@
 "The video chip for everything it accepts. Software only if it can't.": "شريحة الفيديو لكل ما تقبله. والبرنامج فقط إن لم تستطع.",
 "The video keeps playing over your other apps": "يستمر الفيديو فوق تطبيقاتك الأخرى",
 "The video's colours glow in the black bars": "تتوهج ألوان الفيديو في الأشرطة السوداء",
-"The video's own choice": "اختيار الفيديو نفسه",
 "They go on below instead of beyond the screen": "تكمل في السطر التالي بدل الخروج من الشاشة",
 "This is how your subtitles\nwill look in a video.": "هكذا ستبدو ترجمتك\nفي الفيديو.",
 "Tint": "درجة اللون",
@@ -535,7 +534,6 @@
 "Width": "العرض",
 "Wrap long lines": "التفاف الأسطر الطويلة",
 "Yellow": "أصفر",
-"Your phone's language": "لغة هاتفك",
 "{0} Hz": "{0} هرتز",
 "Accent colour": "اللون المميز",
 "Adds to what is already here": "يُضاف إلى الموجود هنا",
@@ -874,7 +872,6 @@
 "A video": "فيديو",
 "Write an address": "كتابة عنوان",
 "Nothing found yet": "لم يُعثر على شيء بعد",
-"is on its way": "في الطريق",
 "found on this page": "عُثر عليه في هذه الصفحة",
 "Search or address": "بحث أو عنوان",
 "Download what is there": "تنزيل ما هناك",
@@ -1016,5 +1013,10 @@
 "Another video is being converted. This one can follow when it is done.": "يجري تحويل فيديو آخر. يمكن أن يليه هذا بعد انتهائه.",
 "The sound is saved": "تم حفظ الصوت",
 "Hidden folders": "المجلدات المخفية",
-"Shows videos from folders that were put out of sight": "يعرض فيديوهات المجلدات التي أخفاها أحدهم"
+"Shows videos from folders that were put out of sight": "يعرض فيديوهات المجلدات التي أخفاها أحدهم",
+"Jump to": "انتقال إلى",
+"Connect it to the same Wi-Fi as your TV.": "صِله بشبكة Wi-Fi نفسها التي يتصل بها تلفازك.",
+"Download started": "بدأ التنزيل",
+"{0}: {1}": "{0}: {1}",
+"{0} s": "{0} ث"
 }

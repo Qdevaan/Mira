@@ -514,7 +514,6 @@
 "The video chip for everything it accepts. Software only if it can't.": "El chip de video para todo lo que acepta. Software solo si no puede.",
 "The video keeps playing over your other apps": "El video sigue sobre tus otras apps",
 "The video's colours glow in the black bars": "Los colores del video brillan en las barras negras",
-"The video's own choice": "La que trae el video",
 "They go on below instead of beyond the screen": "Siguen debajo en vez de salirse de la pantalla",
 "This is how your subtitles\nwill look in a video.": "Así se verán tus subtítulos\nen un video.",
 "Tint": "Tinte",
@@ -535,7 +534,6 @@
 "Width": "Ancho",
 "Wrap long lines": "Dividir líneas largas",
 "Yellow": "Amarillo",
-"Your phone's language": "El idioma del teléfono",
 "{0} Hz": "{0} Hz",
 "Accent colour": "Color de acento",
 "Adds to what is already here": "Se suma a lo que ya hay",
@@ -874,7 +872,6 @@
 "A video": "Un video",
 "Write an address": "Escribir una dirección",
 "Nothing found yet": "Aún no hay nada",
-"is on its way": "está en camino",
 "found on this page": "encontrado en esta página",
 "Search or address": "Buscar o dirección",
 "Download what is there": "Descargar lo que hay ahí",
@@ -1016,5 +1013,10 @@
 "Another video is being converted. This one can follow when it is done.": "Se está convirtiendo otro vídeo. Este puede ir después.",
 "The sound is saved": "El sonido está guardado",
 "Hidden folders": "Carpetas ocultas",
-"Shows videos from folders that were put out of sight": "Muestra videos de carpetas que alguien ocultó"
+"Shows videos from folders that were put out of sight": "Muestra videos de carpetas que alguien ocultó",
+"Jump to": "Saltar a",
+"Connect it to the same Wi-Fi as your TV.": "Conéctalo a la misma red wifi que tu televisor.",
+"Download started": "Descarga iniciada",
+"{0}: {1}": "{0}: {1}",
+"{0} s": "{0} s"
 }

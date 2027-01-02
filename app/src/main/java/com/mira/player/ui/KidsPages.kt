@@ -2,6 +2,7 @@ package com.mira.player.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,6 +83,7 @@ internal fun KidsHome() {
   // There is nowhere to go back to
   BackHandler { }
   val state = rememberLazyGridState()
+  val shownAt = remember { longArrayOf(0) }
   Titled(tr("Videos"), { state.gone(it) }, { Round(Glyphs.Lock, tr("End kids mode")) { if (unlock != null) unlock() else change { it.copy(on = false) } } }) {
     BoxWithConstraints {
       Pictures(state, columnsOf(maxWidth - Space.xxl, Size.card, least = 1)) {
@@ -92,8 +94,13 @@ internal fun KidsHome() {
           videos.isEmpty() -> whole("none") { Middle { Instead(Glyphs.Folder, tr("This is empty now.")) } }
           else -> items(videos, { it.address }) { video ->
             VideoCard(video, seen[video.key], Modifier.fillMaxWidth().padding(bottom = Space.xl)) {
-              App.app.player.play(video, videos)
-              context.startActivity(Intent(context, PlayerActivity::class.java))
+              // Children tap more than once
+              val now = SystemClock.uptimeMillis()
+              if (now - shownAt[0] >= Motion.SLOW) {
+                shownAt[0] = now
+                App.app.player.play(video, videos)
+                context.startActivity(Intent(context, PlayerActivity::class.java))
+              }
             }
           }
         }

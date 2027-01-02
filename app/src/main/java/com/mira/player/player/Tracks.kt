@@ -1,8 +1,9 @@
 package com.mira.player.player
 
-import com.mira.player.Tongue
-import com.mira.player.said
 import `is`.xyz.mpv.MPVNode
+import com.mira.player.Tongue
+import com.mira.player.listed
+import com.mira.player.said
 import com.mira.player.tr
 import java.io.File
 import java.util.Locale
@@ -51,7 +52,7 @@ data class Track(
       },
       tr("only signs and foreign speech").takeIf { forced },
       tr("from a file").takeIf { file != null },
-    ).joinToString(", ")
+    ).listed()
 
   /** Written down by the phone. */
   val isHeard: Boolean get() = file != null && Hearing.isOurs(File(file))

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,12 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -140,7 +139,7 @@ fun VideoCard(video: Video, seen: Seen?, modifier: Modifier = Modifier, detail: 
       Still(video, Modifier.fillMaxSize(), seen, marks = Marks.ALL, words = rest(seen))
       ChosenMark(video)
     }
-    Text(video.title, Modifier.padding(top = Space.s), style = if (now) Type.label.strong else Type.label, color = if (now) colours.word else colours.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(video.title, Modifier.padding(top = Space.s), style = if (now) Type.label.strong else Type.label, color = if (now) colours.word else colours.text, maxLines = linesOfNames(), overflow = TextOverflow.Ellipsis)
     if (detail.isNotEmpty()) Text(if (now) tr("Playing") else detail, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
@@ -155,6 +154,10 @@ fun WallCell(video: Video, seen: Seen?, modifier: Modifier = Modifier, large: Bo
     ChosenMark(video)
   }
 }
+
+/** In large letters, one line below a picture is too short for most names. */
+@Composable
+private fun linesOfNames(): Int = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1
 
 private const val SHRUNK = 0.88f
 
@@ -175,7 +178,7 @@ fun FolderTile(name: String, detail: String, videos: List<Video>, modifier: Modi
         menu?.invoke(this, choosing) { choosing = false }
       }
     }
-    Text(name, Modifier.padding(top = Space.s), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(name, Modifier.padding(top = Space.s), style = Type.label, maxLines = linesOfNames(), overflow = TextOverflow.Ellipsis)
     Text(detail, style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

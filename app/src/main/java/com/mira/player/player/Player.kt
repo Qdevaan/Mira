@@ -32,7 +32,9 @@ import com.mira.player.data.Skips
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.data.with
+import com.mira.player.listed
 import com.mira.player.tr
+import com.mira.player.ui.Thumbs
 import com.mira.player.ui.size
 import java.io.File
 import java.util.Locale
@@ -65,8 +67,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Plays one video at a time with mpv, and remembers how each was left. */
 @OptIn(FlowPreview::class)
@@ -156,6 +160,12 @@ class Player(private val app: App) {
   /** Whether its first picture has been there. */
   private val _started = MutableStateFlow(false)
   val started: StateFlow<Boolean> = _started.asStateFlow()
+
+  /** Where a video is about to go on, and how long it is, as far as the phone knows that before the first picture is there. */
+  data class Ahead(val atMs: Long, val ofMs: Long)
+
+  private val _ahead = MutableStateFlow<Ahead?>(null)
+  val ahead: StateFlow<Ahead?> = _ahead.asStateFlow()
 
   private val _ended = MutableStateFlow(false)
   val ended: StateFlow<Boolean> = _ended.asStateFlow()
@@ -394,6 +404,11 @@ class Player(private val app: App) {
           }
           askedAt = 0
           _started.value = true
+          // Its place is told a moment after its first picture
+          if (_ahead.value != null) scope.launch {
+            withTimeoutOrNull(500) { positionMs.first { it > 0 } }
+            _ahead.value = null
+          }
           ask {
             if (_shines.value) seeWhetherItShines()
             val how = getPropertyString("hwdec-current")
@@ -497,9 +512,11 @@ class Player(private val app: App) {
   /** [atMs] is a place one has looked for. Without it, a video goes on where it was left. */
   fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false, atMs: Long? = null) {
     remember()
+    keepSight()
     steps.clear()
     askedAt = SystemClock.elapsedRealtime()
     _started.value = false
+    _ahead.value = ahead(video, atMs, fromStart)
     _video.value = video
     if (queue !== _queue.value) {
       _queue.value = queue
@@ -548,7 +565,9 @@ class Player(private val app: App) {
         _away.value = if (fromStart || atMs != null || !app.settings.now.goOn) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
         val source = video.source(app) ?: return@ask onTrouble(null)
         val settings = app.settings.now
-        val start = atMs ?: if (fromStart || seen == null || seen.done || !settings.goOn) 0L else seen.positionMs
+        val begins = ahead(video, atMs, fromStart)
+        if (_video.value === video) _ahead.value = begins
+        val start = begins.atMs
         goingToMs = start
         setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
         setPropertyString("vid", if (soundOnly) "no" else "auto")
@@ -583,6 +602,12 @@ class Player(private val app: App) {
     if (surface != null || soundOnly) open() else waitingForSurface = open
   }
 
+  /** At a place one has looked for, where it was left, or at its beginning. */
+  private fun ahead(video: Video, atMs: Long?, fromStart: Boolean): Ahead {
+    val seen = app.seen.now[video.key]
+    return Ahead(atMs ?: if (fromStart || seen == null || seen.done || !app.settings.now.goOn) 0L else seen.positionMs, video.durationMs.takeIf { it > 0 } ?: seen?.durationMs ?: 0)
+  }
+
   private fun onLoaded() {
     val video = _video.value ?: return
     step("open")
@@ -615,7 +640,7 @@ class Player(private val app: App) {
     _barred.value = video != null && !video.streamed && Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles() && video.bits(app)?.use { true } != true
     _trouble.value = when {
       _video.value?.far == true -> tr("This video can't be read from your PC. Is it on, and on the same Wi-Fi?")
-      _video.value?.uri?.scheme?.startsWith("http") == true -> tr("This link can't be played. Check the address and the connection.")
+      _video.value?.web == true -> tr("This link can't be played. Check the address and the connection.")
       else -> tr("This file can't be played. It may be damaged, protected or no video at all.")
     }
   }
@@ -694,12 +719,16 @@ class Player(private val app: App) {
 
   fun stop() {
     remember()
+    // That takes a moment, in which nobody wants to hear anything any more
+    ask { setPropertyBoolean("pause", true) }
+    keepSight()
     setSoundOnly(false)
     sleepIn(null)
     waitingForSurface = null
     _video.value = null
     _loaded.value = false
     _ended.value = false
+    _ahead.value = null
     ask {
       setPropertyString("force-window", "no")
       command("stop")
@@ -904,16 +933,41 @@ class Player(private val app: App) {
     val file = app.cacheDir.resolve("picture.jpg")
     ask {
       val saved = runCatching {
-        file.delete()
-        // The gallery takes every picture for a normal one
-        if (_shines.value) colours(hdr = false)
-        val taken = command("screenshot-to-file", file.path, "subtitles") >= 0
-        if (_shines.value) colours(hdr = true)
-        check(taken && file.length() > 0) { "the engine gave no picture" }
+        check(picture(file, "subtitles")) { "the engine gave no picture" }
         Pictures.add(app, file, name)
       }.onFailure { Log.w(TAG, "the picture can't be saved", it) }.isSuccess
       file.delete()
       scope.launch { done(saved) }
+    }
+  }
+
+  /** What is seen now, as a file. Whoever opens it takes it for a normal picture, so it is made as one, also where the video is brighter. */
+  private fun MPV.picture(to: File, with: String): Boolean {
+    to.delete()
+    if (_shines.value) colours(hdr = false)
+    val taken = command("screenshot-to-file", to.path, with) >= 0
+    if (_shines.value) colours(hdr = true)
+    return taken && to.length() > 0
+  }
+
+  /** Which one was kept last, and at which second. */
+  private var kept: Pair<String, Long>? = null
+
+  /** Of a link, nothing is on the phone. What one saw of it last becomes its picture among the recent ones, so that one knows it again. */
+  private fun keepSight() {
+    val video = _video.value?.takeIf { it.web && !it.hidden } ?: return
+    if (!_started.value || surface == null || _soundOnly.value || pictureless.value) return
+    if (app.links.now.none { it.address == video.address }) return
+    val now = video.key to positionMs.value / 1000
+    if (now == kept) return
+    kept = now
+    ask {
+      val file = File.createTempFile("sight", ".jpg", app.cacheDir)
+      val taken = picture(file, "video")
+      scope.launch(Dispatchers.IO) {
+        if (taken) runCatching { Thumbs.saw(video, file) }.onFailure { Log.w(TAG, "no picture of it is kept", it) }
+        file.delete()
+      }
     }
   }
 
@@ -1022,10 +1076,13 @@ class Player(private val app: App) {
       seekTo(0)
     }
     ask { setPropertyBoolean("pause", paused) }
-    if (paused) remember()
+    if (!paused) return
+    remember()
+    keepSight()
   }
 
-  fun toggle() = setPaused(!paused.value)
+  /** Once the connection was lost, to go on means to try again. */
+  fun toggle() = if (_trouble.value != null && _video.value?.streamed == true) again() else setPaused(!paused.value)
 
   fun seekTo(ms: Long) {
     if (!_loaded.value) return
@@ -1033,6 +1090,7 @@ class Player(private val app: App) {
     val last = durationMs.value.takeIf { it > 0 } ?: Long.MAX_VALUE
     goingToMs = ms.coerceIn(0, last)
     val to = goingToMs
+    _ahead.update { it?.copy(atMs = to) }
     ask { command("seek", (to / 1000.0).toString(), "absolute+exact") }
   }
 
@@ -1520,10 +1578,10 @@ class Player(private val app: App) {
       if (hdr.value) tr("Brightness") to (if (_shines.value) tr("HDR, up to {0} nits", peak) else tr("HDR, adjusted to a normal screen")) else null,
       Called.codec(mpv.getPropertyString("current-tracks/audio/codec"))?.let { codec ->
         val channels = Called.channels(mpv.getPropertyInt("audio-params/channel-count"))
-        tr("Sound") to listOfNotNull(codec, channels, mpv.getPropertyInt("audio-params/samplerate")?.let(Called::pitch)).joinToString(", ")
+        tr("Sound") to listOfNotNull(codec, channels, mpv.getPropertyInt("audio-params/samplerate")?.let(Called::pitch)).listed()
       },
       if (pictureless.value) null else tr("Decoded by") to if (hardware != null) tr("Your phone's video chip") else tr("Software"),
-      (startMs / 1000.0).takeIf { it > 0 }?.let { tr("Opened in") to "%.2f s".format(it) },
+      (startMs / 1000.0).takeIf { it > 0 }?.let { tr("Opened in") to tr("{0} s", String.format(Locale.ROOT, "%.2f", it)) },
     )
   }
 

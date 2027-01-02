@@ -2,6 +2,7 @@ package com.mira.player.ui
 
 import android.app.ActivityOptions
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
@@ -132,12 +133,12 @@ internal val LocalAround = compositionLocalOf { Around() }
 
 /** Where one can go from a page, and what one can do with the videos on it. */
 internal class Go(
-  val to: (String) -> Unit, val tab: (Tab) -> Unit, val allow: () -> Unit, val hold: (Video) -> Unit, private val begin: (Video, List<Video>, Long?) -> Unit, val choose: (Set<String>?) -> Unit,
+  val to: (String) -> Unit, val tab: (Tab) -> Unit, val allow: () -> Unit, val hold: (Video) -> Unit, private val begin: (Video, List<Video>, Boolean, Long?) -> Unit, val choose: (Set<String>?) -> Unit,
 ) {
-  fun play(video: Video, queue: List<Video> = listOf(video)) = begin(video, queue, null)
+  fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false) = begin(video, queue, fromStart, null)
 
   /** From a place one has looked for. */
-  fun at(video: Video, ms: Long) = begin(video, listOf(video), ms)
+  fun at(video: Video, ms: Long) = begin(video, listOf(video), false, ms)
   fun settings() = to(SETTINGS)
   fun search() = to(SEARCH)
   fun hearts() = to(HEARTS)
@@ -186,6 +187,9 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val ways = remember { SeekableTransitionState(trail) }
   val scope = rememberCoroutineScope()
 
+  /** How often somebody asked for a page of the web. It may be the one that is open already. */
+  var browsed by remember { mutableIntStateOf(0) }
+
   fun go(to: String) {
     chosen = null
     if (page != to) trail += THEN + to
@@ -217,8 +221,13 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
 
   // Where the finger was last. What one opens grows out of there
   val finger = remember { floatArrayOf(0f, 0f) }
+  val shownAt = remember { longArrayOf(0) }
 
   fun show(from: Rect? = null) {
+    // Two taps in a row are meant as one
+    val now = SystemClock.uptimeMillis()
+    if (now - shownAt[0] < Motion.SLOW) return
+    shownAt[0] = now
     val (x, y, wide, high) = from?.let { intArrayOf(it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()) } ?: intArrayOf((finger[0] - view.width / 6).toInt(), (finger[1] - view.width / 10).toInt(), view.width / 3, view.width / 5)
     context.startActivity(Intent(context, PlayerActivity::class.java), ActivityOptions.makeScaleUpAnimation(view, x, y, wide, high).toBundle())
   }
@@ -256,7 +265,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     }
   }
 
-  val go = remember { Go({ go(it) }, { to(it) }, onAllow, { held = it }, { video, queue, at -> play(video, queue, atMs = at) }, { chosen = it }) }
+  val go = remember { Go({ go(it) }, { to(it) }, onAllow, { held = it }, { video, queue, fromStart, at -> play(video, queue, fromStart, at) }, { chosen = it }) }
 
   // From any of the tabs, back leads to the first one, and only from there out of the app
   val before = if (page != HOME) trail.substringBeforeLast(THEN, HOME) else null
@@ -337,7 +346,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
               where == TV -> TvPage(::back) { play(it, listOf(it)) }
               where == PLACES -> PlacesPage(shelves?.folders.orEmpty(), ::back)
               where == KIDS -> KidsSetup(shelves?.folders.orEmpty(), ::back)
-              where.startsWith(BROWSE) -> BrowsePage(where.removePrefix(BROWSE), ::back) { to(Tab.DOWNLOADS) }
+              where.startsWith(BROWSE) -> BrowsePage(where.removePrefix(BROWSE), browsed, ::back) { to(Tab.DOWNLOADS) }
               where == PCS -> PcsPage(::back) { go("$PC${it.id}|") }
               where.startsWith(PC) -> {
                 val pcs by App.app.pcs.all.flow.collectAsStateWithLifecycle()
@@ -357,7 +366,10 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
                       Tab.HOME -> videos({ HomeBones() }) { now -> HomeTab(now, seen, here == Tab.HOME && page == HOME, rememberLazyGridState().also { tops[one] = it }, films, heroes, go) }
                       Tab.LIBRARY -> videos({ WallBones(one.title) }) { now -> LibraryTab(now, kinds, seen, go) { tops[one] = it } }
                       Tab.PERSONAL -> videos({ WallBones(one.title) }) { now -> PersonalTab(now.personal, seen, shut, state.settledPage == n, go) { tops[one] = it } }
-                      Tab.DOWNLOADS -> LinkPage(seen, rememberLazyGridState().also { tops[one] = it }, go) { go(BROWSE + it) }
+                      Tab.DOWNLOADS -> LinkPage(seen, rememberLazyGridState().also { tops[one] = it }, go) {
+                        browsed++
+                        go(BROWSE + it)
+                      }
                     }
                   }
                 }
@@ -392,7 +404,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
               else -> {
                 val show = shelves?.shows?.firstOrNull { it.key == where.removePrefix(SHOW) }
                 if (show != null) {
-                  ShowPage(show, seen, ::back, go)
+                  ShowPage(show, seen, way == trail, ::back, go)
                 } else {
                   Column(Modifier.padding(spacing())) {
                     PageTitle(tr("Show"), ::back)

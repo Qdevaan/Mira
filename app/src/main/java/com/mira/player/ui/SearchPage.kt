@@ -56,6 +56,7 @@ import com.mira.player.data.Links
 import com.mira.player.data.Sayings
 import com.mira.player.data.Seen
 import com.mira.player.data.Video
+import com.mira.player.listed
 import com.mira.player.tr
 import com.mira.player.trn
 import kotlinx.coroutines.delay
@@ -133,7 +134,7 @@ internal fun SearchPage(shelves: Shelves?, seen: Map<String, Seen>, shut: Boolea
 @Composable
 private fun detailOf(video: Video, seen: Map<String, Seen>): String {
   val known = seen[video.key]
-  return if (known?.begun == true) left(known.durationMs - known.positionMs) else listOf(if (video.durationMs > 0) brief(video.durationMs) else "", video.folder).filter { it.isNotEmpty() }.joinToString(", ")
+  return if (known?.begun == true) left(known.durationMs - known.positionMs) else listOf(if (video.durationMs > 0) brief(video.durationMs) else "", video.folder).filter { it.isNotEmpty() }.listed()
 }
 
 /** [quote] is for what somebody says: that has two lines, and is smaller. */

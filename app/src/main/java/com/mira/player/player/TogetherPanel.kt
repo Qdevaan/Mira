@@ -23,7 +23,7 @@ import com.mira.player.trn
 import com.mira.player.ui.Code
 import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.Note
-import com.mira.player.ui.Quiet
+import com.mira.player.ui.Soft
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.Type
@@ -31,6 +31,7 @@ import com.mira.player.ui.code
 import com.mira.player.ui.colours
 import com.mira.player.ui.strong
 import kotlinx.coroutines.launch
+
 
 /** Two people, two phones, one film: the others see and hear the same at the same moment. */
 @Composable
@@ -53,12 +54,12 @@ fun TogetherPanel() {
         // Always, so that the button below doesn't move away from the finger when somebody comes. And more than one may come
         Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), style = Type.label, color = colours.muted, textAlign = TextAlign.Center)
       }
-      Quiet(tr("Stop"), wide) { together.end() }
+      Soft(tr("Stop"), wide) { together.end() }
       SelectionContainer(wide) { Text(held(now.page), Modifier.fillMaxWidth(), style = Type.label.code, color = colours.muted, textAlign = TextAlign.Center) }
     }
     is Together.State.Follows -> {
       Note(if (now.lost) tr("The other phone doesn't answer any more.") else tr("This phone follows the other one. Pausing and skipping happens there."))
-      Quiet(tr("Go on alone"), wide) { together.end() }
+      Soft(tr("Go on alone"), wide) { together.end() }
     }
   }
 }

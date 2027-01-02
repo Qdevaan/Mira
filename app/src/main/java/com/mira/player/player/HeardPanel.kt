@@ -25,13 +25,14 @@ import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Progress
-import com.mira.player.ui.Quiet
+import com.mira.player.ui.Soft
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.clock
 import com.mira.player.ui.languageName
 import com.mira.player.ui.onCard
 import kotlin.math.roundToInt
+
 
 /** Subtitles for a video that has none: the phone listens, and writes them down. */
 @Composable
@@ -65,17 +66,17 @@ fun HeardPanel(player: Player) {
     is Hearing.State.Fetching -> {
       Note(tr("Getting ready for the first time: {0}", held("${(now.part * 100).roundToInt()} %")))
       Progress(now.part, Modifier.padding(horizontal = Space.l))
-      Quiet(tr("Stop"), wide) { hearing.stop() }
+      Soft(tr("Stop"), wide) { hearing.stop() }
     }
     Hearing.State.Begins -> {
       Note(tr("Listening. The first lines come in a moment."))
       Progress(0f, Modifier.padding(horizontal = Space.l))
-      Quiet(tr("Stop"), wide) { hearing.stop() }
+      Soft(tr("Stop"), wide) { hearing.stop() }
     }
     is Hearing.State.Writes -> {
       Note(if (now.rests) tr("Written until {0}. It goes on when you get closer.", clock(now.untilMs)) else tr("Written until {0}", clock(now.untilMs)))
       Progress(if (duration > 0) now.untilMs.toFloat() / duration else 0f, Modifier.padding(horizontal = Space.l))
-      Quiet(tr("Stop"), wide) { hearing.stop() }
+      Soft(tr("Stop"), wide) { hearing.stop() }
     }
     Hearing.State.Done -> Note(tr("All of it is written. You find it with the other subtitles of this video."))
   }

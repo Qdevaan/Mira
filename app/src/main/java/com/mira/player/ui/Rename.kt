@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.mira.player.App
 import com.mira.player.data.Renaming
 import com.mira.player.data.Video
+import com.mira.player.held
 import com.mira.player.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,7 +92,7 @@ internal fun RenameSheet(video: Video, onClose: () -> Unit) {
         Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = tr("Name") }, textStyle = Type.body.copy(color = colours.text), cursorBrush = SolidColor(colours.accent), maxLines = 3,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { rename() }),
       )
-      if (ending.isNotEmpty()) Text(".$ending", color = colours.muted)
+      if (ending.isNotEmpty()) Text(held(".$ending"), color = colours.muted)
     }
     wrong?.let { Text(it, Modifier.padding(horizontal = Space.l + Space.xs).padding(top = Space.s).semantics { liveRegion = LiveRegionMode.Polite }, color = colours.error, style = Type.label) }
     if (nicer != null && nicer != text.text) Does(tr("Use “{0}”", nicer), Glyphs.Edit) {

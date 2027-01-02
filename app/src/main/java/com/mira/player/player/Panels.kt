@@ -43,8 +43,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,6 +72,7 @@ import com.mira.player.data.PictureLook
 import com.mira.player.data.Sharper
 import com.mira.player.data.Web
 import com.mira.player.held
+import com.mira.player.listed
 import com.mira.player.said
 import com.mira.player.tr
 import com.mira.player.ui.Choice
@@ -108,10 +107,11 @@ import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.onCard
 import com.mira.player.ui.pane
+import com.mira.player.ui.pass
 import com.mira.player.ui.reading
 import com.mira.player.ui.risen
+import com.mira.player.ui.scrolls
 import com.mira.player.ui.times
-import com.mira.player.ui.turn
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -170,12 +170,12 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, behind: 
           }
         }
         CompositionLocalProvider(LocalEdge provides Space.l, LocalFlat provides true) {
-          AnimatedContent(shown, transitionSpec = { turn(deeper = behind(targetState) == initialState, fromRight = false) }, label = "panel") { which ->
+          AnimatedContent(shown, transitionSpec = { pass(deeper = behind(targetState) == initialState, fromRight = false) }, label = "panel") { which ->
             if (which == Panel.SAID || which == Panel.QUEUE) {
               // A long list, which scrolls by itself
               Column(Modifier.imePadding()) { content(which) }
             } else {
-              Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.l)) {
+              Column(Modifier.imePadding().scrolls().padding(bottom = Space.l)) {
                 CompositionLocalProvider(LocalLayoutDirection provides reading()) { Grouped { which?.let { this@Column.content(it) } } }
               }
             }
@@ -212,7 +212,7 @@ fun SubtitleChoice(player: Player, onOpen: (Panel) -> Unit) {
     subtitles.forEach { track -> Choice(track.label, track.detail, track.id == chosen?.id) { player.chooseSubtitles(track.id) } }
     Heading(tr("Customise"))
     Goes(tr("Subtitle style"), tr("Size, position, colours and font"), Glyphs.Letters) { onOpen(Panel.LETTERS) }
-    Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else String.format(Locale.ROOT, "%+.1f s", delay), Glyphs.Clock) { onOpen(Panel.TIMING) }
+    Goes(tr("Subtitle timing"), if (delay == 0.0) tr("Too early or late, unreadable characters") else tr("{0} s", String.format(Locale.ROOT, "%+.1f", delay)), Glyphs.Clock) { onOpen(Panel.TIMING) }
   }
   Heading(tr("Add more"))
   Goes(tr("Find subtitles online"), tr("At OpenSubtitles.com"), Glyphs.Globe) { onOpen(Panel.ONLINE) }
@@ -220,7 +220,7 @@ fun SubtitleChoice(player: Player, onOpen: (Panel) -> Unit) {
   Goes(tr("Add a subtitle file"), tr("From your phone"), Glyphs.Folder) { pick.launch(arrayOf("*/*")) }
   if (subtitles.any { it.isText }) {
     Heading(tr("Use them"))
-    Goes(tr("Learn a language"), listOfNotNull(tr("On").takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).joinToString(", "), Glyphs.Learn) { onOpen(Panel.SECOND) }
+    Goes(tr("Learn a language"), listOfNotNull(tr("On").takeIf { settings.learn }, subtitles.firstOrNull { it.second }?.label).listed(), Glyphs.Learn) { onOpen(Panel.SECOND) }
     Goes(tr("Search the dialogue"), icon = Glyphs.Search) { onOpen(Panel.SAID) }
   }
 }
@@ -250,7 +250,7 @@ fun SoundChoice(player: Player, onOpen: (Panel) -> Unit) {
   }
   MoreOrLess(
     if (late == 0) tr("In time") else if (late > 0) tr("Sound comes later") else tr("Sound comes earlier"),
-    if (late == 0) "0 s" else String.format(Locale.ROOT, "%+.2f s", late / 1000.0), { shift(-50) }, { shift(50) },
+    tr("{0} s", if (late == 0) 0 else String.format(Locale.ROOT, "%+.2f", late / 1000.0)), { shift(-50) }, { shift(50) },
   )
   Note(if (bluetooth) tr("Out of sync with the lips? Tap − if the sound is late. This is remembered for Bluetooth.") else tr("Out of sync with the lips? Tap − if the sound is late. This is remembered."))
 }
@@ -291,7 +291,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       TileOf(Glyphs.Sleep, tr("Sleep"), sleep != null) { onOpen(Panel.SLEEP) },
       TileOf(Glyphs.Repeat, tr("Repeat"), loop != Player.Loop()) { onOpen(Panel.REPEAT) },
       TileOf(Glyphs.Bookmark, tr("Bookmarks")) { onOpen(Panel.MARKS) },
-      TileOf(Glyphs.Clock, tr("Go to a time")) { onOpen(Panel.PLACE) },
+      TileOf(Glyphs.Clock, tr("Jump to")) { onOpen(Panel.PLACE) },
     ),
   )
   Heading(tr("Speed"))

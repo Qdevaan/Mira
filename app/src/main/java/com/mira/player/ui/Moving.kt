@@ -302,6 +302,12 @@ fun turn(deeper: Boolean, fromRight: Boolean): ContentTransform {
   }
 }
 
+/** The same where the words have no ground of their own. The one has gone before the other one comes, or they would stand in each other. */
+fun pass(deeper: Boolean, fromRight: Boolean): ContentTransform {
+  val way = if (deeper == fromRight) -1 else 1
+  return (slideInHorizontally(Motion.page()) { way * it / 8 } + fadeIn(tween(Motion.NORMAL, Motion.QUICK / 2))) togetherWith (slideOutHorizontally(Motion.page()) { -way * it / 8 } + fadeOut(tween(Motion.QUICK / 2)))
+}
+
 /** For pages that lie in the same place, such as the search: one turns into the other. */
 fun dissolve(): ContentTransform = fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.NORMAL))
 

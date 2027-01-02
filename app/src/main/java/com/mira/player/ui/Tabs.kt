@@ -73,6 +73,7 @@ import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.flow.collectLatest
 
+
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
 enum class Tab(private val english: String, private val sign: () -> ImageVector, private val full: () -> ImageVector) {
   HOME(said("Home"), { Glyphs.Home }, { Glyphs.HomeHere }),
@@ -91,8 +92,8 @@ enum class Tab(private val english: String, private val sign: () -> ImageVector,
 @Immutable
 internal class Act(val text: String, val icon: ImageVector, val deletes: Boolean = false, val does: () -> Unit)
 
-/** By how much all names shrink, so that the longest of them fits into its place. They stand next to each other, so they all do it alike. */
-internal fun fitting(names: List<Float>, place: Float): Float = (place / names.max().coerceAtLeast(1f)).coerceAtMost(1f)
+/** By how much all names shrink, so that they fit next to each other with [air] around each. They all do it alike. */
+internal fun fitting(names: List<Float>, room: Float, air: Float): Float = ((room - air * names.size) / names.sum().coerceAtLeast(1f)).coerceAtMost(1f)
 
 /**
  * What floats at the bottom: the places, beside them the search, and above them what plays. All of it is of glass, and the page goes on below
@@ -132,7 +133,7 @@ internal fun Dock(
       AnimatedVisibility(tabbed || acts != null, place, enter = comes, exit = goes) {
         Row(Modifier.fillMaxWidth().height(Size.dock), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
           Box(ground.weight(1f).fillMaxHeight().lifted(Radius.play).glass(under, palette, Corner.sheet).clip(Radius.play)) {
-            AnimatedContent(acts, transitionSpec = { fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.QUICK)) }, contentKey = { it != null }, label = "places") { some ->
+            AnimatedContent(acts, transitionSpec = { fadeIn(tween(Motion.NORMAL, Motion.QUICK / 2)) togetherWith fadeOut(tween(Motion.QUICK / 2)) }, contentKey = { it != null }, label = "places") { some ->
               if (some == null) Places(tabs, state, onPick) else Acts(some)
             }
           }
@@ -158,7 +159,7 @@ internal fun Dock(
   }
 }
 
-/** A place for each page. A lens glides to the one where one is, and along with the finger while one swipes. */
+/** A place for each page, with room for its name. A lens glides to the one where one is, and along with the finger while one swipes. */
 @Composable
 private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().padding(Space.xs)) {
   val haptic = LocalHapticFeedback.current
@@ -167,8 +168,14 @@ private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = 
   val style = Type.caption.atMost(1.2f)
   val words = tabs.map { it.title }
   val whole = constraints.maxWidth
-  val small = remember(words, style, whole, density) {
-    with(density) { fitting(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, whole.toFloat() / words.size - Space.s.toPx()) }
+  val (cells, small) = remember(words, style, whole, density) {
+    with(density) {
+      val long = words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }
+      // The lens is round, and a name stands near its lower edge
+      val air = Space.l.toPx()
+      val small = fitting(long, whole.toFloat(), air)
+      Cells.near(long.map { maxOf(it * small + air, Size.touch.toPx()) }, whole.toFloat()) to small
+    }
   }
   val fits = if (small < 1f) style.smaller(small) else style
   val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -177,8 +184,8 @@ private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = 
   LaunchedEffect(state) { snapshotFlow { state.currentPage + state.currentPageOffsetFraction }.collectLatest { if (state.isScrollInProgress) place.snapTo(it) else place.animateTo(it, Motion.settle()) } }
   Row(
     Modifier.fillMaxSize().drawBehind {
-      val wide = size.width / tabs.size
-      val from = place.value.coerceIn(0f, tabs.size - 1f) * wide
+      val from = cells.from(place.value) * size.width
+      val wide = cells.to(place.value) * size.width - from
       val corner = CornerRadius(size.height / 2)
       val at = Offset(if (mirrored) size.width - from - wide else from, 0f)
       if (!palette.dark) shade(Shades.lens, palette.drop, at, Area(wide, size.height), corner.x)
@@ -188,7 +195,7 @@ private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = 
     tabs.forEachIndexed { n, tab ->
       val on = state.targetPage == n
       Column(
-        Modifier.weight(1f).fillMaxHeight().selectable(on, interactionSource = null, indication = Gives, role = Role.Tab) {
+        Modifier.weight(cells.shares[n]).fillMaxHeight().selectable(on, interactionSource = null, indication = Gives, role = Role.Tab) {
           haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
           onPick(n)
         },

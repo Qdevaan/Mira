@@ -62,6 +62,10 @@ class OnTv(private val app: App, private val scope: CoroutineScope) {
   val found = _found.asStateFlow()
   private val _looking = MutableStateFlow(false)
   val looking = _looking.asStateFlow()
+
+  /** The phone is in no network that a TV could be in as well. */
+  private val _alone = MutableStateFlow(false)
+  val alone = _alone.asStateFlow()
   private var search: Job? = null
   private var looks = 0
 
@@ -79,7 +83,9 @@ class OnTv(private val app: App, private val scope: CoroutineScope) {
             }
           }
         }
-        if (to != null) Tv.call(null, to, onAnswer = found) else Tv.call(Near.host(), onAnswer = found)
+        val host = Near.host()
+        _alone.value = host == null
+        if (to != null) Tv.call(null, to, onAnswer = found) else if (host != null) Tv.call(host, onAnswer = found)
       } catch (e: IOException) {
         Log.i(TAG, "nobody can be asked: $e")
       } finally {

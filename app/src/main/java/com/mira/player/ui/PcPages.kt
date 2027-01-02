@@ -14,10 +14,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.FoundPc
 import com.mira.player.data.Listing
+import com.mira.player.data.Near
 import com.mira.player.data.Pc
 import com.mira.player.data.Pcs
 import com.mira.player.data.Secret
@@ -33,9 +35,10 @@ import kotlinx.coroutines.withContext
 fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
   val own by App.app.pcs.all.flow.collectAsStateWithLifecycle()
   var again by remember { mutableIntStateOf(0) }
+  var alone by remember { mutableStateOf(false) }
   val found by produceState<List<FoundPc>?>(null, again) {
     value = null
-    value = withContext(Dispatchers.IO) { runCatching { App.app.pcs.find() }.getOrDefault(emptyList()) }
+    value = withContext(Dispatchers.IO) { runCatching { App.app.pcs.find() }.getOrDefault(emptyList()).also { alone = Near.host() == null } }
   }
   var adding by remember { mutableStateOf<FoundPc?>(null) }
   Rows(title = tr("Videos on your PC"), onBack = onBack) {
@@ -48,7 +51,7 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
           RowBones(2, picture = false)
         } else {
           all.filter { there -> own.none { it.host == there.host } }.forEach { pc -> Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc } }
-          Goes(tr("Search again"), if (all.isEmpty()) tr("No PC was found that shares a folder") else "", Glyphs.Search) { again++ }
+          Goes(tr("Search again"), if (all.isNotEmpty()) "" else if (alone) tr("This phone isn't in a Wi-Fi.") else tr("No PC was found that shares a folder"), Glyphs.Search) { again++ }
         }
         Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") }
         Note(tr("To share a folder, right-click it on the PC and choose Properties, Sharing, Share. Sign in here with the password of your Windows account, not the PIN."), Modifier.padding(top = Space.s))
@@ -88,9 +91,9 @@ private fun SignIn(there: FoundPc, old: Pc?, onClose: () -> Unit, onDone: (Pc) -
 
   Question(there.name.ifEmpty { tr("Your PC") }, onClose, if (busy) tr("Signing in") else tr("Sign in"), ::signIn, tr("Not now"), busy, host.isNotBlank(), stays = true) {
     if (there.host.isEmpty()) Field(host, tr("Address, such as 192.168.1.5"), label = true) { host = it }
-    Field(user, tr("User name on the PC"), label = true, keyboard = KeyboardOptions(autoCorrectEnabled = false)) { user = it }
-    Field(password, tr("Password"), label = true, secret = true, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { password = it }
-    trouble?.let { Text(it, color = colours.error, style = Type.label) }
+    Field(user, tr("User name on the PC"), Modifier.padding(top = if (there.host.isEmpty()) Space.m else Dp.Hairline), label = true, keyboard = KeyboardOptions(autoCorrectEnabled = false)) { user = it }
+    Field(password, tr("Password"), Modifier.padding(top = Space.m), label = true, secret = true, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)) { password = it }
+    trouble?.let { Text(it, Modifier.padding(top = Space.s), color = colours.error, style = Type.label) }
   }
 }
 

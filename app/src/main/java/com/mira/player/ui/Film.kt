@@ -20,20 +20,28 @@ object Film {
 
   /** Whether a picture lies under the clock right now, so that the clock has to be white. */
   val covered = MutableStateFlow(false)
+  private val covering = HashSet<Any>()
+
+  /** While one page goes and the next one comes there are two of them, and each speaks for itself. Only on the main thread. */
+  fun cover(page: Any, yes: Boolean) {
+    if (yes) covering += page else covering -= page
+    covered.value = covering.isNotEmpty()
+  }
 
   private val known = Collections.synchronizedMap(HashMap<String, Tones>())
 
-  fun known(video: Video): Tones? = known[video.key]
+  fun known(video: Video): Tones? = known[Thumbs.nameOf(video)]
 
   /** That of the last film, for the moment until the next one is known. */
   fun last(): Tones = App.app.tones.now.let { if (it.size == 2) Tones(it[0], it[1] > 0f) else Tones.NONE }
 
   /** Null where there is no picture. */
   suspend fun tonesOf(context: Context, video: Video): Tones? {
-    known[video.key]?.let { return it }
+    val name = Thumbs.nameOf(video)
+    known[name]?.let { return it }
     val picture = Thumbs.soft(context, video) ?: return null
     return withContext(Dispatchers.Default) {
-      runCatching { from(IntArray(SIDE * SIDE).also { Bitmap.createScaledBitmap(picture, SIDE, SIDE, true).getPixels(it, 0, SIDE, 0, 0, SIDE, SIDE) }) }.getOrNull()?.also { known[video.key] = it }
+      runCatching { from(IntArray(SIDE * SIDE).also { Bitmap.createScaledBitmap(picture, SIDE, SIDE, true).getPixels(it, 0, SIDE, 0, 0, SIDE, SIDE) }) }.getOrNull()?.also { known[name] = it }
     }
   }
 

@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -35,9 +33,7 @@ import com.mira.player.tr
 /** The first thing one sees. It asks for the one thing the app needs, and says what it is for. [front] is whether one sees it right now. */
 @Composable
 internal fun Hello(allowed: Allowed, front: Boolean, onAllow: () -> Unit, onLink: () -> Unit) = Night {
-  // The clock stands on the picture
-  LaunchedEffect(front) { Film.covered.value = front }
-  DisposableEffect(Unit) { onDispose { Film.covered.value = false } }
+  ClockOnPicture(front)
   Box(Modifier.fillMaxSize().background(colours.background)) {
     Image(
       painterResource(R.drawable.hello), null,

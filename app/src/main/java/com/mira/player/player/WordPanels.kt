@@ -31,6 +31,7 @@ import com.mira.player.data.Names
 import com.mira.player.data.Offer
 import com.mira.player.data.Online
 import com.mira.player.data.Trouble
+import com.mira.player.listed
 import com.mira.player.tr
 import com.mira.player.trn
 import com.mira.player.ui.Field
@@ -39,14 +40,15 @@ import com.mira.player.ui.Goes
 import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
-import com.mira.player.ui.Quiet
 import com.mira.player.ui.RowBones
 import com.mira.player.ui.Size
+import com.mira.player.ui.Soft
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.SubtitleKey
 import com.mira.player.ui.SubtitleLanguage
 import com.mira.player.ui.Type
+import com.mira.player.ui.alone
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.languageName
@@ -158,11 +160,11 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   if (busy) RowBones(3, picture = false)
   trouble?.let {
     Note(it)
-    if (settings.subtitleKey.isNotEmpty()) Quiet(tr("Use another key")) { player.settings { all -> all.copy(subtitleKey = "") } }
+    if (settings.subtitleKey.isNotEmpty()) Soft(tr("Use another key"), Modifier.alone()) { player.settings { all -> all.copy(subtitleKey = "") } }
   }
   if (offers?.isEmpty() == true) Note(tr("There are none in {0} for this video.", languageName(language)))
   offers?.forEach { offer ->
-    val about = listOfNotNull(tr("Made for this file").takeIf { offer.exact }, trn(offer.downloads, "1 download", "{0} downloads"), tr("for the hearing impaired").takeIf { offer.forDeaf }).joinToString(", ")
+    val about = listOfNotNull(tr("Made for this file").takeIf { offer.exact }, trn(offer.downloads, "1 download", "{0} downloads"), tr("for the hearing impaired").takeIf { offer.forDeaf }).listed()
     Goes(offer.release, about) {
       ask {
         val file = withContext(Dispatchers.IO) {
@@ -197,5 +199,5 @@ fun IntroPanel(player: Player) {
   }
   if (intro?.startMs != null && intro.endMs != null && !intro.whole) Note(tr("The end has to come after the beginning, by no more than ten minutes."))
   OnOff(tr("Skip intros automatically"), on = settings.skipIntros) { on -> player.settings { it.copy(skipIntros = on) } }
-  if (intro != null) Quiet(tr("Remove the marks"), Modifier.padding(start = Space.s)) { player.markIntro { null } }
+  if (intro != null) Soft(tr("Remove the marks"), Modifier.alone()) { player.markIntro { null } }
 }

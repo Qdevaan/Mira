@@ -2,6 +2,7 @@ package com.mira.player.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,39 +27,47 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as GeometrySize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -74,6 +83,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -102,8 +112,13 @@ import com.mira.player.held
 import com.mira.player.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+
 
 // To press
 
@@ -227,7 +242,24 @@ fun Solid(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null
   }
 }
 
-/** Everything else that one can do. */
+/** Something smaller, right where it belongs. It has a ground of its own, so that nobody takes it for a headline. */
+@Composable
+fun Soft(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, high: Dp = Size.touch, onClick: () -> Unit) {
+  val ink = if (enabled) colours.text else colours.muted
+  Row(
+    modifier.gives(enabled, onClick = onClick).heightIn(min = high).clip(Radius.play).background(colours.high).padding(horizontal = Space.l + Space.xs, vertical = Space.s),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+  ) {
+    if (icon != null) Icon(icon, null, Modifier.size(Size.iconSmall), tint = ink)
+    Name(text, ink, style = if (high < Size.button) Type.label.strong else Type.body.strong)
+  }
+}
+
+/** For a [Soft] button in a line of its own. It begins where the texts begin. */
+@Composable
+internal fun Modifier.alone(): Modifier = padding(horizontal = LocalEdge.current, vertical = Space.s).wrapContentWidth(Alignment.Start)
+
+/** What only leads back, or stands below a larger button. */
 @Composable
 fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, ink: Color = colours.text, onClick: () -> Unit) {
   Box(
@@ -377,23 +409,30 @@ private fun Step(icon: ImageVector, text: String, onClick: () -> Unit) {
   ) { Icon(icon, text, Modifier.size(Size.iconSmall)) }
 }
 
-/** A value one finds by moving a finger. It rests at [rest] when it comes near. */
+/** A value one finds with a finger. It goes along with it from where it is, and a tap brings it there. It rests at [rest] when it comes near. */
 @Composable
 fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 0, onChange: (Int) -> Unit) {
   val haptic = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
   val change by rememberUpdatedState(onChange)
   val now by rememberUpdatedState(value)
   val palette = colours
   // More is where the reading goes to
   val turned = LocalLayoutDirection.current == LayoutDirection.Rtl
   val side = if (LocalOnCard.current) Space.l else LocalEdge.current
+  val whole = range.last - range.first
+  fun partOf(one: Int) = (one - range.first).toFloat() / whole
+  val place = remember(range) { Animatable(partOf(value)) }
+  var held by remember { mutableStateOf(false) }
+  val firm = animateFloatAsState(if (held) 1f else 0f, Motion.firm(), label = "held")
+  LaunchedEffect(value, held) { if (!held) place.animateTo(partOf(value), Motion.settle()) }
   Column(Modifier.onCard().fillMaxWidth().padding(start = side, end = side, top = Space.m, bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(title, Modifier.weight(1f))
       Text(held(text), color = if (value == rest) palette.muted else palette.text, style = Type.label)
     }
     Canvas(
-      Modifier.fillMaxWidth().height(Size.slide).clip(Radius.small).background(palette.high).semantics {
+      Modifier.fillMaxWidth().height(Size.track).background(palette.high, Radius.play).semantics {
         contentDescription = title
         stateDescription = text
         progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat())
@@ -402,30 +441,54 @@ fun Slide(title: String, value: Int, range: IntRange, text: String, rest: Int = 
           true
         }
       }.pointerInput(range, rest, turned) {
-        fun to(x: Float) {
-          val whole = range.last - range.first
-          val part = (x / size.width).coerceIn(0f, 1f)
-          val at = (range.first + (if (turned) 1 - part else part) * whole).roundToInt()
-          val new = if (abs(at - rest) * 40 < whole) rest else at
-          if (new == now) return
-          if (new == rest || new == range.first || new == range.last) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-          change(new)
+        val way = (size.width - size.height).coerceAtLeast(1).toFloat()
+
+        /** Takes what lies there, and says where that is shown. */
+        fun to(part: Float): Float {
+          val at = (range.first + part * whole).roundToInt()
+          val near = abs(at - rest) * 40 < whole
+          val new = if (near) rest else at
+          if (new != now) {
+            if (new == rest || new == range.first || new == range.last) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            change(new)
+          }
+          return if (near) partOf(rest) else part
         }
+        var finger = 0f
         coroutineScope {
-          launch { detectTapGestures { to(it.x) } }
-          launch { detectHorizontalDragGestures { finger, _ -> to(finger.position.x) } }
+          launch { detectTapGestures { to((((if (turned) size.width - it.x else it.x) - size.height / 2f) / way).coerceIn(0f, 1f)) } }
+          launch {
+            detectHorizontalDragGestures(
+              onDragStart = {
+                finger = place.value
+                held = true
+              },
+              onDragEnd = { held = false }, onDragCancel = { held = false },
+            ) { moved, by ->
+              moved.consume()
+              finger = (finger + (if (turned) -by else by) / way).coerceIn(0f, 1f)
+              val shown = to(finger)
+              scope.launch(start = CoroutineStart.UNDISPATCHED) { place.snapTo(shown) }
+            }
+          }
         }
       },
     ) {
-      val at = size.width * (value - range.first) / (range.last - range.first)
-      fun x(from: Float, wide: Float) = if (turned) size.width - from - wide else from
-      if (at > 0f) drawRoundRect(palette.pill, Offset(x(0f, at), 0f), GeometrySize(at, size.height), CornerRadius(Space.xs.toPx()))
+      val middle = size.height / 2
+      val round = middle - Space.xs.toPx()
+      fun x(part: Float) = (middle + part * (size.width - size.height)).let { if (turned) size.width - it else it }
+      val at = x(place.value)
+      // What can also be less than nothing begins where it rests
+      val from = x(if (range.first < 0) partOf(rest) else 0f)
+      val corner = Offset(minOf(at, from) - round, middle - round)
+      val area = GeometrySize(abs(at - from) + round * 2, round * 2)
+      if (!palette.dark) shade(Shades.lens, palette.drop, corner, area, round)
+      drawRoundRect(palette.lens, corner, area, CornerRadius(round))
       // Where it rests, if that isn't at an end
-      val still = size.width * (rest - range.first) / (range.last - range.first)
-      if (rest > range.first && rest < range.last && value != rest) {
-        val dot = Space.xs.toPx() / 2
-        drawCircle(if (still < at) palette.onPill else palette.text, dot, Offset(if (turned) size.width - still else still, size.height / 2), alpha = 0.5f)
-      }
+      if (rest > range.first && rest < range.last && value != rest) drawCircle(palette.text, Space.xs.toPx() / 2, Offset(x(partOf(rest)), middle), alpha = 0.4f)
+      val wide = Size.hold.toPx() * (1f + firm.value / 3)
+      val high = Size.holdHigh.toPx() * (1f + firm.value / 3)
+      drawRoundRect(palette.text, Offset(at - wide / 2, middle - high / 2), GeometrySize(wide, high), CornerRadius(wide / 2))
     }
   }
 }
@@ -457,12 +520,14 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
   val density = LocalDensity.current
   val style = Type.label.strong
   val haptic = LocalHapticFeedback.current
-  val widest = remember(answers.map { it.second }, density, style) {
+  val needed = remember(answers.map { it.second }, density, style) {
     val space = with(density) { (Space.s * 2).toPx() }
-    answers.maxOfOrNull { (_, text) -> measurer.measure(held(text), style, maxLines = 1, softWrap = false).size.width + space } ?: 0f
+    answers.map { (_, text) -> measurer.measure(held(text), style, maxLines = 1, softWrap = false).size.width + space }
   }
   BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = LocalEdge.current)) {
-    val each = sideBySide(answers.size, widest, constraints.maxWidth.toFloat() - with(density) { Space.s.toPx() })
+    val room = constraints.maxWidth.toFloat() - with(density) { Space.s.toPx() }
+    val cells = remember(needed, room) { Cells.of(needed, room) }
+    val each = cells.each
     val now = answers.indexOfFirst { it.first == chosen }
     // Where it was, if none of them is chosen now
     var last by remember { mutableIntStateOf(now.coerceAtLeast(0)) }
@@ -475,10 +540,10 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
     val shape = if (lines > 1) Radius.control else Radius.play
     Column(
       Modifier.fillMaxWidth().then(if (onCard) Modifier.background(palette.high, shape) else if (palette.dark) Modifier.lies(shape) else Modifier.background(palette.high, shape)).padding(Space.xs).drawBehind {
-        val wide = size.width / each
         val high = size.height / lines
         val (x, y) = at?.invoke()?.takeIf { lines == 1 }?.let { Offset(it, 0f) } ?: place
-        val from = x.coerceIn(0f, each - 1f) * wide
+        val from = cells.from(x) * size.width
+        val wide = cells.to(x) * size.width - from
         val corner = CornerRadius(high / 2)
         val topLeft = Offset(if (turned) size.width - from - wide else from, y * high)
         if (!palette.dark) shade(Shades.lens, palette.drop, topLeft, GeometrySize(wide, high), corner.x, there)
@@ -487,20 +552,59 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
     ) {
       answers.chunked(each).forEach { some ->
         Row(Modifier.fillMaxWidth()) {
-          some.forEach { (answer, text) ->
+          some.forEachIndexed { n, (answer, text) ->
             val on = answer == chosen
             Box(
               // A finger needs more than what can be seen of it
-              Modifier.weight(1f).height(Size.track - Space.s).selectable(on, interactionSource = null, indication = Gives, role = Role.RadioButton) {
+              Modifier.weight(cells.shares[n]).height(Size.track - Space.s).selectable(on, interactionSource = null, indication = Gives, role = Role.RadioButton) {
                 if (!on) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 onChoose(answer)
               }.padding(horizontal = Space.xs),
               contentAlignment = Alignment.Center,
             ) { Name(held(text), if (on) palette.text else palette.muted, style = if (on) style else Type.label) }
           }
-          repeat(each - some.size) { Spacer(Modifier.weight(1f)) }
+          for (n in some.size until each) Spacer(Modifier.weight(cells.shares[n]))
         }
       }
+    }
+  }
+}
+
+/** How several answers share a line: all alike where the longest one allows it, otherwise each with the room it needs. If that isn't enough either, they go on more than one line. */
+internal class Cells(val shares: List<Float>) {
+  val each: Int get() = shares.size
+  private val edges = shares.runningFold(0f) { sum, one -> sum + one / shares.sum() }
+
+  /** Where the place at [n] begins, for a whole line of 1. Between two places it is between their edges. */
+  fun from(n: Float): Float = between(n, 0)
+
+  fun to(n: Float): Float = between(n, 1)
+
+  private fun between(n: Float, more: Int): Float {
+    val at = n.coerceIn(0f, each - 1f)
+    val low = at.toInt()
+    val here = edges[low + more]
+    return if (at == low.toFloat()) here else here + (edges[low + 1 + more] - here) * (at - low)
+  }
+
+  companion object {
+    fun of(needed: List<Float>, room: Float): Cells {
+      val alike = sideBySide(needed.size, needed.maxOrNull() ?: 0f, room)
+      val left = room - needed.sum()
+      return if (alike < needed.size && left >= 0) Cells(needed.map { it + left / needed.size }) else Cells(List(alike.coerceAtLeast(1)) { 1f })
+    }
+
+    /** All on one line and as alike as they can be: only one that needs more than the others gets more. */
+    fun near(needed: List<Float>, room: Float): Cells {
+      var left = room
+      var others = needed.size
+      for (one in needed.sortedDescending()) {
+        if (one * others <= left) break
+        left -= one
+        others--
+      }
+      val alike = if (others > 0) left / others else 0f
+      return Cells(needed.map { maxOf(it, alike) })
     }
   }
 }
@@ -650,13 +754,38 @@ fun Runs(modifier: Modifier = Modifier, rest: Color = colours.track) {
 
 // To write in
 
-/** [label] stands above it when what is asked for must stay visible. */
+/** While one writes in it, all of it is above the keyboard, and not only the line with the cursor. */
+@Composable
+private fun Modifier.aboveTheKeyboard(below: Dp): Modifier {
+  val asks = remember { BringIntoViewRequester() }
+  val density = LocalDensity.current
+  val keyboard = WindowInsets.ime
+  // A sheet ends above the keyboard by itself, and a page goes on behind it
+  val page = !LocalFlat.current
+  var here by remember { mutableStateOf(false) }
+  val room = remember { intArrayOf(0, 0) }
+  LaunchedEffect(here, page, below) {
+    if (!here) return@LaunchedEffect
+    snapshotFlow { keyboard.getBottom(density) }.collectLatest { high ->
+      if (high == 0) return@collectLatest
+      // Once it stands still
+      delay(80)
+      asks.bringIntoView(Rect(0f, 0f, room[0].toFloat(), room[1] + with(density) { below.toPx() } + if (page) high else 0))
+    }
+  }
+  return bringIntoViewRequester(asks).onSizeChanged {
+    room[0] = it.width
+    room[1] = it.height
+  }.onFocusChanged { here = it.hasFocus }
+}
+
+/** [label] stands above it when what is asked for must stay visible. [below] is how much of what comes after it should be seen above the keyboard too. */
 @Composable
 fun Field(
   text: String, hint: String, modifier: Modifier = Modifier, icon: ImageVector? = null, label: Boolean = false, secret: Boolean = false,
-  keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, inner: Modifier = Modifier, clears: Boolean = true, high: Dp = Size.square, end: (@Composable () -> Unit)? = null, onChange: (String) -> Unit,
+  keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, inner: Modifier = Modifier, clears: Boolean = true, high: Dp = Size.square, below: Dp = Space.l, end: (@Composable () -> Unit)? = null, onChange: (String) -> Unit,
 ) {
-  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+  Column(modifier.fillMaxWidth().aboveTheKeyboard(below), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     if (label) Text(hint, style = Type.label, color = colours.muted)
     Row(
       Modifier.fillMaxWidth().heightIn(min = high).then(if (LocalFlat.current) Modifier.background(colours.high, Radius.play) else Modifier.lies(Radius.play)).clip(Radius.play).padding(start = Space.l + Space.xs, end = Space.xs),
@@ -677,20 +806,24 @@ fun Field(
   }
 }
 
-/** A question. [no] is the way out that changes nothing. What is [final] can't be undone, so its button has to be held. It [stays] where the answer takes a while. */
+/**
+ * A question. [no] is the way out that changes nothing, and [other] is a second answer, where there is one. What is [final] can't be undone, so its
+ * button has to be held. It [stays] where the answer takes a while.
+ */
 @Composable
 fun Question(
   title: String, onClose: () -> Unit, yes: String, onYes: () -> Unit, no: String? = null, busy: Boolean = false, ready: Boolean = true, final: Boolean = false, stays: Boolean = false,
-  content: @Composable () -> Unit,
+  other: Pair<String, () -> Unit>? = null, content: @Composable () -> Unit,
 ) = Sheet(title, { if (!busy) onClose() }, foot = { leave ->
   val done = { if (stays) onYes() else leave(onYes) }
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     if (final) Hold(yes, Modifier.fillMaxWidth(), onAsk = done, onDone = done) else Solid(yes, Modifier.fillMaxWidth(), enabled = ready && !busy, onClick = done)
+    if (other != null) Soft(other.first, Modifier.padding(top = Space.xs).fillMaxWidth(), enabled = !busy, high = Size.button) { leave(other.second) }
     if (no != null) Quiet(no, Modifier.fillMaxWidth(), enabled = !busy) { leave(onClose) }
   }
 }) {
   CompositionLocalProvider(LocalEdge provides Dp.Hairline) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { Grouped(edge = Dp.Hairline, margin = Space.l, gap = Space.m) { content() } }
+    Column(Modifier.weight(1f, fill = false).scrolls()) { Grouped(edge = Dp.Hairline, margin = Space.l, gap = Space.m) { content() } }
   }
 }
 

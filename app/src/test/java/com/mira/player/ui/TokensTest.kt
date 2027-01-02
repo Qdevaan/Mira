@@ -110,7 +110,7 @@ class TokensTest {
   private fun lights(dark: Boolean): List<Pair<Color, Color>> = listOf(0xFFFFFF, 0x000000, 0xFFD040, 0xFF5030, 0x30FF60, 0x30D0FF, 0x4050FF, 0xF040FF).map { colour ->
     val wide = 20
     val high = 100
-    val painted = Ambient.paint(Ambient.softened(IntArray(Ambient.WIDE * Ambient.HIGH) { colour or (255 shl 24) }), dark, 1f, wide, high)
+    val painted = Ambient.paint(Ambient.softened(IntArray(Ambient.WIDE * Ambient.HIGH) { colour or (255 shl 24) }, dark), dark, wide, high)
     fun strongest(from: Int) = Color(painted.drop(from * wide).maxBy { (if (dark) 1 else -1) * Color(it).luminance() })
     strongest(0) to strongest(11)
   }
@@ -212,11 +212,28 @@ class TokensTest {
     val wide = 60
     val high = 130
     for (dark in listOf(true, false)) {
-      val out = Ambient.paint(Ambient.softened(points), dark, 1f, wide, high)
+      val out = Ambient.paint(Ambient.softened(points, dark), dark, wide, high)
       fun line(y: Int, channel: Int) = (0 until wide).map { out[y * wide + it] shr channel and 255 }.average()
       for (channel in listOf(16, 8, 0)) {
         for (y in 1 until high) assertTrue("$dark $y: ${line(y - 1, channel)} ${line(y, channel)}", abs(line(y, channel) - line(y - 1, channel)) < 3.5)
         assertTrue("$dark: ${line(high - 1, channel)}", if (dark) line(high - 1, channel) < 2 else line(high - 1, channel) in 242.0..248.0)
+      }
+    }
+  }
+
+  /** Whatever two colours stand side by side in a picture, the light goes from one to the other without an edge: what an eye finds is where it suddenly goes faster. */
+  @Test
+  fun theLightHasNoStripes() {
+    val pairs = listOf(0x48FF78 to 0xB0008C, 0xFF3000 to 0x00D0FF, 0x4050FF to 0xFFB020, 0x30FF60 to 0xF04020, 0xFFFFFF to 0x202020)
+    val wide = 200
+    for ((left, right) in pairs) for (dark in listOf(true, false)) {
+      val points = IntArray(Ambient.WIDE * Ambient.HIGH) { n -> (255 shl 24) or if (n % Ambient.WIDE < 10) left else right }
+      val out = Ambient.paint(Ambient.softened(points, dark), dark, wide, 400)
+      for (channel in listOf(16, 8, 0)) {
+        // The mean of many lines, so that the noise in it doesn't count
+        val line = (0 until wide).map { x -> (0 until 60).map { out[it * wide + x] shr channel and 255 }.average() }
+        val turns = (12 until wide - 12).maxOf { abs(line[it - 12] - 2 * line[it] + line[it + 12]) }
+        assertTrue("${left.toString(16)} ${right.toString(16)} $dark $channel: $turns", turns < 4)
       }
     }
   }

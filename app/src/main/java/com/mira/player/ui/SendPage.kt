@@ -38,6 +38,7 @@ import com.mira.player.data.Near
 import com.mira.player.data.Qr
 import com.mira.player.data.Video
 import com.mira.player.held
+import com.mira.player.listed
 import com.mira.player.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +103,7 @@ internal fun About(video: Video, modifier: Modifier = Modifier.padding(horizonta
     Still(video, Modifier.width(Size.thumb).aspectRatio(16f / 9f), corner = Corner.small)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       Text(video.title, style = Type.body.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(listOfNotNull(brief(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size).takeIf { video.size > 0 }, sharpness(video).ifEmpty { null }).joinToString(", "), style = Type.caption, color = colours.muted)
+      Text(listOfNotNull(brief(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size).takeIf { video.size > 0 }, sharpness(video).ifEmpty { null }).listed(), style = Type.caption, color = colours.muted)
     }
   }
 

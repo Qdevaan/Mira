@@ -50,6 +50,7 @@ import com.mira.player.player.SubtitleInks
 import com.mira.player.tr
 import kotlin.math.roundToInt
 
+
 /*
  * The settings in groups. Each one is the same in the app's settings and beside a video that plays, where one sees at once what it does.
  */
@@ -106,7 +107,7 @@ internal fun SubtitleLetters(onMove: (() -> Unit)?) {
   Apart()
   OnOff(tr("Override styled subtitles"), tr("For subtitles with a look of their own, as in anime"), look.everywhere) { on -> set { it.copy(everywhere = on) } }
   OnOff(tr("Hide sound descriptions"), tr("Removes notes such as [door creaks] and the speaker's name"), look.onlySpeech) { on -> set { it.copy(onlySpeech = on) } }
-  if (look != SubtitleLook()) Quiet(tr("Reset")) { set { SubtitleLook() } }
+  if (look != SubtitleLook()) Soft(tr("Reset"), Modifier.alone()) { set { SubtitleLook() } }
 }
 
 @Composable
@@ -130,7 +131,7 @@ internal fun SubtitleLanguages() {
       Shown.OFF -> tr("Off until you turn them on. Each video remembers your choice.")
     },
   ) { shown -> change { it.copy(shown = shown) } }
-  Pick(tr("Subtitle language"), languages(tr("Your phone's language")), settings.textLanguage) { language -> change { it.copy(textLanguage = language) } }
+  Pick(tr("Subtitle language"), languages(tr("Same as phone")), settings.textLanguage) { language -> change { it.copy(textLanguage = language) } }
 }
 
 // Sound
@@ -165,21 +166,20 @@ internal fun SoundTaste() {
 
 @Composable
 internal fun SoundLanguage() {
-  Pick(tr("Sound language"), languages(tr("The video's own choice")), now().soundLanguage) { language -> change { it.copy(soundLanguage = language) } }
+  Pick(tr("Sound language"), languages(tr("Automatic")), now().soundLanguage) { language -> change { it.copy(soundLanguage = language) } }
 }
 
 // Picture
 
+/** Not [named] where the panel around it is called that already. */
 @Composable
-internal fun PictureColours() {
+internal fun PictureColours(named: Boolean = true) {
   val look = now().picture
   fun set(how: (PictureLook) -> PictureLook) = change { it.copy(picture = how(it.picture)) }
-  Among(
-    tr("Colours"),
-    listOf(
-      PictureLook() to tr("Normal"), PictureLook(contrast = 12, colour = 25) to tr("Vivid"), PictureLook(contrast = 15, colour = -15, gamma = -8) to tr("Film"), PictureLook(brightness = 8, gamma = 35) to tr("Night"),
-    ), look,
-  ) { preset -> set { preset } }
+  val looks = listOf(
+    PictureLook() to tr("Normal"), PictureLook(contrast = 12, colour = 25) to tr("Vivid"), PictureLook(contrast = 15, colour = -15, gamma = -8) to tr("Film"), PictureLook(brightness = 8, gamma = 35) to tr("Night"),
+  )
+  if (named) Among(tr("Colours"), looks, look) { preset -> set { preset } } else OneOf(looks, look) { preset -> set { preset } }
   fun signed(value: Int) = if (value > 0) "+$value" else "$value"
   Slide(tr("Brightness"), look.brightness, -100..100, signed(look.brightness)) { value -> set { it.copy(brightness = value) } }
   Slide(tr("Contrast"), look.contrast, -100..100, signed(look.contrast)) { value -> set { it.copy(contrast = value) } }
@@ -265,7 +265,7 @@ internal fun PlayerHabits() {
   GestureSketch(settings, Modifier.padding(horizontal = LocalEdge.current), ::change)
   Note(tr("Tap a gesture to turn it on or off."))
   OnOff(tr("Double tap to skip"), tr("A double tap in the middle pauses"), settings.doubleTap) { on -> change { it.copy(doubleTap = on) } }
-  Among(tr("Double tap skips by"), listOf(5, 10, 15, 30).map { it to "$it s" }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
+  Among(tr("Double tap skips by"), listOf(5, 10, 15, 30).map { it to tr("{0} s", it) }, settings.skipSeconds) { seconds -> change { it.copy(skipSeconds = seconds) } }
   Among(tr("Press and hold to speed up"), listOf(0.0 to tr("Off"), 1.5 to "1.5×", 2.0 to "2×", 3.0 to "3×", 4.0 to "4×"), settings.holdSpeed) { speed -> change { it.copy(holdSpeed = speed) } }
   Apart()
   OnOff(tr("Swipe up and down"), tr("Brightness on one side, volume on the other"), settings.swipeLevels) { on -> change { it.copy(swipeLevels = on) } }
@@ -288,7 +288,7 @@ internal fun PlayerHabits() {
     }
   }
   Note(tr("Up to {0}, to have them at hand. Everything is under “More” too.", MOST_SHORTCUTS))
-  Among(tr("Hide buttons after"), listOf(2, 4, 6, 10).map { it to "$it s" }, settings.hideAfter, tr("After this time the buttons disappear.")) { seconds -> change { it.copy(hideAfter = seconds) } }
+  Among(tr("Hide buttons after"), listOf(2, 4, 6, 10).map { it to tr("{0} s", it) }, settings.hideAfter, tr("After this time the buttons disappear.")) { seconds -> change { it.copy(hideAfter = seconds) } }
   OnOff(tr("Show remaining time"), tr("At the end of the timeline. You can also tap the time to switch"), settings.remaining) { on -> change { it.copy(remaining = on) } }
   OnOff(tr("Clock and battery"), tr("At the top, with the buttons"), settings.clock) { on -> change { it.copy(clock = on) } }
 

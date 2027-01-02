@@ -24,15 +24,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.mira.player.loading.Downloads
+
 
 /*
  * How a download is doing: a ring for how far it is, and a curve for how fast it was.
@@ -73,7 +79,9 @@ internal fun Curve(past: List<Long>, modifier: Modifier = Modifier) {
   val most by animateFloatAsState((past.maxOrNull() ?: 0L).coerceAtLeast(1L) * 1.2f, tween(Motion.GLIDE), label = "most")
   val many by animateFloatAsState(past.size.coerceIn(FIRST, Downloads.PAST).toFloat(), tween(Motion.GLIDE, easing = LinearEasing), label = "many")
   val line = remember { Path() }
-  Canvas(modifier.fillMaxWidth().height(Size.curve).clearAndSetSemantics { }) {
+  val density = LocalDensity.current
+  val begins = remember(density) { Fade.begins(with(density) { Size.touch.toPx() }) }
+  Canvas(modifier.fillMaxWidth().height(Size.curve).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.clearAndSetSemantics { }) {
     if (past.size < 2) return@Canvas
     val wide = Size.ring.toPx()
     val step = size.width / (many - 1)
@@ -94,5 +102,6 @@ internal fun Curve(past: List<Long>, modifier: Modifier = Modifier) {
       line.close()
       drawPath(line, Fade.below(palette.accent))
     }
+    translate(x(0).coerceAtLeast(0f)) { drawRect(begins, Offset(-size.width, 0f), Area(size.width * 2, size.height), blendMode = BlendMode.DstIn) }
   }
 }

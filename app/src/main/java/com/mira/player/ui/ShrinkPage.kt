@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+
 /** A smaller copy, for when space runs out or a video is too large to send. */
 @Composable
 internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
@@ -60,7 +61,7 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
         Text(if (now.part == 0f) tr("Getting smaller") else tr("Getting smaller: {0}", held("${(now.part * 100).roundToInt()} %")), Modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.title)
         Progress(now.part, Modifier.padding(horizontal = Space.l))
         Note(tr("You can leave this page or turn off the screen. It goes on."))
-        Quiet(tr("Stop"), wide) { shrinking.stop() }
+        Soft(tr("Stop"), wide) { shrinking.stop() }
       }
       now is Shrinking.State.Done && !now.sound -> stack("done") {
         Instead(Glyphs.Check, tr("{0} instead of {1}", size(now.bytes), size(video.size)), detail = tr("The smaller one is in “Movies”, in the folder “Mira”: {0}", now.name), action = tr("Done")) {
@@ -111,7 +112,7 @@ internal fun SoundSheet(video: Video, onClose: () -> Unit) {
   Sheet(tr("Save only the sound"), close, foot = { leave ->
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       when (now) {
-        is Shrinking.State.Works -> Quiet(tr("Stop"), Modifier.fillMaxWidth()) { leave { shrinking.stop(); onClose() } }
+        is Shrinking.State.Works -> Soft(tr("Stop"), Modifier.fillMaxWidth(), high = Size.button) { leave { shrinking.stop(); onClose() } }
         is Shrinking.State.Done -> {
           Solid(tr("Listen"), Modifier.fillMaxWidth(), Glyphs.Headphones) { leave { now.place?.let { listen(context, it) }; close() } }
           Quiet(tr("Done"), Modifier.fillMaxWidth()) { leave(close) }

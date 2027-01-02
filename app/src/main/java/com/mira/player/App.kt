@@ -35,6 +35,7 @@ import com.mira.player.player.Player
 import com.mira.player.player.Together
 import com.mira.player.player.WatchedOver
 import com.mira.player.ui.LastLight
+import com.mira.player.ui.Thumbs
 import com.mira.player.ui.Type
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -206,6 +207,12 @@ class App : Application() {
     val link = Link(address, System.currentTimeMillis())
     links.change { Links.added(it, link) }
     return link.video()
+  }
+
+  /** Neither its address stays nor the picture of it. */
+  fun unlink(video: Video) {
+    links.change { all -> all.filter { it.address != video.address } }
+    background.launch { Thumbs.forget(video) }
   }
 
   companion object {

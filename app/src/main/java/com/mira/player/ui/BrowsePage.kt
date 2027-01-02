@@ -109,6 +109,7 @@ import com.mira.player.data.Offerings
 import com.mira.player.data.Pages
 import com.mira.player.data.Sight
 import com.mira.player.data.Web
+import com.mira.player.listed
 import com.mira.player.loading.Fetch
 import com.mira.player.tr
 import com.mira.player.trn
@@ -175,15 +176,15 @@ private fun String.bare() = substringBefore('#')
 private fun countOf(some: List<Loadable>): String {
   val videos = some.count { it.kind == FileKind.VIDEO }
   val others = some.size - videos
-  return listOfNotNull(videos(videos).takeIf { videos > 0 }, trn(others, "1 file", "{0} files").takeIf { others > 0 }).joinToString(", ")
+  return listOfNotNull(videos(videos).takeIf { videos > 0 }, trn(others, "1 file", "{0} files").takeIf { others > 0 }).listed()
 }
 
 /**
  * A page of the web as it is. What Mira finds on it can be downloaded: the video one looks at, and all files the page shows or leads to.
- * [onDownloads] leads to where they are.
+ * [times] is how often somebody asked for a page so far, and [onDownloads] leads to where the files are.
  */
 @Composable
-internal fun BrowsePage(address: String, onBack: () -> Unit, onDownloads: () -> Unit) {
+internal fun BrowsePage(address: String, times: Int, onBack: () -> Unit, onDownloads: () -> Unit) {
   val context = LocalContext.current
   val life = LocalLifecycleOwner.current.lifecycle
   val scope = rememberCoroutineScope()
@@ -248,7 +249,10 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onDownloads: () -> 
   /** Whether there is more than the video one looks at, which is one of them too. */
   val more = remember(some, look) { some.size > 1 || some.any { one -> (look?.others.orEmpty() + look?.source.orEmpty()).none { it.bare() == one.address.bare() } } }
   val found = there || some.isNotEmpty()
-  LaunchedEffect(found, here) { if (found) word = Word.Found else if (word == Word.Found) word = null }
+  // Who asks for the same page again wants to hear again what is on it
+  val first = remember { times }
+  LaunchedEffect(times) { if (times != first && here.bare() != address.bare()) to(address) }
+  LaunchedEffect(found, here, times) { if (found) word = Word.Found else if (word == Word.Found) word = null }
   LaunchedEffect(word) {
     if (word == null) return@LaunchedEffect
     delay(SAID_MS)
@@ -446,7 +450,7 @@ private fun Bubble(word: Word?, what: String, busy: Boolean, modifier: Modifier,
       Icon(if (now is Word.Wrong) Glyphs.Error else if (now is Word.Begun) Glyphs.Done else Glyphs.Download, null, Modifier.size(Size.icon), tint = if (now is Word.Wrong) colours.error else colours.text)
       if (now is Word.Wrong) Text(now.text, Modifier.weight(1f).padding(end = Space.s), style = Type.label) else Column(Modifier.weight(1f)) {
         Text(if (now is Word.Begun) now.name else what, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (now is Word.Begun) tr("is on its way") else tr("found on this page"), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (now is Word.Begun) tr("Download started") else tr("found on this page"), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       if (now is Word.Begun) Solid(tr("Show"), high = Size.touch, onClick = onDownloads) else if (now is Word.Found) Solid(tr("Download"), high = Size.touch, enabled = !busy, onClick = onTake)
     }

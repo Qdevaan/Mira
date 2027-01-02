@@ -38,7 +38,11 @@ object Tongue {
     now = Words(language, words)
   }
 
-  internal fun of(english: String): String = now.all[english] ?: english
+  /** What stands in the code has the apostrophe of a keyboard, and what one reads has the one that is printed. */
+  internal fun of(english: String): String = now.all[english] ?: if ('\'' in english) english.replace('\'', '’') else english
+
+  /** All forms of a word, for one, for many and so on. */
+  internal fun forms(many: String): List<String>? = now.all[many]?.split(BETWEEN)
 
   /** Which form of a word belongs to a number. Most languages have two, and Arabic has six. See https://cldr.unicode.org */
   internal fun form(language: String, count: Int): Int = when (language) {
@@ -63,10 +67,12 @@ fun tr(english: String, vararg with: Any?): String = filled(Tongue.of(english), 
 
 /** For what is counted. {0} is the [count]. */
 fun trn(count: Int, one: String, many: String, vararg with: Any?): String {
-  val forms = Tongue.of(many)
-  val text = if (forms == many) (if (count == 1) one else many) else forms.split(Tongue.BETWEEN).let { it[Tongue.form(Tongue.language, count).coerceAtMost(it.lastIndex)] }
+  val text = Tongue.forms(many)?.let { it[Tongue.form(Tongue.language, count).coerceAtMost(it.lastIndex)] } ?: Tongue.of(if (count == 1) one else many)
   return filled(text, arrayOf(count, *with))
 }
+
+/** A few things on one line, between them the comma of the language. */
+fun Iterable<String>.listed(): String = joinToString(if (Tongue.fromRight) "، " else ", ")
 
 /**
  * Numbers with what they count, such as "39 MB", and names in Latin letters. Between words that are read from the right

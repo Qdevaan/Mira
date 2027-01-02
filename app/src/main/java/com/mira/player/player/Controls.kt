@@ -80,6 +80,7 @@ import com.mira.player.MainActivity
 import com.mira.player.data.PictureLook
 import com.mira.player.data.Shortcut
 import com.mira.player.data.Video
+import com.mira.player.listed
 import com.mira.player.tr
 import com.mira.player.ui.Corner
 import com.mira.player.ui.Glyphs
@@ -149,9 +150,13 @@ internal fun Page(top: Float, high: Float) {
   }
 }
 
+/** Nothing but the light of the film, where there is no picture of it. */
+@Composable
+internal fun Ground(content: @Composable BoxScope.() -> Unit = { }) = Box(Modifier.fillMaxSize().background().lit(), contentAlignment = Alignment.Center, content = content)
+
 /** Where there is nothing to see: the light of the film, and its picture once the buttons are gone. */
 @Composable
-internal fun OnlyHeard(video: Video, alone: Boolean) = Box(Modifier.fillMaxSize().background().lit(), contentAlignment = Alignment.Center) {
+internal fun OnlyHeard(video: Video, alone: Boolean) = Ground {
   AnimatedVisibility(alone, enter = appear, exit = vanish) {
     Column(Modifier.padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
       Still(video, Modifier.width(Size.preview).aspectRatio(16f / 9f), corner = Corner.control)
@@ -227,7 +232,7 @@ internal fun Title(video: Video?, chapter: String?, large: Boolean, modifier: Mo
   val tidy = video?.tidy
   val episode = tidy?.isEpisode == true && tidy.title.isNotEmpty()
   val name = (if (episode) tidy?.title else video?.title).orEmpty()
-  val where = listOfNotNull(tidy?.number?.takeIf { episode }, chapter).joinToString(", ").ifEmpty { video?.folder.orEmpty() }
+  val where = listOfNotNull(tidy?.number?.takeIf { episode }, chapter).listed().ifEmpty { video?.folder.orEmpty() }
   Column(
     modifier.then(if (chapter != null) Modifier.gives(label = tr("All chapters"), onClick = onChapter) else Modifier).semantics(mergeDescendants = true) { },
     verticalArrangement = Arrangement.spacedBy(Space.xs),
@@ -247,8 +252,10 @@ private const val LONG = 32
 
 /** What one can do in the middle of a video, and at its sides the videos before and after. */
 internal class Goings(val paused: Boolean, val ended: Boolean, val loaded: Boolean, val seconds: Int, val onPrevious: (() -> Unit)?, val onNext: (() -> Unit)?, val several: Boolean, val onSkip: (Int) -> Unit, val onToggle: () -> Unit) {
-  val icon: ImageVector get() = if (ended) Glyphs.Replay else if (paused) Glyphs.Play else Glyphs.Pause
-  val name: String get() = if (ended) tr("Play again") else if (paused) tr("Play") else tr("Pause")
+  /** While a video opens it is on its way to play. */
+  private val rests get() = paused && loaded
+  val icon: ImageVector get() = if (ended) Glyphs.Replay else if (rests) Glyphs.Play else Glyphs.Pause
+  val name: String get() = if (ended) tr("Play again") else if (rests) tr("Play") else tr("Pause")
 }
 
 /** On a video that is [room] wide. */
@@ -289,7 +296,7 @@ internal fun Keys(goes: Goings, modifier: Modifier = Modifier) = Row(modifier.fi
   }
   Other(Glyphs.Previous, tr("Previous video"), goes.onPrevious)
   Jump(Glyphs.back(goes.seconds), goes.seconds, tr("Back {0} seconds", goes.seconds), Modifier.size(Size.orb), Size.skip) { goes.onSkip(-1) }
-  if (goes.loaded) PlayButton(goes.icon, goes.name, size = Size.playUp, onClick = goes.onToggle) else Spacer(Modifier.size(Size.playUp))
+  PlayButton(goes.icon, goes.name, size = Size.playUp, onClick = goes.onToggle)
   Jump(Glyphs.on(goes.seconds), goes.seconds, tr("On {0} seconds", goes.seconds), Modifier.size(Size.orb), Size.skip) { goes.onSkip(1) }
   Other(Glyphs.Next, tr("Next video"), goes.onNext)
 }
@@ -307,7 +314,7 @@ private fun Jump(icon: ImageVector, seconds: Int, text: String, modifier: Modifi
     // Most of them have the number in them
     val numbered = icon != Glyphs.Rewind && icon != Glyphs.Forward
     Icon(icon, null, Modifier.size(if (numbered) size else Size.icon), tint = Over.text)
-    if (!numbered) Text("$seconds s", Modifier.clearAndSetSemantics { }, color = Over.text, style = Type.caption.atMost(1f).strong, maxLines = 1)
+    if (!numbered) Text(tr("{0} s", seconds), Modifier.clearAndSetSemantics { }, color = Over.text, style = Type.caption.atMost(1f).strong, maxLines = 1)
   }
 }
 
@@ -500,7 +507,7 @@ internal fun BoxScope.Signs(now: () -> Sign?, faster: Double?, helping: Boolean,
     AnimatedVisibility(sign is Sign.Skipped && sign.side == side, Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).keepsClear(Size.touch), comes, goes) {
       if (shown is Sign.Skipped) Brief {
         Icon(if (side < 0) Glyphs.Rewind else Glyphs.Forward, null, Modifier.size(Size.icon), tint = Over.text)
-        Text("${shown.seconds} s", color = Over.text, style = Type.title)
+        Text(tr("{0} s", shown.seconds), color = Over.text, style = Type.title)
       }
     }
   }

@@ -35,20 +35,22 @@ import com.mira.player.ui.OnOff
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Pick
 import com.mira.player.ui.PictureTaste
-import com.mira.player.ui.Quiet
 import com.mira.player.ui.Size
 import com.mira.player.ui.Slide
+import com.mira.player.ui.Soft
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
 import com.mira.player.ui.Tap
 import com.mira.player.ui.Tile
 import com.mira.player.ui.Type
+import com.mira.player.ui.alone
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
 import com.mira.player.ui.onCard
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
 
 @Composable
 fun LooksPanel(player: Player) {
@@ -90,7 +92,7 @@ fun ShapePanel(player: Player, filled: Boolean, onFill: () -> Unit) {
   Heading(tr("Rotate the picture"))
   OneOf(listOf(0 to tr("Original"), 90 to "90°", 180 to "180°", 270 to "270°"), shape.turned) { turned -> player.shape { it.copy(turned = turned) } }
   OnOff(tr("Mirror"), tr("Swaps left and right, to follow a dance or a workout"), shape.mirrored) { on -> player.shape { it.copy(mirrored = on) } }
-  if (shape != Player.Shape()) Quiet(tr("Reset")) { player.shape { Player.Shape() } }
+  if (shape != Player.Shape()) Soft(tr("Reset"), Modifier.alone()) { player.shape { Player.Shape() } }
 }
 
 private val LETTERS = listOf(
@@ -105,11 +107,11 @@ fun TimingPanel(player: Player) {
   val drift by player.subtitleSpeed.collectAsState()
   val tracks by player.tracks.collectAsState()
   val letters by player.letters.collectAsState()
-  Slide(tr("Subtitles appear"), (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) tr("In time") else String.format(Locale.ROOT, "%.1f s", abs(delay)).let { if (delay > 0) tr("{0} later", it) else tr("{0} earlier", it) }) {
+  Slide(tr("Subtitles appear"), (delay * 10).roundToInt().coerceIn(-100, 100), -100..100, if (delay == 0.0) tr("In time") else tr("{0} s", String.format(Locale.ROOT, "%.1f", abs(delay))).let { if (delay > 0) tr("{0} later", it) else tr("{0} earlier", it) }) {
     player.setSubtitleDelay(it / 10.0)
   }
   MoreOrLess(
-    tr("Fine adjustment"), String.format(Locale.ROOT, "%+.1f s", delay).takeIf { delay != 0.0 } ?: "0 s",
+    tr("Fine adjustment"), tr("{0} s", if (delay == 0.0) 0 else String.format(Locale.ROOT, "%+.1f", delay)),
     { player.setSubtitleDelay(((delay - 0.1) * 10).roundToInt() / 10.0) },
     { player.setSubtitleDelay(((delay + 0.1) * 10).roundToInt() / 10.0) },
   )
@@ -118,7 +120,7 @@ fun TimingPanel(player: Player) {
   OneOf(listOf(0 to tr("No"), 1 to tr("Too early"), -1 to tr("Too late")), way) { how ->
     player.setSubtitleSpeed(if (how == 0) 1.0 else Drift.COMMON.last().first.let { if (how > 0) it else 1 / it })
   }
-  if (way != 0) OneOf(Drift.COMMON, Drift.common(drift)) { speed -> speed?.let { player.setSubtitleSpeed(if (way > 0) it else 1 / it) } }
+  if (way != 0) OneOf(Drift.COMMON, Drift.common(drift), Modifier.padding(top = Space.s)) { speed -> speed?.let { player.setSubtitleSpeed(if (way > 0) it else 1 / it) } }
   Note(
     if (way == 0) tr("For subtitles that fit at the start but not later. They were made for a slightly faster or slower version.")
     else tr("If this doesn't fit, try another number, or match two places."),
@@ -133,7 +135,7 @@ fun TimingPanel(player: Player) {
     val fine = player.fitsHere()
     if (!fine) Notices.wrong(tr("That is too close to the first place")) else Notices.say(if (first == null) tr("Now go near the end") else tr("Matched"))
   }
-  if (first != null) Quiet(tr("Start over"), onClick = player::forgetAnchor)
+  if (first != null) Soft(tr("Start over"), Modifier.alone(), onClick = player::forgetAnchor)
   // Those inside of a video say what they are
   if (tracks.any { it.kind == TrackKind.SUBTITLES && it.selected && it.isText && it.file != null }) {
     Heading(tr("Unreadable characters"))

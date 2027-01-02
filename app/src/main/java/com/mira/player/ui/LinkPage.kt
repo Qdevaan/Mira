@@ -6,14 +6,12 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -30,7 +27,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
 import com.mira.player.data.FileKind
@@ -53,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
 
 /** Where one begins to look for something. It doesn't remember who asked for what. */
 internal const val WEB = "https://duckduckgo.com/"
@@ -200,9 +197,9 @@ internal fun LinkPage(seen: Map<String, Seen>, state: LazyGridState, go: Go, onB
             onChange = ::change,
           )
           trouble?.let { text ->
-            Column(Modifier.padding(horizontal = Space.xs).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.m)) {
               Text(text, style = Type.label, color = colours.error)
-              plays?.let { address -> CompositionLocalProvider(LocalEdge provides Dp.Hairline) { Quiet(tr("Play it instead")) { change(""); go.play(App.app.link(address)) } } }
+              plays?.let { address -> Soft(tr("Play it instead")) { change(""); go.play(App.app.link(address)) } }
             }
           }
           Doors(listOf("") + Pages.KNOWN.map { it.first }, Logos::of, { if (it.isEmpty()) tr("Look on the web") else tr("Open {0}", it) }) { name -> onBrowse(Pages.KNOWN.firstOrNull { it.first == name }?.second ?: WEB) }
@@ -220,7 +217,7 @@ internal fun LinkPage(seen: Map<String, Seen>, state: LazyGridState, go: Go, onB
         }
       }
       items(shown, { "download " + it.id }, contentType = { "done" }) { one -> DoneRow(one, known?.get(one.saved), Modifier.animateItem(null, Motion.settle(), null), { open(one) }) { opened = one.id } }
-      if (done.size > SOME) whole("forget") { Quiet(tr("Clear the history"), Modifier.wrapContentWidth(Alignment.Start), ink = colours.muted) { forgetting = true } }
+      if (done.size > SOME) whole("forget") { Soft(tr("Clear the history"), Modifier.alone()) { forgetting = true } }
       if (downloads.isEmpty() && recent.isEmpty()) whole("none") { Middle { Instead(Glyphs.Download, tr("Nothing downloaded yet"), detail = tr("Videos, music, documents: anything that has a link.")) } }
       if (recent.isNotEmpty()) whole("recent") { Section(tr("Recent links")) }
       items(recent, { it.address }, contentType = { "link" }) { link ->

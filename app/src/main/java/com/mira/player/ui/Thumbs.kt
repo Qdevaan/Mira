@@ -28,6 +28,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
@@ -76,12 +82,49 @@ object Thumbs {
   suspend fun of(context: Context, video: Video, cut: Cut = Cut.SMALL): Bitmap? {
     val key = key(video, cut)
     kept.get(key)?.let { return it }
-    // For one of these, half of it would have to be loaded first
-    if (key in none || video.address.startsWith("http")) return null
-    val on: CoroutineDispatcher = if (cut == Cut.SMALL || Files.has(video, cut)) few else slow
+    if (key in none) return null
+    val on: CoroutineDispatcher = if (cut == Cut.SMALL || video.web || Files.has(video, cut)) few else slow
     val made = withContext(on) { kept.get(key) ?: runCatching { Files.read(video, cut) ?: if (cut == Cut.SMALL) small(context, video) else large(video, cut) }.getOrNull() }
     if (made != null) kept.put(key, made) else none += key
     return made
+  }
+
+  private val turns = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+  /** Counts up when a video on the internet has got another picture. Those of all others stay as they are. */
+  fun turn(video: Video): Flow<Int> = if (video.web) turns.map { it[video.key] ?: 0 }.distinctUntilChanged() else flowOf(0)
+
+  /** For what is made from the picture of a video, and kept: another one has another name. */
+  fun nameOf(video: Video): String = turns.value[video.key]?.let { "${video.key}#$it" } ?: video.key
+
+  /**
+   * Of a video on the internet there is nothing on the phone, and to look for a picture half of it would have to be loaded. So its picture is
+   * what was on the screen when one paused or left it. A black one doesn't take the place of a better one. Not on the main thread.
+   */
+  fun saw(video: Video, from: File) {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(from.path, it) }
+    val smaller = BitmapFactory.Options().apply { inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(size.outWidth / Cut.FULL.wide, 1))) }
+    val picture = withoutBars(BitmapFactory.decodeFile(from.path, smaller) ?: return)
+    val score = score(picture)
+    if (score < BLACK || (score < Framing.DULL && Files.has(video, Cut.FULL))) return
+    Files.forget(video)
+    Files.keep(video, Cut.FULL, picture)
+    Files.remember(video, 0, focus(picture))
+    renew(video)
+  }
+
+  /** Not on the main thread. */
+  fun forget(video: Video) {
+    Files.forget(video)
+    renew(video)
+  }
+
+  private fun renew(video: Video) {
+    for (cut in Cut.entries) {
+      kept.remove(key(video, cut))
+      none -= key(video, cut)
+    }
+    turns.update { it + (video.key to (it[video.key] ?: 0) + 1) }
   }
 
   /** The small one, with points that can be read. Others are in the memory of the graphics chip, where they are drawn from. */
@@ -127,9 +170,22 @@ object Thumbs {
   }
 
   /** Android reads most of them. For the others there is what plays them. */
-  private suspend fun <T> opened(video: Video, use: suspend (Reel) -> T?): T? = byAndroid(video, use) ?: Grabber.open(App.app, video) { reel ->
-    App.app.library.learn(video, reel.facts)
-    use(reel)
+  private suspend fun <T> opened(video: Video, use: suspend (Reel) -> T?): T? {
+    if (video.web) return Files.read(video, Cut.FULL, hard = false)?.let { use(LastSight(it)) }
+    return byAndroid(video, use) ?: Grabber.open(App.app, video) { reel ->
+      App.app.library.learn(video, reel.facts)
+      use(reel)
+    }
+  }
+
+  /** What was seen of a video on the internet is all there is of it. */
+  private class LastSight(private val picture: Bitmap) : Reel {
+    override val durationMs: Long get() = 0
+
+    override suspend fun frame(atUs: Long, wide: Int, high: Int): Bitmap {
+      val part = minOf(1f, maxOf(wide.toFloat() / picture.width, high.toFloat() / picture.height))
+      return if (part == 1f) picture else Bitmap.createScaledBitmap(picture, (picture.width * part).toInt().coerceAtLeast(1), (picture.height * part).toInt().coerceAtLeast(1), true)
+    }
   }
 
   private suspend fun <T> byAndroid(video: Video, use: suspend (Reel) -> T?): T? {
@@ -207,6 +263,8 @@ object Thumbs {
     }
   }.getOrNull()
 
+  /** There is nothing at all to be seen on it. */
+  private const val BLACK = 0.02f
   private const val LOOK_WIDE = 64
   private const val LOOK_HIGH = 36
 
@@ -247,10 +305,15 @@ object Thumbs {
 
     fun has(video: Video, cut: Cut): Boolean = !video.hidden && file(video, cut).exists()
 
-    fun read(video: Video, cut: Cut): Bitmap? {
+    fun read(video: Video, cut: Cut, hard: Boolean = HARD): Bitmap? {
       if (video.hidden) return null
       val file = file(video, cut).takeIf { it.exists() } ?: return null
-      return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { if (HARD) inPreferredConfig = Bitmap.Config.HARDWARE })
+      return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { if (hard) inPreferredConfig = Bitmap.Config.HARDWARE })
+    }
+
+    fun forget(video: Video) {
+      for (cut in Cut.entries) file(video, cut).delete()
+      all.remove(nameOf(video))
     }
 
     fun keep(video: Video, cut: Cut, picture: Bitmap) {

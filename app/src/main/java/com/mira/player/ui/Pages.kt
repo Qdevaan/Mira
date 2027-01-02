@@ -8,27 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +35,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,7 +50,9 @@ import com.mira.player.data.Shows
 import com.mira.player.data.SortBy
 import com.mira.player.data.Spot
 import com.mira.player.data.Video
+import com.mira.player.data.Web
 import com.mira.player.held
+import com.mira.player.listed
 import com.mira.player.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -132,7 +125,7 @@ internal fun CollectionPage(name: String, videos: List<Video>, seen: Map<String,
 
 /** A show: a large picture of it, the way to go on with it, and all its episodes. */
 @Composable
-internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, go: Go) = BoxWithConstraints {
+internal fun ShowPage(show: Show, seen: Map<String, Seen>, front: Boolean, onBack: () -> Unit, go: Go) = BoxWithConstraints {
   val next = Shows.upNext(show, seen)
   val seasons = remember(show) { show.episodes.groupBy { it.tidy.season ?: 1 } }
   val settings by App.app.settings.flow.collectAsStateWithLifecycle()
@@ -144,18 +137,20 @@ internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, g
   val screen = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
   val picture = screen * if (dark) (if (wide) 0.8f else 0.462f) else if (wide) 0.56f else 0.372f
   val state = rememberLazyGridState()
-  val clock = WindowInsets.statusBars.getTop(density).toFloat()
+  val banner = rememberBanner(state, picture, BAR)
   val done = show.episodes.count { seen[it.key]?.done == true }
-  fun Density.gone(): Float = if (state.firstVisibleItemIndex > 0) 1f else ((state.firstVisibleItemScrollOffset - ((picture * if (dark) 0.74f else 1f).toPx() - clock - Space.xxl.toPx())) / Space.xxl.toPx()).coerceIn(0f, 1f)
+  var gathering by remember { mutableStateOf(false) }
 
-  Box(Modifier.fillMaxSize().leavesAbove { clock * gone() }) {
+  Box(Modifier.fillMaxSize().leavesAbove(banner)) {
     Rows(state, Dp.Hairline) {
       whole("picture") {
         Box(Modifier.fillMaxWidth()) {
-          Box(Modifier.fillMaxWidth().height(picture).melts()) { Still(next, Modifier.fillMaxSize(), cut = if (wide) Cut.FULL else Cut.TALL, corner = Dp.Hairline) }
+          Box(Modifier.toTheEdges().fillMaxWidth().height(picture).melts(banner)) { Still(next, Modifier.fillMaxSize().staysBehind(banner), cut = if (wide) Cut.FULL else Cut.TALL, corner = Dp.Hairline) }
           val high = with(density) { Type.display.atMost(1.3f).lineHeight.toDp() }
+          val from = (if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.7f)).coerceAtLeast(Dp.Hairline)
+          SideEffect { banner.words = with(density) { from.roundToPx() } }
           Column(
-            Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = (if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.7f)).coerceAtLeast(Dp.Hairline)),
+            Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = from),
             horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
           ) {
             Text(show.title, Modifier.semantics { heading() }, style = Type.display.atMost(1.3f).even, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (wide) TextAlign.Start else TextAlign.Center)
@@ -171,10 +166,34 @@ internal fun ShowPage(show: Show, seen: Map<String, Seen>, onBack: () -> Unit, g
       }
     }
   }
-  OnPicture(Glyphs.Back, tr("Back"), Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = Space.m, start = Space.l), onBack)
-  val away by remember(density, picture, clock) { derivedStateOf { density.gone() > 0.5f } }
-  LaunchedEffect(away) { Film.covered.value = !away }
-  DisposableEffect(Unit) { onDispose { Film.covered.value = false } }
+  val over by remember(banner) { derivedStateOf { banner.underBar } }
+  Bar(show.title, onBack, { ShowMenu(show, done == show.episodes.size, over, { gathering = true }, go) }, over) { banner.gone }
+  ClockOnPicture(front, banner::underClock)
+  if (gathering) CollectionsOf(show.episodes) { gathering = false }
+}
+
+/** What one can do with all episodes at once. */
+@Composable
+private fun ShowMenu(show: Show, done: Boolean, over: Boolean, onGather: () -> Unit, go: Go) = Box {
+  var open by remember { mutableStateOf(false) }
+  Staying(Glyphs.Options, tr("Options"), over) { open = true }
+  Menu(open, { open = false }) {
+    MenuRow(tr("Play from the start"), Glyphs.Replay) {
+      open = false
+      go.play(show.episodes.first(), show.episodes, fromStart = true)
+    }
+    MenuRow(if (done) tr("Mark as not watched") else tr("Mark as watched"), if (done) Glyphs.Hidden else Glyphs.Eye) {
+      open = false
+      App.app.seen.change { all ->
+        val now = System.currentTimeMillis()
+        if (done) all - show.episodes.map { it.key }.toSet() else all + show.episodes.associate { it.key to (all[it.key] ?: Seen()).copy(positionMs = 0, durationMs = it.durationMs, at = now, done = true) }
+      }
+    }
+    MenuRow(tr("Add to a collection"), Glyphs.Collection) {
+      open = false
+      onGather()
+    }
+  }
 }
 
 /** Number and name, with a picture that says how far one has come. */
@@ -220,7 +239,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
     val later by App.app.later.flow.collectAsStateWithLifecycle()
     val settings by App.app.settings.flow.collectAsStateWithLifecycle()
     val known by App.app.posters.all.collectAsStateWithLifecycle()
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    Column(Modifier.weight(1f, fill = false).scrolls()) {
       Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         Still(video, Modifier.width(Size.thumb).aspectRatio(16f / 9f), seen, corner = Corner.small)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -236,8 +255,8 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
         }
         Tile(Glyphs.Cast, tr("On a TV"), each) { leave { onClose(); App.app.tv.ask(video) } }
         if (own) Tile(Glyphs.Share, tr("Share"), each) { leave { onClose(); share(context, listOf(video)) } }
-        if (video.address.startsWith("http")) {
-          Tile(Glyphs.Download, tr("Download"), each) { leave { onClose(); App.app.wanted.value = video.address } }
+        if (video.web) {
+          if (Web.isWeb(video.address)) Tile(Glyphs.Download, tr("Download"), each) { leave { onClose(); App.app.wanted.value = video.address } }
           Tile(Glyphs.Share, tr("Share"), each) {
             leave {
               onClose()
@@ -256,8 +275,8 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
         App.app.seen.change { all -> if (done) all - video.key else all + (video.key to (seen ?: Seen()).copy(positionMs = 0, durationMs = video.durationMs, at = System.currentTimeMillis(), done = true)) }
         leave(onClose)
       }
-      if (video.address.startsWith("http")) Does(tr("Remove from recent links"), Glyphs.Close) {
-        App.app.links.change { all -> all.filter { it.address != video.address } }
+      if (video.web) Does(tr("Remove from recent links"), Glyphs.Close) {
+        App.app.unlink(video)
         leave(onClose)
       }
       if (own) {
@@ -265,7 +284,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
         Does(tr("Make it private"), Glyphs.Finger) { hide(listOf(video)) }
         Does(tr("Rename"), Glyphs.Edit) { renaming = true }
         if (onSelect != null) Does(tr("Select more"), Glyphs.Done) { leave { onClose(); onSelect() } }
-        Unfolds(tr("Convert and send"), Glyphs.Phone) {
+        Unfolds(tr("Convert and send"), Glyphs.Convert) {
           Does(tr("Make it smaller"), Glyphs.Shrink) { leave { onClose(); onShrink() } }
           Does(tr("Save only the sound"), Glyphs.Music) { leave { onClose(); onSound() } }
           Does(tr("Send to another phone"), Glyphs.Phone) { leave { onClose(); onSend() } }
@@ -284,7 +303,7 @@ private fun aboutFile(video: Video): String {
   if (video.id != null) return video.address
   return listOfNotNull(
     brief(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size).takeIf { video.size > 0 }, sharpness(video).ifEmpty { null }, "HDR".takeIf { video.hdr }, video.folder.ifEmpty { null }.takeIf { !video.hidden },
-  ).joinToString(", ")
+  ).listed()
 }
 
 /** How sharp a video is, as it stands on the box of a TV. */

@@ -100,7 +100,7 @@ private class Beside(private val room: PaddingValues, private val side: Dp) : Pa
 }
 
 /** As high as the way back is, with what is free above it. */
-private val BAR = Space.m + Size.touch
+internal val BAR = Space.m + Size.touch
 
 /** A page of rows, side by side where there is room. With a [title] it has a name, and with [onBack] a way back that stays. */
 @Composable
@@ -162,13 +162,16 @@ private fun Modifier.leavesUnderTheBar(): Modifier {
 private fun LargeTitle(text: String) =
   Text(text, Modifier.fillMaxWidth().padding(top = BAR + Space.l, start = Space.l, end = Space.l, bottom = Space.l).semantics { heading() }, style = Type.display.atMost(1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
 
-/** The way back, and what one can do with the whole page. Once its large name has gone up, a small one stands between them. */
+/**
+ * The way back, and what one can do with the whole page. Once its large name has gone up, a small one stands between them. [over] says whether
+ * a picture lies below it right now, and is null where there is none.
+ */
 @Composable
-private fun Bar(title: String, onBack: (() -> Unit)?, end: @Composable () -> Unit, gone: () -> Float) = Row(
+internal fun Bar(title: String, onBack: (() -> Unit)?, end: @Composable () -> Unit, over: Boolean? = null, gone: () -> Float) = Row(
   Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(start = Space.l, end = Space.l, top = Space.m).height(Size.touch),
   verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
 ) {
-  if (onBack != null) Round(Glyphs.Back, tr("Back"), onClick = onBack) else Spacer(Modifier.size(Size.touch))
+  if (onBack == null) Spacer(Modifier.size(Size.touch)) else if (over == null) Round(Glyphs.Back, tr("Back"), onClick = onBack) else Staying(Glyphs.Back, tr("Back"), over, onBack)
   Text(
     title,
     Modifier.weight(1f).graphicsLayer {
@@ -192,6 +195,17 @@ internal fun Modifier.bleeds(side: Dp): Modifier = if (side <= Dp.Hairline) this
   val by = side.roundToPx()
   val whole = part.measure(room.offset(horizontal = by * 2))
   layout(room.maxWidth, whole.height) { whole.placeRelative(-by, 0) }
+}
+
+/** From one edge of the screen to the other, where a page keeps clear of the camera at its side. */
+@Composable
+internal fun Modifier.toTheEdges(): Modifier {
+  val phone = WindowInsets.safeDrawing
+  return layout { part, room ->
+    val left = phone.getLeft(this, layoutDirection)
+    val whole = part.measure(room.offset(horizontal = left + phone.getRight(this, layoutDirection)))
+    layout(room.maxWidth, whole.height) { whole.place(-left, 0) }
+  }
 }
 
 /** Gets one far in a long list at once. Only there where there is far to go, and while something moves. [says] tells what is at a place. */

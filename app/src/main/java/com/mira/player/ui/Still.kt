@@ -109,12 +109,17 @@ private class StillNode(private var what: StillElement) : Modifier.Node(), DrawM
     val video = what.video
     val cut = what.cut
     take(Thumbs.now(video, cut))
-    if (Thumbs.has(video, cut)) return
+    if (Thumbs.has(video, cut) && !video.web) return
     load = coroutineScope.launch {
       val context = currentValueOf(LocalContext)
-      // The small one is there much sooner
-      if (cut != Cut.SMALL && picture == null) Thumbs.of(context, video)?.let { show(it) }
-      Thumbs.of(context, video, cut)?.let { show(it) }
+      // Only of what is on the internet there is another one later
+      Thumbs.turn(video).collect {
+        Thumbs.now(video, cut)?.takeIf { it !== picture }?.let(::take)
+        if (Thumbs.has(video, cut)) return@collect
+        // The small one is there much sooner
+        if (cut != Cut.SMALL && picture == null) Thumbs.of(context, video)?.let { show(it) }
+        Thumbs.of(context, video, cut)?.let { show(it) }
+      }
     }
   }
 

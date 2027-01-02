@@ -52,13 +52,27 @@ internal object Web {
   /** An address that another one gives, which may be a part only. */
   fun resolve(base: String, address: String): String = runCatching { URL(URL(base), address.trim()).toString() }.getOrDefault(address)
 
+  /** Those that wait for their answer right now. */
+  private val waiting: MutableSet<HttpURLConnection> = ConcurrentHashMap.newKeySet()
+
+  /** In which network the phone is, counted from the first one. */
+  @Volatile private var network = 0
+
+  /** The phone went from one network to another. What was asked over the old one gets no answer any more, so it is asked again over the new one. */
+  fun anew() {
+    network++
+    waiting.forEach { runCatching { it.disconnect() } }
+  }
+
   /**
    * Also follows from http to https and back, which Java doesn't.
    * [from] and [to], which belongs to it, are asked for. Not every server cares. With [same] only if the file is still the same.
    */
   fun open(address: String, from: Long = 0, to: Long = -1, same: String? = null, extra: Map<String, String> = emptyMap()): HttpURLConnection {
     var at = address
-    repeat(8) { step ->
+    var step = 0
+    var again = 2
+    while (step < 8) {
       if (!isWeb(at)) throw Trouble(tr("Only links that begin with http:// or https:// can be downloaded."))
       val connection = URL(at).openConnection() as HttpURLConnection
       connection.connectTimeout = WAIT
@@ -76,10 +90,21 @@ internal object Web {
         connection.setRequestProperty("Range", "bytes=$from-${if (to >= 0) to else ""}")
         if (same != null) connection.setRequestProperty("If-Range", same)
       }
-      val next = if (connection.responseCode in setOf(301, 302, 303, 307, 308)) connection.getHeaderField("Location") else null
+      val before = network
+      waiting += connection
+      val status = try {
+        connection.responseCode
+      } catch (cut: IOException) {
+        if (network == before || again-- == 0) throw cut
+        continue
+      } finally {
+        waiting -= connection
+      }
+      val next = if (status in setOf(301, 302, 303, 307, 308)) connection.getHeaderField("Location") else null
       if (next == null) return connection
       connection.disconnect()
       at = resolve(at, next)
+      step++
     }
     throw Trouble(tr("This address leads round in circles."))
   }

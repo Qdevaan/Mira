@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // First opened by what installed it, and then by its sign, Android would put a second one on top of the video that plays
+    if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return finish()
     // The black page with the sign on it goes softly, whatever colour the first page has
     if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { splash ->
       splash.iconView?.animate()?.scaleX(LARGER)?.scaleY(LARGER)?.setDuration(Motion.NORMAL.toLong())

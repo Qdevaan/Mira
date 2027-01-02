@@ -36,10 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +80,7 @@ import com.mira.player.data.Rendition
 import com.mira.player.data.Settings
 import com.mira.player.data.Video
 import com.mira.player.held
+import com.mira.player.listed
 import com.mira.player.loading.Download
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Peeks
@@ -140,9 +139,9 @@ private fun stateOf(one: Download, now: Downloads.Now?, place: Int, waits: Boole
       place == 0 -> tr("Next in line")
       else -> tr("Number {0} in line", place + 1)
     }
-    Stage.LOADING -> if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else listOf(amount, rate(now.speed)).joinToString(", ")
+    Stage.LOADING -> if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else listOf(amount, rate(now.speed)).listed()
     Stage.JOINING -> tr("Joining video and sound")
-    Stage.PAUSED -> one.trouble ?: listOfNotNull(tr("Paused"), amount.takeIf { held > 0 }).joinToString(", ")
+    Stage.PAUSED -> one.trouble ?: listOfNotNull(tr("Paused"), amount.takeIf { held > 0 }).listed()
     Stage.FAILED -> one.trouble ?: tr("It didn't work.")
     Stage.DONE -> ""
   }
@@ -197,7 +196,7 @@ private fun Speed(one: Download, now: Downloads.Now?, modifier: Modifier) {
   Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
     Text(instead ?: rate(now?.speed ?: 0), Modifier.alignByBaseline(), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (instead == null && now != null) {
-      val rest = listOfNotNull(left(now), now.connections.takeIf { it > 0 }?.let { trn(it, "1 connection", "{0} connections") }).joinToString(", ")
+      val rest = listOfNotNull(left(now), now.connections.takeIf { it > 0 }?.let { trn(it, "1 connection", "{0} connections") }).listed()
       Text(rest, Modifier.weight(1f).alignByBaseline(), style = Type.label, color = colours.muted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
@@ -238,7 +237,7 @@ internal fun GoingRow(one: Download, now: Downloads.Now?, place: Int, modifier: 
 @Composable
 internal fun DoneRow(one: Download, video: Video?, modifier: Modifier = Modifier, onOpen: () -> Unit, onMore: () -> Unit) {
   val gone by rememberGone(one, video)
-  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000)).filter { it.isNotEmpty() }.joinToString(", ")
+  val detail = if (gone) tr("No longer on your phone") else one.trouble ?: listOf(one.label, size(one.held), dayOf(one.at / 1000)).filter { it.isNotEmpty() }.listed()
   Row(
     modifier.fillMaxWidth().inRow(holdLabel = tr("Options"), onHold = onMore, onClick = if (gone) onMore else onOpen).heightIn(min = Size.tile).padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l),
@@ -286,9 +285,9 @@ internal fun DownloadSheet(one: Download, video: Video?, now: Downloads.Now?, fi
   val done = one.stage == Stage.DONE
   val about = listOfNotNull(
     one.label.takeIf { it.isNotEmpty() }, if (done) size(one.held) else amount(now?.held ?: one.held, one.size, !one.single).takeIf { one.size > 0 || one.held > 0 }, Pages.nameOf(one.page ?: one.address).takeIf { it.isNotEmpty() },
-  ).joinToString(", ")
+  ).listed()
   Sheet("", onClose) { leave ->
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    Column(Modifier.weight(1f, fill = false).scrolls()) {
       Row(Modifier.padding(horizontal = Space.l).padding(bottom = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         FileLook(one, video, Modifier.width(Size.thumb).aspectRatio(16f / 9f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -376,10 +375,10 @@ private fun rememberBegin(): (() -> Unit) -> Unit {
 
 /** Once, where each byte may cost something. */
 @Composable
-private fun NotOnWifi(bytes: Long, onClose: () -> Unit, onLoad: (Boolean) -> Unit) = Question(tr("You aren't on Wi-Fi"), onClose, tr("Wait for Wi-Fi"), { onLoad(false) }, tr("Cancel")) {
-  Text(if (bytes > 0) tr("This download uses about {0} of your mobile data.", size(bytes)) else tr("This download uses your mobile data, and nobody knows how much."))
-  Quiet(tr("Download now anyway")) { onLoad(true) }
-}
+private fun NotOnWifi(bytes: Long, onClose: () -> Unit, onLoad: (Boolean) -> Unit) =
+  Question(tr("You aren't on Wi-Fi"), onClose, tr("Wait for Wi-Fi"), { onLoad(false) }, tr("Cancel"), other = tr("Download now anyway") to { onLoad(true) }) {
+    Text(if (bytes > 0) tr("This download uses about {0} of your mobile data.", size(bytes)) else tr("This download uses your mobile data, and nobody knows how much."))
+  }
 
 /** One of a few that lie below each other. The chosen one has a ground of its own. */
 @Composable
@@ -397,7 +396,7 @@ private fun Line(text: String, detail: String, chosen: Boolean, onChoose: () -> 
 @Composable
 private fun Several(title: String, icon: ImageVector, all: List<Rendition>, chosen: List<Rendition>, onTurn: (Rendition, Boolean) -> Unit) {
   var open by remember { mutableStateOf(false) }
-  Goes(title, chosen.joinToString(", ") { it.label }.ifEmpty { tr("None") }, icon) { open = !open }
+  Goes(title, chosen.map { it.label }.listed().ifEmpty { tr("None") }, icon) { open = !open }
   AnimatedVisibility(open, Modifier.onCard(), enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(Motion.settle())) {
     Column { all.forEach { one -> OnOff(one.label, on = one in chosen) { on -> onTurn(one, on) } } }
   }
@@ -526,17 +525,17 @@ internal fun AddSheet(offering: Offering, onClose: () -> Unit, onPlay: (() -> Un
       }
     }
   }) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    Column(Modifier.weight(1f, fill = false).scrolls()) {
       Row(Modifier.padding(start = Space.l, end = Space.s, bottom = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         FirstLook(offering.still, offering.address, file?.kind ?: FileKind.VIDEO, file?.extension.orEmpty(), offering.page, Modifier.width(Size.thumb).aspectRatio(16f / 9f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
           Text(if (kind.plays) remember(name) { Names.of(name).label } else name, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(listOfNotNull(Pages.nameOf(offering.page ?: offering.address), clock((offering.seconds * 1000).toLong()).takeIf { offering.seconds >= 1 }, file?.extension?.uppercase()).joinToString(", "), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(listOfNotNull(Pages.nameOf(offering.page ?: offering.address), clock((offering.seconds * 1000).toLong()).takeIf { offering.seconds >= 1 }, file?.extension?.uppercase()).listed(), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Tap(Glyphs.Edit, tr("Rename"), tint = colours.muted) { naming = !naming }
       }
       AnimatedVisibility(naming) { Field(name, tr("Name"), Modifier.padding(horizontal = Space.l).padding(bottom = Space.l), label = true) { name = it } }
-      offering.pictures.forEach { one -> Line(one.label, listOfNotNull(Codec.name(one.codecs)?.takeIf { one == picture }, size(offering.size(one, chosenSounds)).takeIf { offering.size(one, chosenSounds) > 0 }).joinToString(", "), one == picture) { take(one) } }
+      offering.pictures.forEach { one -> Line(one.label, listOfNotNull(Codec.name(one.codecs)?.takeIf { one == picture }, size(offering.size(one, chosenSounds)).takeIf { offering.size(one, chosenSounds) > 0 }).listed(), one == picture) { take(one) } }
       // Whatever is not in the picture can be had without it
       if (offering.pictures.isNotEmpty() && offering.soundsOf(null).any { it.pieces != null }) Line(tr("Sound only"), size(offering.size(null, offering.usualSounds(null, own))).takeIf { offering.seconds > 0 }.orEmpty(), picture == null) { take(null) }
       if (file != null && offering.sounds.isNotEmpty()) {
@@ -564,7 +563,7 @@ internal fun AddSheet(offering: Offering, onClose: () -> Unit, onPlay: (() -> Un
     asking = false
     leaving?.let { load(anywhere, it) }
   }
-  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Close"), { writing = false }) { SubtitleKey { writing = false } }
+  if (writing) AskForKey { writing = false }
 }
 
 @Composable
@@ -614,7 +613,7 @@ internal fun ListSheet(listed: Many, onClose: () -> Unit, onDone: () -> Unit) {
           FirstLook(null, one.address, if (one.kind == FileKind.VIDEO) FileKind.OTHER else one.kind, one.ending, null)
           Column(Modifier.weight(1f)) {
             Text(one.name, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOf(one.ending.uppercase(), Pages.nameOf(one.address)).filter { it.isNotEmpty() }.joinToString(", "), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(one.ending.uppercase(), Pages.nameOf(one.address)).filter { it.isNotEmpty() }.listed(), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           Tick(on)
         }

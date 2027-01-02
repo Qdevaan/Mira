@@ -75,22 +75,30 @@ class Session(private val app: App, private val player: Player) {
     override fun onReceive(context: Context, intent: Intent) = player.setPaused(true)
   }
 
+  private var now: PlaybackState? = null
+  private var told: PlaybackState? = null
+
   init {
-    combine(player.paused, player.waiting, player.positionMs, player.speed) { paused, waiting, position, speed ->
+    // What can't be played doesn't play, whatever the engine thinks of it
+    val rests = combine(player.paused, player.trouble) { paused, trouble -> paused || trouble != null }
+    combine(rests, player.waiting, player.positionMs, player.speed, player.ahead) { paused, late, reached, speed, ahead ->
+      // Android's clock must not go on while the network is behind, and not before there is something to see or hear
+      val waiting = late || ahead != null
+      val position = ahead?.atMs ?: reached
       PlaybackState.Builder()
         .setActions(
           PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
             PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS,
         )
-        // Android's clock must not go on while the network is behind
         .setState(if (paused) PlaybackState.STATE_PAUSED else if (waiting) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PLAYING, position, if (paused || waiting) 0f else speed.toFloat())
         .build()
-    }.onEach { if (started && isNews(it)) tell(it) }.launchIn(scope)
+    }.onEach {
+      now = it
+      if (started && isNews(it)) tell(it)
+    }.launchIn(scope)
     player.paused.onEach { paused -> if (started && !paused) sound.requestAudioFocus(focus) }.launchIn(scope)
   }
-
-  private var told: PlaybackState? = null
 
   private fun tell(state: PlaybackState) {
     told = state
@@ -111,6 +119,7 @@ class Session(private val app: App, private val player: Player) {
     sound.requestAudioFocus(focus)
     app.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     session.isActive = true
+    now?.let(::tell)
   }
 
   fun show(video: Video) {

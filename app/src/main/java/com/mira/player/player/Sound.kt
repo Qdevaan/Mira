@@ -27,6 +27,8 @@ object Sound {
   val PRESETS = listOf(
     said("Flat") to listOf(0, 0, 0, 0, 0), said("Bass") to listOf(7, 4, 0, 0, 0), said("Crisp") to listOf(-2, -1, 1, 4, 5), said("Speech") to listOf(-6, -2, 4, 5, 0), said("Cinema") to listOf(5, 2, -1, 2, 4),
     said("Music") to listOf(4, 1, -1, 2, 4), said("Night") to listOf(-7, -3, 2, 2, -3),
+    // Its own small speakers: no bass that only makes them rattle, and a little more of what sounds like one
+    said("Phone") to listOf(-8, 5, 1, -1, 2),
   )
 
   /** What the ear hears besides [voices]. */

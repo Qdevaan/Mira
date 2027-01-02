@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +34,7 @@ import com.mira.player.data.Video
 import com.mira.player.player.OnTv
 import com.mira.player.player.Timeline
 import com.mira.player.tr
+
 
 /** Which TV, and after that the remote control for it. */
 @Composable
@@ -82,6 +82,7 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
   val tv = App.app.tv
   val found by tv.found.collectAsStateWithLifecycle()
   val looking by tv.looking.collectAsStateWithLifecycle()
+  val alone by tv.alone.collectAsStateWithLifecycle()
   var address by rememberSaveable { mutableStateOf("") }
   LaunchedEffect(Unit) { tv.look() }
   val there = { if (address.isNotBlank()) tv.look(address.trim()) }
@@ -93,16 +94,21 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
       whole("looking") { if (found.isEmpty()) RowBones(2, picture = false) }
     } else {
       if (found.isEmpty()) {
-        whole("none") { Instead(Glyphs.Tv, tr("No TV answers."), detail = tr("It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once."), action = tr("Look again")) { tv.look() } }
+        whole("none") {
+          if (alone) Instead(Glyphs.Error, tr("This phone isn't in a Wi-Fi."), detail = tr("Connect it to the same Wi-Fi as your TV."), action = tr("Look again")) { tv.look() }
+          else Instead(Glyphs.Tv, tr("No TV answers."), detail = tr("It has to be on, and in the same Wi-Fi as this phone. Most TVs have to allow it once."), action = tr("Look again")) { tv.look() }
+        }
       } else {
-        whole("again") { Quiet(tr("Look again"), Modifier.wrapContentWidth(Alignment.Start)) { tv.look() } }
+        whole("again") { Soft(tr("Look again"), Modifier.alone()) { tv.look() } }
       }
       whole("by hand") {
         Column(Modifier.padding(horizontal = Space.l, vertical = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
           Field(
             address, tr("The TV's address, such as 192.168.1.20"), label = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { there() }),
+            // The button too
+            below = Size.touch + Space.xl,
           ) { address = it }
-          Quiet(tr("Look there"), Modifier.flush(), enabled = address.isNotBlank(), onClick = there)
+          Soft(tr("Look there"), enabled = address.isNotBlank(), onClick = there)
         }
       }
     }

@@ -4,6 +4,9 @@ Mira has no server of its own. It has no ads, no accounts and no tracking, and i
 your settings, favourites and collections) stays in the app's own folder on your phone. It leaves it only in a backup file that you make, or with
 Android's own backup to your Google account, if you turned that on for your phone.
 
+The pictures of your videos that Mira shows in its lists lie in its cache on the phone, and in no backup. Of a video from a link it is what
+was on the screen when you last stopped it, and it goes when you remove the link. Of private videos, none is ever written down.
+
 ## Connections
 
 Mira only opens these, and only for the reason next to them.

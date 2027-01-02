@@ -50,6 +50,17 @@ class LinksTest {
   }
 
   @Test
+  fun knowsWhatIsOnTheInternet() {
+    for (address in listOf("https://example.com/a.mp4", "http://192.168.1.20:8080/a.mkv", "rtsp://example.com/live", "rtmp://example.com/live/1", "ftp://example.com/a.avi")) {
+      assertTrue(address, Link(address).video().run { web && streamed && !far })
+    }
+    for (address in listOf("content://media/external/video/media/12", "file:///sdcard/Movies/a.mp4", "/sdcard/Movies/a.mp4")) {
+      assertTrue(address, Video(address, "a.mp4").run { !web && !streamed && !far })
+    }
+    assertTrue(Video("content://$FAR/1/a.mp4", "a.mp4").run { far && streamed && !web })
+  }
+
+  @Test
   fun keepsEachAddressOnce() {
     val all = Links.added(Links.added(Links.added(emptyList(), Link("a", 1)), Link("b", 2)), Link("a", 3))
     assertEquals(listOf(Link("a", 3), Link("b", 2)), all)

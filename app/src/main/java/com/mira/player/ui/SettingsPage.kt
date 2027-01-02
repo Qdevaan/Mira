@@ -37,6 +37,7 @@ import com.mira.player.data.Shown
 import com.mira.player.data.Tint
 import com.mira.player.data.Video
 import com.mira.player.data.Voices
+import com.mira.player.listed
 import com.mira.player.loading.Downloads
 import com.mira.player.loading.Saving
 import com.mira.player.player.Sound
@@ -69,15 +70,15 @@ enum class Part(private val named: String, val icon: ImageVector) {
 
 /** How it is set right now, so that one often needn't open the page at all. */
 private fun stateOf(part: Part, settings: Settings): String = when (part) {
-  Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, settings.look != Look.LIGHT)).joinToString(", ")
+  Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, settings.look != Look.LIGHT)).listed()
   Part.LANGUAGE -> Tongue.ALL.first { it.first == Tongue.language }.second
-  Part.SUBTITLES -> listOfNotNull(nameOf(settings.shown), (settings.subtitleLook.scale * 100).roundToInt().takeIf { it != 100 && settings.shown != Shown.OFF }?.let { "$it%" }).joinToString(", ")
-  Part.SOUND -> if (settings.voices != Voices.OFF) tr("Clearer voices") else tr("Equalizer") + ": " + presetOf(settings)
-  Part.PICTURE -> tr("Decoding") + ": " + nameOf(settings.decoding)
+  Part.SUBTITLES -> listOfNotNull(nameOf(settings.shown), (settings.subtitleLook.scale * 100).roundToInt().takeIf { it != 100 && settings.shown != Shown.OFF }?.let { "$it%" }).listed()
+  Part.SOUND -> if (settings.voices != Voices.OFF) tr("Clearer voices") else tr("{0}: {1}", tr("Equalizer"), presetOf(settings))
+  Part.PICTURE -> tr("{0}: {1}", tr("Decoding"), nameOf(settings.decoding))
   Part.GESTURES -> tr("Double tap: {0} s", settings.skipSeconds)
-  Part.WATCHING -> listOfNotNull(if (settings.goOn) tr("Resume where I stopped") else tr("Play from the start"), times(settings.startSpeed).takeIf { settings.startSpeed != 1.0 }).joinToString(", ")
+  Part.WATCHING -> listOfNotNull(if (settings.goOn) tr("Resume where I stopped") else tr("Play from the start"), times(settings.startSpeed).takeIf { settings.startSpeed != 1.0 }).listed()
   Part.LIBRARY -> tr("Folders, posters and a lock")
-  Part.LOADING -> listOf(if (settings.loadAnywhere) tr("Wi-Fi and mobile data") else tr("Only over Wi-Fi"), trn(settings.connections, "1 connection", "{0} connections")).joinToString(", ")
+  Part.LOADING -> listOf(if (settings.loadAnywhere) tr("Wi-Fi and mobile data") else tr("Only over Wi-Fi"), trn(settings.connections, "1 connection", "{0} connections")).listed()
   Part.UPDATES -> BuildConfig.VERSION_NAME
   Part.BACKUP -> tr("Move everything to another phone")
   Part.FORMATS -> tr("Video, sound and subtitles")
@@ -185,7 +186,7 @@ private fun LookCard() {
     OneOf(listOf(Look.DARK to tr("Dark"), Look.BLACK to tr("Black"), Look.LIGHT to tr("Light"), Look.PHONE to tr("Auto")), settings.look, onCard = true) { look -> change { it.copy(look = look) } }
     Tints(settings.tint) { tint -> change { it.copy(tint = tint) } }
     Text(
-      if (settings.tint == Tint.FILM) tr("Takes its colour from the film you watched last") else tr("Accent colour") + ": " + nameOf(settings.tint, colours.dark),
+      if (settings.tint == Tint.FILM) tr("Takes its colour from the film you watched last") else tr("{0}: {1}", tr("Accent colour"), nameOf(settings.tint, colours.dark)),
       Modifier.padding(horizontal = Space.l), style = Type.caption, color = colours.muted,
     )
   }
@@ -287,7 +288,7 @@ private fun OnlineSettings() {
     if (settings.subtitleKey.isNotEmpty()) Goes(tr("Use another key")) { writing = true }
     Note(tr("Ready. Find them while you watch, under “Subtitles and sound”, or along with a download."))
   }
-  if (writing) Question("OpenSubtitles.com", { writing = false }, tr("Close"), { writing = false }) { SubtitleKey { writing = false } }
+  if (writing) AskForKey { writing = false }
 }
 
 /** How high a picture may be. The last one is whatever there is. */

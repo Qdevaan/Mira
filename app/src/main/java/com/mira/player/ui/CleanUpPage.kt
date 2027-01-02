@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
 
 private enum class Kind(private val english: String) {
   WATCHED(said("Watched")), COPIES(said("Duplicates")), LARGE(said("Large"));
@@ -96,7 +96,7 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
           }
         }
       } else if (kind == Kind.COPIES) {
-        whole("pick") { Quiet(tr("Select all but one of each"), Modifier.wrapContentWidth(Alignment.Start)) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
+        whole("pick") { Soft(tr("Select all but one of each"), Modifier.alone()) { picked = copies.orEmpty().flatMap { it.drop(1) }.map { it.address }.toSet() } }
       }
       items(shown, { it.address }) { video -> PickRow(video, video.title, tr("{0}, in {1}", size(video.size), video.folder), video.address in picked) { on -> picked = if (on) picked + video.address else picked - video.address } }
       // What lies over the end of the list

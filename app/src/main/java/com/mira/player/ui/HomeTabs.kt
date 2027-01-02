@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,10 +36,8 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -49,14 +46,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -71,7 +64,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,6 +79,7 @@ import com.mira.player.data.Show
 import com.mira.player.data.SortBy
 import com.mira.player.data.Spot
 import com.mira.player.data.Video
+import com.mira.player.listed
 import com.mira.player.loading.Updating
 import com.mira.player.said
 import com.mira.player.tr
@@ -135,18 +128,18 @@ internal fun HomeTab(shelves: Shelves, seen: Map<String, Seen>, front: Boolean, 
   val known by App.app.posters.all.collectAsStateWithLifecycle()
   val some = Library.mayReadSome(LocalContext.current)
   val settings = now()
-  val dark = colours.dark
   val wide = maxWidth >= Size.wide
   val columns = columnsOf(maxWidth - Space.xxl, Size.cell)
   val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-  val picture = screen * part(dark, wide)
+  val picture = screen * part(colours.dark, wide)
+  val banner = rememberBanner(state, picture)
   // The show one is in the middle of comes first
   val shows = remember(shelves, seen) { shelves.shows.sortedByDescending { show -> show.episodes.maxOf { seen[it.key]?.at ?: 0 } }.take(MOST) }
   val fresh = remember(shelves, heroes) { shelves.fresh.filter { shelves.fresh.size > 1 || it !in heroes } }
 
   val list: @Composable () -> Unit = {
     Pictures(state, columns, top = if (heroes.isEmpty()) null else Dp.Hairline) {
-      if (heroes.isNotEmpty()) across("hero") { Heroes(heroes, seen, films, picture, wide, go, shelves) }
+      if (heroes.isNotEmpty()) across("hero") { Heroes(heroes, seen, films, banner, picture, wide, go, shelves) }
       if (updating is Updating.State.Ready || updating is Updating.State.Getting) across("update") { UpdateRow() }
       if (some) across("some") { OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), Glyphs.Info, onClick = go.allow) } }
       if (shelves.main.empty) {
@@ -183,39 +176,13 @@ internal fun HomeTab(shelves: Shelves, seen: Map<String, Seen>, front: Boolean, 
     return@BoxWithConstraints
   }
 
-  val density = LocalDensity.current
-  val clock = WindowInsets.statusBars.getTop(density).toFloat()
-  /** How far the large picture has gone up under the clock, from 0 to 1. */
-  fun Density.gone(): Float {
-    if (state.firstVisibleItemIndex > 0) return 1f
-    val from = (picture * if (dark) 0.74f else 1f).toPx() - clock - Space.xxl.toPx()
-    return ((state.firstVisibleItemScrollOffset - from) / Space.xxl.toPx()).coerceIn(0f, 1f)
-  }
-  Box(Modifier.fillMaxSize().leavesAbove { clock * gone() }) { list() }
-  val away by remember(density, picture, clock) { derivedStateOf { density.gone() > 0.5f } }
-  // The page stays there while one is on the next one
-  LaunchedEffect(away, front) { Film.covered.value = front && !away }
-  DisposableEffect(Unit) { onDispose { Film.covered.value = false } }
-}
-
-/** How a large picture ends: on a dark page it turns into the light of the page, and on a light one it hangs over it with round corners. */
-@Composable
-internal fun Modifier.melts(): Modifier = if (colours.dark) {
-  graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    strip(Fade.clock, 0f, size.height * 0.2f)
-    drawRect(Fade.melts, blendMode = BlendMode.DstIn)
-  }
-} else {
-  throws(Shades.hero, colours.drop, Radius.hero).clip(Radius.hero).drawWithContent {
-    drawContent()
-    strip(Fade.clock, 0f, size.height * 0.2f)
-  }
+  Box(Modifier.fillMaxSize().leavesAbove(banner)) { list() }
+  ClockOnPicture(front, banner::underClock)
 }
 
 /** One film fills the upper half of the screen, and the whole app takes on its light. A swipe turns it into the next one. */
 @Composable
-private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerState, picture: Dp, wide: Boolean, go: Go, shelves: Shelves) {
+private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerState, banner: Banner, picture: Dp, wide: Boolean, go: Go, shelves: Shelves) {
   val dark = colours.dark
   val now = films.getOrElse(state.currentPage) { films.first() }
   val settled = films.getOrElse(state.settledPage) { films.first() }
@@ -224,7 +191,7 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
   val density = LocalDensity.current
   Box(Modifier.fillMaxWidth()) {
     val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    HorizontalPager(state, Modifier.fillMaxWidth().height(picture).melts(), key = { films.getOrNull(it)?.address ?: it }, beyondViewportPageCount = 1) { n ->
+    HorizontalPager(state, Modifier.toTheEdges().fillMaxWidth().height(picture).melts(banner), key = { films.getOrNull(it)?.address ?: it }, beyondViewportPageCount = 1) { n ->
       val film = films.getOrNull(n) ?: return@HorizontalPager
       OnPage(state, n) {
         Box(
@@ -233,6 +200,7 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
             val by = state.currentPage - n + state.currentPageOffsetFraction
             val far = abs(by).coerceAtMost(1f)
             translationX = towards * by * size.width * 0.94f
+            translationY = banner.behind
             scaleX = 1f + far * 0.12f
             scaleY = scaleX
             alpha = if (by >= 0f) (if (by >= 1f) 0f else 1f) else 1f - far
@@ -241,16 +209,17 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
       }
     }
     OnPicture(
-      Glyphs.Settings, tr("Settings"), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = Space.m, end = Space.l), go::settings,
+      Glyphs.Settings, tr("Settings"), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = Space.m, end = Space.l), go::settings,
     )
-    BoxWithConstraints(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    BoxWithConstraints {
       val measurer = rememberTextMeasurer()
       // As many lines for all of them as the longest name needs, so that nothing below moves while one swipes
       val room = constraints.maxWidth - with(density) { Space.xxl.roundToPx() }
       val lines = remember(films, style, density, room) { films.maxOf { measurer.measure(nameOf(it), style, maxLines = 2, constraints = Constraints(maxWidth = room.coerceAtLeast(1))).lineCount } }
       val high = with(density) { style.lineHeight.toDp() }
-      val from = if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.6f) - high * (lines - 1)
-      Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = from.coerceAtLeast(Dp.Hairline)), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
+      val from = (if (!dark) picture + Space.m else picture - (if (wide) high * 3 + Size.button else high * 1.6f) - high * (lines - 1)).coerceAtLeast(Dp.Hairline)
+      SideEffect { banner.words = with(density) { from.roundToPx() } }
+      Column(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = from), horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
         HeroWords(now, seen[now.key], state, style, high * lines, wide)
         Row(Modifier.padding(top = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) { HeroButtons(now, seen[now.key], go, shelves) }
         Dots(films.size, { state.currentPage + state.currentPageOffsetFraction }, Modifier.padding(top = Space.l))
@@ -278,9 +247,9 @@ private fun HeroWords(film: Video, known: Seen?, state: PagerState, style: TextS
     }
     Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
       val tidy = film.tidy
-      val about = if (LocalPlaying.current == film.address) tr("Playing") else if (known?.begun == true) left(known.durationMs - known.positionMs) else listOfNotNull(tidy.year, film.durationMs.takeIf { it > 0 }?.let(::brief)).joinToString(", ").ifEmpty { film.folder }
+      val about = if (LocalPlaying.current == film.address) tr("Playing") else if (known?.begun == true) left(known.durationMs - known.positionMs) else listOfNotNull(tidy.year?.toString(), film.durationMs.takeIf { it > 0 }?.let(::brief)).listed().ifEmpty { film.folder }
       if (known?.begun == true) Progress(known.part, Modifier.width(Size.reach))
-      Text(listOf(tidy.number.takeIf { tidy.isEpisode && tidy.title.isNotEmpty() }.orEmpty(), about).filter { it.isNotEmpty() }.joinToString(", "), style = Type.label, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(listOf(tidy.number.takeIf { tidy.isEpisode && tidy.title.isNotEmpty() }.orEmpty(), about).filter { it.isNotEmpty() }.listed(), style = Type.label, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }

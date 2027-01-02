@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,7 +78,8 @@ fun rememberPalette(film: Video?, video: Boolean = false): Palette {
   val dark = video || isDark(settings.look, phoneIsDark)
   val phone = remember(settings.tint) { if (settings.tint == Tint.PHONE) phoneTint(context) else null }
   val accents = remember(dark) { mutableStateOf(accentOf(settings.tint, dark, phone, film?.let(Film::known) ?: Film.last())) }
-  LaunchedEffect(dark, settings.tint, film?.key) {
+  val turn by pictureOf(film)
+  LaunchedEffect(dark, settings.tint, film?.key, turn) {
     val tones = if (settings.tint == Tint.FILM && film != null) Film.tonesOf(context, film) ?: Film.last() else Film.last()
     val from = accents.value
     val to = accentOf(settings.tint, dark, phone, tones)
@@ -98,8 +100,10 @@ fun MiraTheme(palette: Palette, light: PageLight? = null, content: @Composable (
       surfaceContainerLow = palette.sheet, surfaceContainer = palette.sheet, surfaceContainerHigh = palette.sheet, outline = palette.muted, outlineVariant = palette.hair, error = palette.error,
     )
   }
+  val stretch = LocalOverscrollFactory.current
   MaterialTheme(scheme, shapes = SHAPES, typography = TYPE) {
     CompositionLocalProvider(
+      LocalOverscrollFactory provides remember(stretch) { if (stretch is Stretches) stretch else stretch?.let(::Stretches) },
       LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalLight provides (light ?: LocalLight.current), LocalIndication provides Touched, LocalContentColor provides palette.text,
       LocalTextStyle provides Type.body, LocalTextSelectionColors provides TextSelectionColors(palette.text, palette.track), LocalLetters provides rememberLetters(), content = content,
     )

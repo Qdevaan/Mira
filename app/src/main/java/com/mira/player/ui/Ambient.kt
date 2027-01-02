@@ -6,9 +6,13 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +24,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -27,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -46,6 +52,7 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 /**
@@ -71,11 +78,11 @@ object Ambient {
 
   private fun key(what: String, dark: Boolean, strength: Float) = "$what $dark $strength"
 
-  fun now(video: Video, dark: Boolean, strength: Float): ImageBitmap? = made.get(key(video.key, dark, strength))
+  fun now(video: Video, dark: Boolean, strength: Float): ImageBitmap? = made.get(key(Thumbs.nameOf(video), dark, strength))
 
   /** Null where the video has no picture. Not on the main thread. */
   suspend fun of(context: Context, video: Video, dark: Boolean, strength: Float): ImageBitmap? {
-    val key = key(video.key, dark, strength)
+    val key = key(Thumbs.nameOf(video), dark, strength)
     made.get(key)?.let { return it }
     val picture = Thumbs.soft(context, video) ?: return null
     return withContext(Dispatchers.Default) { runCatching { make(pointsOf(picture), dark, strength) }.getOrNull() }?.also { made.put(key, it) }
@@ -103,7 +110,7 @@ object Ambient {
   }
 
   private fun make(points: IntArray, dark: Boolean, strength: Float): ImageBitmap {
-    val light = Bitmap.createBitmap(paint(softened(points), dark, strength, OUT_WIDE, OUT_HIGH), OUT_WIDE, OUT_HIGH, Bitmap.Config.ARGB_8888)
+    val light = Bitmap.createBitmap(paint(softened(points, dark, strength), dark, OUT_WIDE, OUT_HIGH), OUT_WIDE, OUT_HIGH, Bitmap.Config.ARGB_8888)
     // Nothing shines through it, so the phone needn't ask what is below
     light.setHasAlpha(false)
     return light.quick().asImageBitmap()
@@ -134,31 +141,54 @@ object Ambient {
   /** From light to what a screen wants, for 4096 steps. */
   private val curve = FloatArray(4097) { n -> (n / 4096.0).let { if (it <= 0.0031308) 12.92 * it else 1.055 * it.pow(1 / 2.4) - 0.055 }.toFloat() * 255f }
 
-  /** Blurred until nothing of the picture itself can be seen any more. Three numbers for each point: how light it is, and two for its colour. */
-  internal fun softened(points: IntArray): FloatArray {
+  /**
+   * So much colour a page can have, by hue in steps of 5 degrees: a little less than a screen can show where it is that light. Where a screen
+   * can't follow any more, the light would stop changing, and one would see where.
+   */
+  private val roomInDark by lazy { roomFor(BRIGHTEST, 0.1f) }
+  private val roomInLight by lazy { roomFor(0.93f, 0.045f) }
+
+  private fun roomFor(light: Float, most: Float) = FloatArray(72) { n -> oklch(light, most, n * 5f).let { lchOf(it.red, it.green, it.blue)[1] * 0.9f } }
+
+  /**
+   * What the light would be if it didn't go out, blurred until nothing of the picture itself can be seen any more. Three numbers for each
+   * point: how light it is, and two for its colour. All that has an end somewhere is done before the blur. Afterwards, one would see where.
+   */
+  internal fun softened(points: IntArray, dark: Boolean, strength: Float = 1f): FloatArray {
     var now = FloatArray(points.size * 3)
+    val room = if (dark) roomInDark else roomInLight
     points.forEachIndexed { n, point ->
-      val r = line(point shr 16 and 255)
-      val g = line(point shr 8 and 255)
-      val b = line(point and 255)
-      val l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-      val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-      val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-      now[n * 3] = (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s).toFloat()
-      now[n * 3 + 1] = (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s).toFloat()
-      now[n * 3 + 2] = (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s).toFloat()
+      val red = line(point shr 16 and 255)
+      val green = line(point shr 8 and 255)
+      val blue = line(point and 255)
+      val l = cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+      val m = cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+      val s = cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+      val a = (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s).toFloat()
+      val b = (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s).toFloat()
+      val light = (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s).toFloat()
+      val much = hypot(a, b).coerceAtLeast(1e-6f)
+      val hue = ((Math.toDegrees(atan2(b, a).toDouble()) + 360) % 360).toFloat()
+      val most = room[(hue / 5f).toInt() % room.size]
+      now[n * 3] = if (dark) minOf(BRIGHTEST, (0.13f + 0.36f * light) * strength) else (0.865f + 0.1f * light).coerceIn(DARKEST, 0.96f)
+      val to = clean(hue) * if (dark) minOf(most * now[n * 3] / BRIGHTEST, much * 1.25f * strength) else minOf(most, much * 0.62f)
+      now[n * 3 + 1] = a / much * to
+      now[n * 3 + 2] = b / much * to
     }
-    for ((across, down) in listOf(4 to 5, 4 to 5, 3 to 4)) {
-      val next = FloatArray(now.size)
-      val count = (2 * across + 1) * (2 * down + 1)
-      for (y in 0 until HIGH) for (x in 0 until WIDE) for (c in 0..2) {
-        var sum = 0f
-        for (j in -down..down) for (i in -across..across) sum += now[((y + j).coerceIn(0, HIGH - 1) * WIDE + (x + i).coerceIn(0, WIDE - 1)) * 3 + c]
-        next[(y * WIDE + x) * 3 + c] = sum / count
-      }
-      now = next
-    }
+    for ((across, down) in listOf(4 to 5, 4 to 5, 3 to 4)) now = spread(now, across, down)
     return now
+  }
+
+  /** Each point becomes the mean of those around it. */
+  private fun spread(now: FloatArray, across: Int, down: Int): FloatArray {
+    val next = FloatArray(now.size)
+    val count = (2 * across + 1) * (2 * down + 1)
+    for (y in 0 until HIGH) for (x in 0 until WIDE) for (c in 0..2) {
+      var sum = 0f
+      for (j in -down..down) for (i in -across..across) sum += now[((y + j).coerceIn(0, HIGH - 1) * WIDE + (x + i).coerceIn(0, WIDE - 1)) * 3 + c]
+      next[(y * WIDE + x) * 3 + c] = sum / count
+    }
+    return next
   }
 
   /** A dark orange is a brown, and a brown page looks dirty. So warm colours lose their strength here. */
@@ -168,7 +198,7 @@ object Ambient {
   }
 
   /** On a dark page the light goes out towards the bottom, and on a light one it turns into the colour of the page. A little noise keeps the eye from finding steps. */
-  internal fun paint(soft: FloatArray, dark: Boolean, strength: Float, wide: Int, high: Int): IntArray {
+  internal fun paint(soft: FloatArray, dark: Boolean, wide: Int, high: Int): IntArray {
     val out = IntArray(wide * high)
     val noise = Random(7)
     val ground = lchOf(244f / 255, 244f / 255, 246f / 255).let { (light, much, hue) -> floatArrayOf(light, much * cos(Math.toRadians(hue.toDouble())).toFloat(), much * sin(Math.toRadians(hue.toDouble())).toFloat()) }
@@ -177,7 +207,6 @@ object Ambient {
     for (y in 0 until high) {
       val down = y / (high - 1f)
       val goesOut = if (dark) (1f - down / 0.92f).coerceAtLeast(0f).pow(1.25f) else (1f - down / 0.78f).coerceAtLeast(0f).pow(1.1f)
-      val far = goesOut * strength
       val fromY = down * (HIGH - 1)
       val y0 = fromY.toInt()
       val y1 = minOf(HIGH - 1, y0 + 1)
@@ -190,20 +219,8 @@ object Ambient {
         for (c in 0..2) {
           val above = soft[(y0 * WIDE + x0) * 3 + c] * (1 - partX) + soft[(y0 * WIDE + x1) * 3 + c] * partX
           val below = soft[(y1 * WIDE + x0) * 3 + c] * (1 - partX) + soft[(y1 * WIDE + x1) * 3 + c] * partX
-          lab[c] = above * (1 - partY) + below * partY
-        }
-        val much = hypot(lab[1], lab[2]).coerceAtLeast(1e-6f)
-        val pure = clean(((Math.toDegrees(atan2(lab[2], lab[1]).toDouble()) + 360) % 360).toFloat())
-        if (dark) {
-          val to = minOf(much * 1.25f, 0.1f) * pure * far
-          lab[0] = minOf(BRIGHTEST, (0.13f + 0.36f * lab[0]) * strength) * goesOut
-          lab[1] = lab[1] / much * to
-          lab[2] = lab[2] / much * to
-        } else {
-          val to = minOf(much * 0.62f, 0.045f) * pure
-          lab[0] = ground[0] + ((0.865f + 0.1f * lab[0]).coerceIn(DARKEST, 0.96f) - ground[0]) * far
-          lab[1] = ground[1] + (lab[1] / much * to - ground[1]) * far
-          lab[2] = ground[2] + (lab[2] / much * to - ground[2]) * far
+          val here = above * (1 - partY) + below * partY
+          lab[c] = if (dark) here * goesOut else ground[c] + (here - ground[c]) * goesOut
         }
         val l = (lab[0] + 0.3963377774f * lab[1] + 0.2158037573f * lab[2]).let { it * it * it }
         val m = (lab[0] - 0.1055613458f * lab[1] - 0.0638541728f * lab[2]).let { it * it * it }
@@ -251,6 +268,10 @@ class PageLight {
 
 internal val LocalLight = staticCompositionLocalOf { PageLight(null) }
 
+/** Changes when a [film] has got another picture, and what was made from the one before is out of date. */
+@Composable
+internal fun pictureOf(film: Video?): State<Int> = remember(film?.key) { film?.let(Thumbs::turn) ?: flowOf(0) }.collectAsStateWithLifecycle(0)
+
 /** The light of a [film], or of the chosen tint. None where the page is to be black. [strength] is more where there is nothing else on the page. */
 @Composable
 internal fun rememberLight(film: Video?, dark: Boolean, strength: Float = 1f): PageLight {
@@ -260,7 +281,8 @@ internal fun rememberLight(film: Video?, dark: Boolean, strength: Float = 1f): P
   val own = settings.tint == Tint.FILM
   val hue = remember(settings.tint) { hueOf(settings.tint) ?: phoneTint(context)?.takeIf { settings.tint == Tint.PHONE }?.let { hueOf(it.first) } }
   val light = remember { PageLight(if (off) null else if (own) film?.let { Ambient.now(it, dark, strength) } ?: LastLight.now(dark) else hue?.let { Ambient.now(it, dark) }) }
-  LaunchedEffect(film?.key, dark, off, own, hue, strength) {
+  val turn by pictureOf(film)
+  LaunchedEffect(film?.key, turn, dark, off, own, hue, strength) {
     val next = when {
       off -> null
       // Until there is a film, the light of the last one stays
@@ -304,24 +326,47 @@ fun Modifier.lit(): Modifier {
 
 /**
  * What goes up under the title of a page goes away softly there. [title] is how far down the title reaches right now, and nothing happens
- * while it is 0. It is the light of the page itself that lies over it, so that there is no bar to be seen.
+ * while it is 0. It is the light of the page itself that lies over it, so that there is no bar to be seen. It begins at [from], and only
+ * [much] of it is there.
  */
 @Composable
-fun Modifier.leavesAbove(title: Density.() -> Float): Modifier {
+fun Modifier.leavesAbove(from: () -> Float = { 0f }, much: () -> Float = { 1f }, title: Density.() -> Float): Modifier {
   val light = LocalLight.current
   val palette = colours
   val layer = remember { Paint() }
   return drawWithContent {
     drawContent()
-    val high = title()
-    if (high <= 0f) return@drawWithContent
-    val soft = Space.l.toPx()
+    // On whole points of the screen. Otherwise a fine line stays where the two parts of it meet
+    val high = ceil(title())
+    val first = from()
+    val there = much()
+    if (high <= first || there <= 0f) return@drawWithContent
+    val soft = ceil(Space.l.toPx())
     val whole = size
-    clipRect(bottom = high) { with(light) { paint(palette, whole) } }
-    val rest = Rect(0f, high, size.width, high + soft)
-    drawIntoCanvas { it.saveLayer(rest, layer) }
-    clipRect(top = high, bottom = high + soft) { with(light) { paint(palette, whole) } }
-    strip(Fade.leaves, high, soft, blend = BlendMode.DstIn)
-    drawIntoCanvas { it.restore() }
+    fun part(top: Float, bottom: Float, alpha: Float, leaves: Boolean) {
+      layer.alpha = alpha
+      drawIntoCanvas { it.saveLayer(Rect(0f, top, whole.width, bottom), layer) }
+      clipRect(top = top, bottom = bottom) { with(light) { paint(palette, whole) } }
+      if (leaves) strip(Fade.leaves, top, bottom - top, blend = BlendMode.DstIn)
+      drawIntoCanvas { it.restore() }
+    }
+    if (there >= 1f) clipRect(top = first, bottom = high) { with(light) { paint(palette, whole) } } else part(first, high, there, false)
+    // The soft part comes with the other one, and not before it
+    part(high, high + soft, there * ((high - first) / soft).coerceAtMost(1f), true)
   }
 }
+
+/** What scrolls inside of something goes away softly at its upper and lower edge, as long as there is more of it. */
+@Composable
+internal fun Modifier.scrolls(state: ScrollState = rememberScrollState()): Modifier = graphicsLayer {
+  compositingStrategy = if (state.maxValue in 1 until Int.MAX_VALUE) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+  drawContent()
+  val most = state.maxValue
+  if (most == 0 || most == Int.MAX_VALUE) return@drawWithContent
+  val soft = ceil(Space.xl.toPx())
+  val above = state.value.coerceAtMost(soft.toInt())
+  val below = (most - state.value).coerceAtMost(soft.toInt())
+  if (above > 0) strip(Fade.comes, above - soft, soft, blend = BlendMode.DstIn)
+  if (below > 0) strip(Fade.leaves, size.height - below, soft, blend = BlendMode.DstIn)
+}.verticalScroll(state)

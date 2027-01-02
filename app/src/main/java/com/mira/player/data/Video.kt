@@ -43,8 +43,11 @@ data class Video(
   /** On the phone, but Android doesn't take it for a video. */
   val loose: Boolean get() = address.startsWith(LOOSE)
 
+  /** On the internet, and nothing of it is on the phone. */
+  val web: Boolean get() = "://" in address && !address.startsWith("content:") && !address.startsWith("file:")
+
   /** Comes through the air or the internet, so it can break off. */
-  val streamed: Boolean get() = far || address.startsWith("http")
+  val streamed: Boolean get() = far || web
 
   val uri: Uri by lazy(LazyThreadSafetyMode.PUBLICATION) { Uri.parse(address) }
 
