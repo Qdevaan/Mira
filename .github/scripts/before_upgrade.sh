@@ -94,6 +94,7 @@ hold 'Blue Planet, episode 3'
 sleep 2
 tap 'Make it private'
 sleep 4
+again
 open_private
 expect 'Blue Planet, episode 3' 'The private video does not show after unlocking'
 tap 'Encrypt private videos'

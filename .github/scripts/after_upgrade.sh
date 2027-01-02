@@ -51,6 +51,19 @@ keep after
 python3 "$here/kept.py" "$OUT/before" "$OUT/after" | tee "$OUT/kept.txt"
 grep '^LOST' "$OUT/kept.txt" | while read -r line; do fault "$line"; done || true
 
+again
+tab 'Library'
+look
+page=$(on_phone 'cat /data/local/tmp/ui.xml')
+none=' '
+for one in Films Shows; do
+  if [[ "$page" != *"text=\"$one\""* ]]; then none="$none$one "; fi
+done
+eval "$(declare -f tab | sed '1s/^tab /new_tab /')"
+tab() {
+  if [[ "$none" == *" $1 "* ]]; then return 0; fi
+  new_tab "$1"
+}
 looks u
 tap 'Settings'
 sleep 1

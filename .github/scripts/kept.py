@@ -40,6 +40,13 @@ for file in sorted(before.glob("*.json")):
         print(f"LOST {file.name}")
         continue
     new = read(other)
+    if file.stem == "tones":
+        # The hue of a film is worked out anew, and every film keeps one
+        gone = [key for key in old if key not in new]
+        print(f"{file.name}: {len(old)} things")
+        for one in gone:
+            print(f"LOST tones/{one}")
+        continue
     size = len(old) if isinstance(old, (dict, list)) else 1
     found = list(compare(file.stem, old, new))
     print(f"{file.name}: {size} things, {len(found)} differ")
