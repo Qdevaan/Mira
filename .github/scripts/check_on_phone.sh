@@ -27,16 +27,19 @@ set -euo pipefail
 
 apk="$1"
 OUT="${OUT:-phone}"
-# "pc-2" does the same as "pc", to try something several times at once
 PART="${PART:-formats}"
-KIND="${PART#*-}"
+# Without Google's apps, which keep a small computer busy
+case "$PART" in
+  *-15) IMAGE='system-images;android-35;default;x86_64' ;;
+  *-16) IMAGE='system-images;android-36;default;x86_64' ;;
+  *-17) IMAGE='system-images;android-37.0;default;x86_64' ;;
+  *) IMAGE='system-images;android-34;default;x86_64' ;;
+esac
+# "pc-2" does the same as "pc", to try something several times at once
 PART="${PART%%-*}"
-case "$PART-$KIND" in gpu-* | *-guest | *-lavapipe | *-software | *-swiftshader_indirect | *-swangle_indirect | *-host | *-auto) GPU="$KIND" ;; esac
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
 MOVIES=/sdcard/Movies
-# Without Google's apps, which keep a small computer busy
-IMAGE='system-images;android-34;default;x86_64'
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 work=$(mktemp -d)
@@ -63,8 +66,15 @@ trap 'ended > /dev/null 2>&1 || true' EXIT
 
 # A phone that no longer answers would keep everything waiting. Then what it is stuck in is written down, and that was it
 adb() {
-  local code=0
-  timeout 120 adb "$@" || code=$?
+  local code try said="$work/said-$BASHPID.txt"
+  for try in 1 2 3; do
+    code=0
+    timeout 120 adb "$@" 2> "$said" || code=$?
+    # Now and then the line is cut before anything was sent. Then it is simply said again
+    if [ $code = 0 ] || ! grep -qE 'connect failed: closed|device offline|protocol fault' "$said"; then break; fi
+    sleep 2
+  done
+  cat "$said" >&2
   if [ $code != 124 ]; then return $code; fi
   {
     echo "== $(date -u +%T) no answer to: adb $*"
@@ -88,7 +98,7 @@ start_phone() {
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swangle}" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
@@ -114,6 +124,18 @@ start_phone() {
 }
 
 on_phone() { adb shell "$1" | tr -d '\r'; }
+
+# Since Android 15 the app is made ready for the processor while it is installed. Otherwise the first minutes are slower than they need to be
+ready() {
+  local how
+  if [ "$(on_phone 'getprop ro.build.version.sdk')" -lt 35 ]; then return 0; fi
+  how=$(on_phone "pm art dump $PKG" | grep -oE 'status=[a-z-]+\].*reason=[a-z-]+' | head -1 || true)
+  echo "Android $(on_phone 'getprop ro.build.version.release') installed it with ${how:-nothing}" | tee -a "$OUT/positions.txt"
+  if [[ "$how" != *speed-profile*reason=install* ]]; then
+    on_phone "pm art dump $PKG" > "$OUT/art.txt" || true
+    fault 'The app is not made ready when it is installed'
+  fi
+}
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 
 # <file> <seconds> <what FFmpeg is to do>
@@ -379,7 +401,8 @@ TXT
     "$work/videos/20261225_143012.mp4" < /dev/null
 }
 
-# The films of gallery.txt. They stand still, since nobody can see in a picture whether something moves, and so two hours of them are small
+# The films of gallery.txt. They stand still, since nobody can see in a picture whether something moves, and so two hours of them are small.
+# Their sound ends early: to find a picture Android reads on until it has seen twenty whole ones, and here those are minutes apart
 make_gallery() {
   local file photo long day
   mkdir -p "$work/photos" "$work/gallery"
@@ -398,7 +421,7 @@ make_gallery() {
           -metadata:s:a:0 language=eng -metadata:s:a:1 language=deu -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu -disposition:s:0 default) ;;
     esac
     mkdir -p "$(dirname "$work/gallery/$4/$1")"
-    ffmpeg -hide_banner -loglevel error -y -loop 1 -framerate 1/5 -i "$work/photos/$2.jpg" -f lavfi -i 'anullsrc=r=22050:cl=mono' "${more[@]}" -t "$3" \
+    ffmpeg -hide_banner -loglevel error -y -loop 1 -framerate 1/5 -i "$work/photos/$2.jpg" -t 60 -f lavfi -i 'anullsrc=r=22050:cl=mono' "${more[@]}" -t "$3" \
       -vf "scale=$size:force_original_aspect_ratio=increase,crop=$size,setsar=1,format=yuv420p" \
       -c:v libx264 -preset ultrafast -tune stillimage -crf 21 -g 24 -threads 1 -c:a aac -b:a 8k "$work/gallery/$4/$1" < /dev/null || echo "Could not make $1" | tee -a "$OUT/not-made.txt"
   }
@@ -425,47 +448,72 @@ put_gallery() {
   put_data seen.json "$(cat "$work/seen.json")"
 }
 
+# <name> The picture of a page, once nothing on it changes any more
+calm() {
+  local before='' now
+  for _ in $(seq 12); do
+    shot "$1"
+    now=$(md5sum < "$OUT/$1.png")
+    if [ "$now" = "$before" ]; then return 0; fi
+    before="$now"
+    sleep 0.8
+  done
+}
+
 # <name> Scrolls down a page, and takes its picture there
 further() {
   adb shell input swipe 540 1700 540 600 400
   sleep 1.5
-  shot "$1"
+  calm "$1"
 }
 
 # <what the pictures begin with> Every first page, and what one can reach from there
 looks() {
   again
   sleep 2
-  shot "$1-10-home"
+  calm "$1-10-home"
   further "$1-11-home-below"
   tab 'All'
-  shot "$1-20-all"
+  calm "$1-20-all"
   tab 'Films'
-  shot "$1-21-films"
+  calm "$1-21-films"
   tab 'Shows'
-  shot "$1-22-shows"
+  calm "$1-22-shows"
   tab 'Folders'
-  shot "$1-23-folders"
+  calm "$1-23-folders"
   further "$1-24-folders-below"
   tab 'Personal'
-  shot "$1-30-personal"
+  calm "$1-30-personal"
   tab 'Downloads'
-  shot "$1-40-downloads"
+  calm "$1-40-downloads"
+}
+
+# A phone as in a shop window: always the same time, a full battery, nothing else at the top, and no buttons below
+tidy() {
+  local one
+  adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 || true
+  adb shell settings put global sysui_demo_allowed 1
+  for one in 'enter' 'clock -e hhmm 0941' 'battery -e level 100 -e plugged false' 'network -e wifi show -e level 4 -e fully true' 'network -e mobile hide' 'notifications -e visible false'; do
+    # shellcheck disable=SC2086
+    adb shell am broadcast -a com.android.systemui.demo -e command $one > /dev/null || true
+  done
+  sleep 2
 }
 
 check_show() {
   local polar="$MOVIES/Polar.Night.2024.1080p.BluRay.mkv" one
+  tidy
   put_data settings.json '{"look":"DARK"}'
   looks d
   tab 'Shows'
   tap 'Deep Blue World'
   sleep 2
-  shot d-25-show
+  calm d-25-show
   go_back
   tab 'Home'
   hold 'Polar Night'
   sleep 1.5
-  shot d-26-options
+  calm d-26-options
   go_back
   tab 'Personal'
   tap 'Select'
@@ -474,18 +522,18 @@ check_show() {
   sleep 0.5
   adb shell input tap 900 700
   sleep 1
-  shot d-31-select
+  calm d-31-select
   go_back
   tap 'Search'
   sleep 2
-  shot d-50-search-empty
+  calm d-50-search-empty
   adb shell input text 'base'
   sleep 3
-  shot d-51-search
+  calm d-51-search
   again
   tap 'Settings'
   sleep 1.5
-  shot d-60-settings
+  calm d-60-settings
   further d-61-settings-below
   for one in Subtitles Sound Picture Gestures Watching Library Downloads; do
     again
@@ -493,32 +541,32 @@ check_show() {
     sleep 1
     row "$one"
     sleep 1.5
-    shot "d-62-$(tr 'A-Z' 'a-z' <<< "$one")"
+    calm "d-62-$(tr 'A-Z' 'a-z' <<< "$one")"
   done
   # The player, lying and standing
   open_video "$polar"
   sleep 6
   shot d-70-plain
   buttons
-  shot d-71-player
+  calm d-71-player
   tap 'Subtitles'
   sleep 2
-  shot d-72-subtitles
+  calm d-72-subtitles
   go_back
   buttons
   tap 'Sound'
   sleep 2
-  shot d-73-sound
+  calm d-73-sound
   go_back
   buttons
   tap 'More'
   sleep 2
-  shot d-74-more
+  calm d-74-more
   go_back
   buttons
   tap 'Speed'
   sleep 2
-  shot d-75-speed
+  calm d-75-speed
   go_back
   buttons
   timeline 20 60 4000 &
@@ -529,30 +577,30 @@ check_show() {
   buttons
   tap 'Rotate'
   sleep 3
-  shot d-80-upright
+  calm d-80-upright
   buttons 540 700
-  shot d-81-upright-buttons
+  calm d-81-upright-buttons
   tap 'More'
   sleep 2
-  shot d-82-upright-more
+  calm d-82-upright-more
   adb shell am force-stop "$PKG"
   put_data settings.json '{"look":"LIGHT"}'
   looks l
   tab 'Shows'
   tap 'Deep Blue World'
   sleep 2
-  shot l-25-show
+  calm l-25-show
   again
   tap 'Settings'
   sleep 1.5
-  shot l-60-settings
+  calm l-60-settings
   adb shell am force-stop "$PKG"
   put_data settings.json '{"look":"BLACK","tint":"PINK"}'
   again
   sleep 2
-  shot b-10-home
+  calm b-10-home
   tab 'All'
-  shot b-20-all
+  calm b-20-all
   adb shell am force-stop "$PKG"
 }
 
@@ -660,8 +708,11 @@ closed() {
   fault 'The player does not close'
 }
 
+# A page is written down in one line, so ".*" would go on until its end
+within() { echo "${1//.\*/[^\"]*}"; }
+
 # What of it is called like this, as "left top right bottom" for each. <text>, from what comes through the pipe
-places_of() { grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   '; }
+places_of() { grep -oE "(text|content-desc)=\"$(within "$1")\"[^>]*bounds=\"[^\"]*\"" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr '[],' '   '; }
 
 # Taps what has this text or description. The last one if there are several, or the first with WHICH=head, or with WHICH=page the first
 # that isn't in the dock at the bottom of the app
@@ -688,6 +739,12 @@ tap() {
       if [ -n "$bounds" ]; then low=9999; fi
     fi
   fi
+  # Perhaps it is only on its way
+  if [ -z "$bounds" ] && [ -z "${DEEPER:-}" ] && [ -z "${PATIENT:-}" ]; then
+    sleep 1.5
+    PATIENT=yes tap "$wanted"
+    return
+  fi
   # Further down the page, or the panel at the side
   if [ -z "$bounds" ] && [ "${DEEPER:-0}" -lt "${DEEPEST:-5}" ]; then
     if [[ "$(on_phone 'dumpsys window displays' | grep -m 1 -o 'cur=[0-9]*x[0-9]*')" == cur=2* ]]; then adb shell input swipe 2100 950 2100 350 500; else adb shell input swipe 540 1700 540 1100 500; fi
@@ -698,6 +755,11 @@ tap() {
   if [ -z "$bounds" ]; then
     fault "There is no \"$1\" to tap"
     shot "missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
+    # Back to where the page began, so that what comes next has a chance. A sheet would go with it
+    if [ -n "$dock" ]; then
+      for _ in $(seq "${DEEPER:-0}"); do adb shell input swipe 540 900 540 1700 200; done
+      sleep 1
+    fi
     return 0
   fi
   # shellcheck disable=SC2086
@@ -775,12 +837,13 @@ pause() { adb shell input keyevent MEDIA_PAUSE; sleep 1; }
 buttons() {
   local try
   pause
+  if sees 1 'More'; then return 0; fi
   for try in 1 2 3; do
-    if reads 'More'; then return 0; fi
     adb shell input tap "${1:-1200}" "${2:-300}"
-    sleep 1
+    # A second tap would hide them again, if the phone only was slow
+    if sees 5 'More'; then return 0; fi
   done
-  if ! reads 'More'; then fault 'The buttons do not come'; fi
+  fault 'The buttons do not come'
 }
 
 # Two fingers, of which the second comes late, and after the first has already moved to the side as if it wanted to go somewhere else in
@@ -1043,7 +1106,17 @@ has() {
 reads() {
   adb shell rm -f /data/local/tmp/ui.xml
   look
-  on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -cE "(text|content-desc)=\"$1\"" > /dev/null
+  on_phone 'cat /data/local/tmp/ui.xml 2>/dev/null' | grep -cE "(text|content-desc)=\"$(within "$1")\"" > /dev/null
+}
+
+# <seconds> <text> whether it says that in this time
+sees() {
+  local until=$((SECONDS + $1))
+  while true; do
+    if reads "$2"; then return 0; fi
+    if [ $SECONDS -ge $until ]; then return 1; fi
+    sleep 0.5
+  done
 }
 
 # <text> <what it means if it isn't there>
@@ -2879,29 +2952,49 @@ flicks() {
 }
 
 # Works with every version of the app, so that two of them can be compared
-# What the phone is busy with after the app opens, until all of its first page is there
-check_slow() {
-  local n s pid
+# Where the time goes while the app opens
+check_start() {
+  local n
   put_data settings.json '{"look":"DARK"}'
   again
-  sleep 25
-  shot 0-before
+  sleep 15
+  : > "$work/fresh.txt"
+  : > "$work/opens.txt"
+  for n in 1 2 3 4 5 6; do
+    adb shell am force-stop "$PKG"
+    sleep 2
+    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/fresh.txt"
+    sleep 3
+  done
+  on_phone "cmd package compile -m speed-profile -f $PKG" | tail -1
+  on_phone "dumpsys package dexopt" | grep -A 6 "\[$PKG\]" > "$OUT/dexopt.txt" || true
+  for n in 1 2 3 4 5 6 7 8; do
+    adb shell am force-stop "$PKG"
+    sleep 2
+    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/opens.txt"
+    sleep 3
+  done
+  echo "The app opens in $(middle < "$work/fresh.txt") ms before it is made ready ($(tr '\n' ' ' < "$work/fresh.txt")), and in $(middle < "$work/opens.txt") ms after that ($(tr '\n' ' ' < "$work/opens.txt"))" | tee -a "$OUT/start.txt"
   for n in 1 2; do
     adb shell am force-stop "$PKG"
+    sleep 2
+    on_phone "atrace --async_start -b 40960 -a $PKG am wm view gfx dalvik res sched" > /dev/null || true
+    on_phone "am start -W -n $PKG/.MainActivity" > /dev/null
     sleep 3
-    adb logcat -c || true
-    adb shell am start -n "$PKG/.MainActivity" > /dev/null
-    for s in 1 2 3 4 5 6 7 8; do
-      echo "== start $n, step $s, $(date +%T)" >> "$OUT/busy.txt"
-      on_phone 'top -H -b -n 1 -d 1 -m 22 -o TID,PR,%CPU,CMDLINE,CMD' | tail -n +5 >> "$OUT/busy.txt" || true
-      pid=$(on_phone "pidof $PKG" || true)
-      if [ -n "$pid" ]; then adb shell kill -3 "$pid" || true; fi
-      shot "$n-$s"
-      sleep 1
-    done
-    adb logcat -d > "$OUT/log-$n.txt"
+    on_phone "atrace --async_stop -o /data/local/tmp/trace$n.txt" > /dev/null || true
+    adb pull "/data/local/tmp/trace$n.txt" "$OUT/trace$n.txt" > /dev/null || true
+    gzip -f "$OUT/trace$n.txt" || true
   done
-  sleep 2
+  for n in 1 2 3; do
+    adb shell am force-stop "$PKG"
+    sleep 2
+    on_phone "am start -W --start-profiler /data/local/tmp/start$n.trace --sampling 250 -n $PKG/.MainActivity" | sed -n 's/^TotalTime: /While somebody looks on: /p' | tee -a "$OUT/start.txt"
+    sleep 5
+    on_phone "am profile stop $PKG" || true
+    sleep 3
+    adb pull "/data/local/tmp/start$n.trace" "$OUT/start$n.trace" > /dev/null || true
+  done
+  shot 1-home
 }
 
 check_pace() {
@@ -2909,6 +3002,9 @@ check_pace() {
   put_data settings.json '{"look":"DARK"}'
   again
   sleep 15
+  # A phone does that at night, and newer ones at once
+  on_phone "cmd package compile -m speed-profile -f $PKG" | tail -1
+  echo "The app is ready with $(on_phone "dumpsys package dexopt" | grep -A 6 "\[$PKG\]" | grep -oE 'status=[a-z-]+' | head -1)" | tee -a "$OUT/pace.txt"
   : > "$work/opens.txt"
   for n in 1 2 3 4 5 6; do
     adb shell am force-stop "$PKG"
@@ -2947,26 +3043,6 @@ check_pace() {
     on_phone 'logcat -d -s Mira:I' | grep -o 'first picture after.*' | head -1 | tee -a "$OUT/pace.txt" || true
   done
   shot 3-player
-}
-
-# On another kind of phone, or without some of the app's ways to draw: does it live?
-check_gpu() {
-  emulator -help-gpu > "$OUT/gpu.txt" 2>&1 || true
-  on_phone 'dumpsys SurfaceFlinger' > "$work/chip.txt" || true
-  grep -iE 'GLES|renderengine|blur' "$work/chip.txt" > "$OUT/chip.txt" || true
-  if [ "$PART" = why ]; then put_data off.txt "$KIND"; fi
-  again
-  sleep 6
-  shot 1-home
-  further 2-below
-  tap 'Downloads'
-  sleep 2
-  shot 3-downloads
-  tap 'Settings'
-  sleep 2
-  shot 4-settings
-  further 5-below
-  echo "$KIND: lives" | tee "$OUT/lives.txt"
 }
 
 check_many() {
@@ -3133,7 +3209,7 @@ check_load() {
   adb shell am force-stop "$PKG"
 
   # A single file, from a server that gives little to each connection
-  look_at slow/Open.Sea.2021.1080p.mkv
+  look_at slower/Open.Sea.2021.1080p.mkv
   shot 1-one-file
   fingers 'One file'
   take_it
@@ -3160,7 +3236,7 @@ check_load() {
   adb shell am start -n "$PKG/.MainActivity" --ez links true > /dev/null
   sleep 3
   shot 5-goes-on
-  there 120 "$folder" 'Open.Sea.2021.1080p.mkv'
+  there 200 "$folder" 'Open.Sea.2021.1080p.mkv'
   sleep 2
   shot 6-saved
   expect 'Finished' 'Nothing says that it is finished'
@@ -3298,7 +3374,7 @@ check_load() {
   adb shell svc data enable
   online || { adb shell svc data disable; sleep 3; adb shell svc data enable; online || fault 'The test phone gets no mobile data'; }
   for n in 1 2; do
-    look_at slow/Open.Sea.2021.1080p.mkv
+    look_at slower/Open.Sea.2021.1080p.mkv
     take_it
     expect 'Wait for Wi-Fi' 'It does not ask before it uses mobile data'
     shot 22-mobile-data
@@ -3525,6 +3601,9 @@ L
 among() { on_phone "ls '$MOVIES'" | has -xF "$1"; }
 
 # What is out of sight for Android, another name, the bin, and the sound of a video for itself
+# What Mira calls the picture that it made of a video: <its file's name> <how large it is>
+picture_of() { printf '%s|%s' "$1" "$2" | sha1sum | cut -c 1-20; }
+
 check_files() {
   local film='Inception.2010.1080p.BluRay.mkv' hidden="$MOVIES/.secret" quiet=/sdcard/Download/Stuff try name
   # Three that Android doesn't tell about: two in folders that are out of sight, and one of a kind that it doesn't know
@@ -3581,7 +3660,35 @@ check_files() {
   done
   echo "It found them after $try s" | tee -a "$OUT/positions.txt"
   tab 'All'
-  shot 3-all
+  calm 3-all
+  # A rare kind shows by itself. What somebody put out of sight stays there until somebody wants it
+  expect 'Rare Bird .2017.' 'It does not find a video of a kind that Android does not know'
+  # Android can't give a picture of it, nor say how long it is. What plays it can
+  name=$(picture_of Rare.Bird.2017.vob "$(stat -c %s "$work/videos/rare.vob")")-small.jpg
+  for try in $(seq 15); do
+    if on_phone "ls /data/data/$PKG/cache/pictures 2> /dev/null" | has "$name"; then break; fi
+    sleep 1
+  done
+  if adb pull "/data/data/$PKG/cache/pictures/$name" "$OUT/3-rare-picture.jpg" > /dev/null 2>&1; then
+    echo "The picture of a rare kind was there after $try s, its colour is $(CROP=iw:ih colour "$OUT/3-rare-picture.jpg")" | tee -a "$OUT/positions.txt"
+  else
+    fault 'A video of a rare kind has no picture'
+  fi
+  sleep 2
+  shot 3-all-with-pictures
+  if ! on_phone "cat /data/data/$PKG/files/learnt.json 2> /dev/null" | has 'Rare.Bird.2017.vob'; then fault 'Nobody knows how long a video of a rare kind is'; fi
+  if reads 'Hidden One .2019.'; then fault 'A hidden folder shows although nobody has asked for it'; fi
+  tab 'Folders'
+  tap 'Choose folders'
+  sleep 1.5
+  shot 3-not-shown
+  expect 'Not shown' 'Nobody says that some folders are not shown'
+  tap 'Hidden folders'
+  sleep 1.5
+  shot 3-shown
+  go_back
+  tab 'All'
+  calm 3-all-of-them
   for name in 'Hidden One .2019.' 'Behind a Wall .2018.' 'Rare Bird .2017.'; do
     if ! reads "$name"; then
       adb shell input swipe 540 1700 540 1000 400
@@ -3685,8 +3792,11 @@ check_files() {
   closed
   sleep 1
   adb shell input keyevent HOME
-  sleep 4
-  on_phone 'dumpsys shortcut' | sed -n "/Package: $PKG/,/Package: [^c]/p" > "$OUT/shortcuts.txt"
+  for try in $(seq 15); do
+    sleep 1
+    on_phone 'dumpsys shortcut' | sed -n "/Package: $PKG/,/Package: [^c]/p" > "$OUT/shortcuts.txt"
+    if grep -qF 'Blue Planet, episode 2' "$OUT/shortcuts.txt"; then break; fi
+  done
   for name in 'Search' 'Download a link' 'Blue Planet, episode 2'; do
     if ! grep -qF "$name" "$OUT/shortcuts.txt"; then fault "Holding the sign of the app does not offer \"$name\""; fi
   done
@@ -4188,13 +4298,14 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace | slow) make_gallery & ;; update | gpu | why) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace | start) make_gallery & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | gpu | why | show | pace | slow) : ;; *) put_videos ;; esac
+case "$PART" in look | update | show | pace | start) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
+ready
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 # Nobody holds this phone. Without this it stays as the player turned it
@@ -4202,9 +4313,9 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
-case "$PART" in show | pace | slow) put_gallery ;; esac
+case "$PART" in show | pace | start) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; slow) check_slow ;; gpu | why) check_gpu ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; start) check_start ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
