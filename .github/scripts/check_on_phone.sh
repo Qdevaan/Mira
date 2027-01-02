@@ -2879,6 +2879,31 @@ flicks() {
 }
 
 # Works with every version of the app, so that two of them can be compared
+# What the phone is busy with after the app opens, until all of its first page is there
+check_slow() {
+  local n s pid
+  put_data settings.json '{"look":"DARK"}'
+  again
+  sleep 25
+  shot 0-before
+  for n in 1 2; do
+    adb shell am force-stop "$PKG"
+    sleep 3
+    adb logcat -c || true
+    adb shell am start -n "$PKG/.MainActivity" > /dev/null
+    for s in 1 2 3 4 5 6 7 8; do
+      echo "== start $n, step $s, $(date +%T)" >> "$OUT/busy.txt"
+      on_phone 'top -H -b -n 1 -d 1 -m 22 -o TID,PR,%CPU,CMDLINE,CMD' | tail -n +5 >> "$OUT/busy.txt" || true
+      pid=$(on_phone "pidof $PKG" || true)
+      if [ -n "$pid" ]; then adb shell kill -3 "$pid" || true; fi
+      shot "$n-$s"
+      sleep 1
+    done
+    adb logcat -d > "$OUT/log-$n.txt"
+  done
+  sleep 2
+}
+
 check_pace() {
   local n one
   put_data settings.json '{"look":"DARK"}'
@@ -4163,12 +4188,12 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update | gpu | why) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace | slow) make_gallery & ;; update | gpu | why) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | gpu | why | show | pace) : ;; *) put_videos ;; esac
+case "$PART" in look | update | gpu | why | show | pace | slow) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -4177,9 +4202,9 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
-case "$PART" in show | pace) put_gallery ;; esac
+case "$PART" in show | pace | slow) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; gpu | why) check_gpu ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; slow) check_slow ;; gpu | why) check_gpu ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
