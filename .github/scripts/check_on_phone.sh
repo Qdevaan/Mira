@@ -31,7 +31,7 @@ OUT="${OUT:-phone}"
 PART="${PART:-formats}"
 KIND="${PART#*-}"
 PART="${PART%%-*}"
-if [ "$PART" = gpu ]; then GPU="$KIND"; fi
+case "$PART-$KIND" in gpu-* | *-guest | *-lavapipe | *-software | *-swiftshader_indirect | *-swangle_indirect | *-host | *-auto) GPU="$KIND" ;; esac
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
 MOVIES=/sdcard/Movies
