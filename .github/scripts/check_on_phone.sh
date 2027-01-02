@@ -135,6 +135,16 @@ start_phone() {
 
 on_phone() { adb shell "$1" | tr -d '\r'; }
 
+# Writes down what every thread of the app is doing when its engine doesn't answer any more. That can't be seen afterwards
+stuck_where() {
+  local n=0
+  command adb logcat -T 1 -v raw -s Mira:E 2> /dev/null | grep --line-buffered 'the engine hangs' | while read -r _; do
+    n=$((n + 1))
+    if [ $n -gt 4 ]; then return 0; fi
+    timeout 60 adb shell "debuggerd -b \$(pidof $PKG)" > "$OUT/hang-$n.txt" 2>&1 || true
+  done
+}
+
 # Since Android 15 the app is made ready for the processor while it is installed. Otherwise the first minutes are slower than they need to be
 ready() {
   local how
@@ -4376,6 +4386,7 @@ adb shell cmd uimode night yes > /dev/null
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
+stuck_where &
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
