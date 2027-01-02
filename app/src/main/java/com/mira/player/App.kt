@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.webkit.CookieManager
 import com.mira.player.data.Backup
+import com.mira.player.data.Bin
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
@@ -19,6 +20,7 @@ import com.mira.player.data.Near
 import com.mira.player.data.Offering
 import com.mira.player.data.Pcs
 import com.mira.player.data.Posters
+import com.mira.player.data.Renaming
 import com.mira.player.data.Seen
 import com.mira.player.data.Settings
 import com.mira.player.data.Vault
@@ -60,6 +62,7 @@ class App : Application() {
         inFront.value = false
         unlocked.value = false
         leftAt = SystemClock.elapsedRealtime()
+        background.launch { Shortcuts.update(this@App) }
       },
       // Back after a moment, one is still the same person
       back = {
@@ -88,6 +91,11 @@ class App : Application() {
     Kept(filesDir.resolve("seen.json"), MapSerializer(String.serializer(), Seen.serializer()), emptyMap(), background)
   }
   val library by lazy { Library(this, background) }
+
+  /** What one threw away. */
+  val bin by lazy { Bin(this, library, background) }
+
+  val renaming by lazy { Renaming(this) }
 
   /** For each show, by [com.mira.player.data.Show.keyOf]. */
   val intros by lazy {
@@ -178,6 +186,9 @@ class App : Application() {
   val downloads by lazy { Downloads(this, settings, seen, background) }
 
   val updating by lazy { Updating(this, background) }
+
+  /** One came here to search. */
+  val searching = MutableStateFlow(false)
 
   /** A link to download, which another screen or app gave. */
   val wanted = MutableStateFlow<String?>(null)

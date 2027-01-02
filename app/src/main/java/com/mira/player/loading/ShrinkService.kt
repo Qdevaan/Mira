@@ -76,7 +76,7 @@ class ShrinkService : Service() {
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_download)
       .setContentTitle(now?.video?.title ?: "Mira")
-      .setContentText(tr("Getting smaller"))
+      .setContentText(if (now?.sound == true) tr("Saving the sound") else tr("Getting smaller"))
       .setProgress(100, (part * 100).toInt(), part == 0f)
       .setContentIntent(PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
       .setOngoing(true)

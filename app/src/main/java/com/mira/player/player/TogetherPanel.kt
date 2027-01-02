@@ -32,7 +32,6 @@ import com.mira.player.ui.colours
 import com.mira.player.ui.strong
 import kotlinx.coroutines.launch
 
-
 /** Two people, two phones, one film: the others see and hear the same at the same moment. */
 @Composable
 fun TogetherPanel() {

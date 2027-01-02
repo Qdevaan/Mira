@@ -58,7 +58,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
 /** All that is said, as a list that one can search. A tap goes there. */
 @Composable
 fun WhatWasSaid(player: Player, onDone: () -> Unit) {

@@ -315,6 +315,10 @@ class Player(private val app: App) {
   private val _loop = MutableStateFlow(Loop())
   val loop: StateFlow<Loop> = _loop.asStateFlow()
 
+  /** How many pictures a second the screen gets from the video, at the speed it has. 0 while it stands still, and where there are none. */
+  val pace: StateFlow<Double> = combine(mpv.propFlow<Double>("container-fps"), _speed, paused, pictureless) { own, speed, paused, none -> if (own == null || own < 1 || paused || none) 0.0 else own * speed }
+    .stateIn(scope, SharingStarted.Eagerly, 0.0)
+
   // As bright as the screen can
 
   /** In nits. Null if the screen has no HDR. */

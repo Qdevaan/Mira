@@ -1,7 +1,6 @@
 package com.mira.player.ui
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
@@ -48,7 +47,7 @@ internal fun rememberFolder(onPick: (String) -> Unit): () -> Unit {
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
     if (tree != null) {
       runCatching { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-        .onSuccess { now(tree.toString()) }.onFailure { Toast.makeText(context, tr("Android doesn't let Mira write there"), Toast.LENGTH_LONG).show() }
+        .onSuccess { now(tree.toString()) }.onFailure { Notices.wrong(tr("Android doesn't let Mira write there")) }
     }
   }
   return { runCatching { pick.launch(null) } }

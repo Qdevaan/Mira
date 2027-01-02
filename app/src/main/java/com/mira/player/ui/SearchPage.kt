@@ -60,7 +60,6 @@ import com.mira.player.tr
 import com.mira.player.trn
 import kotlinx.coroutines.delay
 
-
 /** The text with everything that was [asked] for in it in the colour of the app. */
 internal fun found(text: String, asked: String, ink: Color): AnnotatedString = buildAnnotatedString {
   append(text)

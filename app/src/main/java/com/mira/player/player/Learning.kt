@@ -36,7 +36,6 @@ import com.mira.player.ui.colours
 import com.mira.player.ui.pane
 import java.text.BreakIterator
 
-
 /** The pieces of a line. Those that are words can be looked up. */
 fun wordsOf(text: String): List<Pair<String, Boolean>> {
   val plain = text.replace('\n', ' ')

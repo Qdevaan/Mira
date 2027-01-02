@@ -54,7 +54,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
 /** Where one begins to look for something. It doesn't remember who asked for what. */
 internal const val WEB = "https://duckduckgo.com/"
 
@@ -241,7 +240,7 @@ internal fun LinkPage(seen: Map<String, Seen>, state: LazyGridState, go: Go, onB
     all.forget()
     forgetting = false
   }, tr("Keep it")) { Text(tr("The files stay on your phone.")) }
-  held?.let { video -> Options(video, seen[video.key], { held = null }, onSend = {}, onShrink = {}, onSelect = null) { go.play(App.app.link(video.address)) } }
+  held?.let { video -> Options(video, seen[video.key], { held = null }, onSend = {}, onShrink = {}, onSound = {}, onSelect = null) { go.play(App.app.link(video.address)) } }
 }
 
 /** What is finished can stay on the phone. What isn't goes, with all that is there of it. */

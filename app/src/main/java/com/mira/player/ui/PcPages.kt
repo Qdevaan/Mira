@@ -28,8 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
-
 /** The PCs one is signed in to, and the others in the same network. */
 @Composable
 fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {

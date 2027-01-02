@@ -28,7 +28,6 @@ import com.mira.player.data.SortBy
 import com.mira.player.player.PlayerActivity
 import com.mira.player.tr
 
-
 private fun change(how: (Kids) -> Kids) = App.app.settings.change { it.copy(kids = how(it.kids)) }
 
 /** What children may watch, and how long. */

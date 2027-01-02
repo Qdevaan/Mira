@@ -44,7 +44,6 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
-
 /*
  * Everything the screens are made of. No screen has a number, a colour or a corner of its own: TokensTest sees to that.
  */
@@ -419,13 +418,13 @@ private fun Color.at(alpha: Float) = copy(alpha = alpha)
 
 private fun darkOf(accents: State<Accent>) = Palette(
   dark = true, background = BLACK, raised = WHITE.at(0.08f), high = WHITE.at(0.11f), hair = WHITE.at(0.1f), lens = WHITE.at(0.17f),
-  text = WHITE, muted = COOL.at(0.72f), faint = COOL.at(0.4f), pill = WHITE, onPill = BLACK, track = WHITE.at(0.26f), error = Color(0xFFFF8A82),
+  text = WHITE, muted = COOL.at(0.74f), faint = COOL.at(0.4f), pill = WHITE, onPill = BLACK, track = WHITE.at(0.26f), error = Color(0xFFFF8A82),
   glass = Color(0xFF1A1A1E).at(0.56f), bright = WHITE.at(0.34f), dim = WHITE.at(0.08f), drop = BLACK.at(0.4f), sheet = Color(0xFF18181B), accents,
 )
 
 private fun lightOf(accents: State<Accent>) = Palette(
   dark = false, background = PAGE, raised = WHITE.at(0.82f), high = DEEP.at(0.07f), hair = DEEP.at(0.07f), lens = WHITE,
-  text = INK, muted = Color(0xFF181820).at(0.7f), faint = Color(0xFF181820).at(0.42f), pill = INK, onPill = WHITE, track = DEEP.at(0.16f), error = Color(0xFFBB241B),
+  text = INK, muted = Color(0xFF181820).at(0.7f), faint = Color(0xFF181820).at(0.42f), pill = INK, onPill = WHITE, track = DEEP.at(0.16f), error = Color(0xFFB02018),
   glass = WHITE.at(0.62f), bright = WHITE, dim = WHITE.at(0.5f), drop = Color(0xFF1E1E32).at(0.16f), sheet = Color(0xFFFCFCFD), accents,
 )
 
@@ -511,7 +510,7 @@ private fun accentOf(hue: Float, dark: Boolean): Accent = if (dark) {
   val ink = oklch(light, 0.15f, hue)
   Accent(ink, BLACK, oklch(0.68f, 0.16f, hue), ink)
 } else {
-  val ink = oklch(if (warm(hue)) 0.615f else 0.55f, 0.18f, hue)
+  val ink = oklch(if (warm(hue)) 0.595f else 0.55f, 0.18f, hue)
   Accent(ink, WHITE, oklch(if (warm(hue)) 0.69f else 0.62f, 0.18f, hue), INK)
 }
 

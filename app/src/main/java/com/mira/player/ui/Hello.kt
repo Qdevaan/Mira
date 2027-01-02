@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import com.mira.player.R
 import com.mira.player.tr
 
-
 /** The first thing one sees. It asks for the one thing the app needs, and says what it is for. [front] is whether one sees it right now. */
 @Composable
 internal fun Hello(allowed: Allowed, front: Boolean, onAllow: () -> Unit, onLink: () -> Unit) = Night {

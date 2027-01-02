@@ -12,7 +12,6 @@ import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-
 /** Names that people know, for what the engine calls something else. */
 internal object Known {
   val pictures = listOf(

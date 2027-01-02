@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -249,7 +248,7 @@ private fun rememberGone(one: Download, video: Video?): State<Boolean> {
 internal fun openFile(context: Context, one: Download) {
   val uri = Uri.parse(one.saved ?: return)
   val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, Kinds.typeOf(one.label.lowercase()) ?: context.contentResolver.getType(uri) ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  runCatching { context.startActivity(view) }.onFailure { Toast.makeText(context, tr("No app on your phone opens this kind of file"), Toast.LENGTH_LONG).show() }
+  runCatching { context.startActivity(view) }.onFailure { Notices.wrong(tr("No app on your phone opens this kind of file")) }
 }
 
 private fun shareFile(context: Context, one: Download) {
@@ -261,7 +260,7 @@ private fun shareFile(context: Context, one: Download) {
 private fun copyLink(context: Context, one: Download) {
   context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, one.page ?: one.address))
   // Since Android 13 the phone says so itself
-  if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, tr("Link copied"), Toast.LENGTH_SHORT).show()
+  if (Build.VERSION.SDK_INT < 33) Notices.say(tr("Link copied"), Glyphs.Link)
 }
 
 /** Everything about one download, and what one can do with it. */

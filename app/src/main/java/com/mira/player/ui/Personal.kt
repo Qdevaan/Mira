@@ -47,7 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
 /*
  * What the camera and the messengers left on the phone. Their names say nothing, so they are a wall of pictures, by when they came.
  */

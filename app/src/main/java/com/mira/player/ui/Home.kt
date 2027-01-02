@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -87,8 +88,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
-
 private const val HOME = "home"
 private const val SETTINGS = "settings"
 private const val SEARCH = "search"
@@ -98,6 +97,7 @@ private const val PART = "settings:"
 private const val PLACES = "places"
 private const val KIDS = "kids"
 private const val CLEAN_UP = "clean up"
+private const val BIN = "bin"
 
 /** With the address of the page. */
 private const val BROWSE = "browse:"
@@ -145,6 +145,7 @@ internal class Go(
   fun places() = to(PLACES)
   fun mine(which: Mine) = to(MINE + which.name)
   fun cleanUp() = to(CLEAN_UP)
+  fun bin() = to(BIN)
   fun pcs() = to(PCS)
   fun pc(pc: Pc) = to("$PC${pc.id}|")
   fun folder(id: Long) = to(FOLDER + id)
@@ -175,6 +176,9 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   val page = trail.substringAfterLast(THEN)
   val pages = rememberSaveableStateHolder()
   var held by remember { mutableStateOf<Video?>(null) }
+
+  /** The one whose sound is being saved, while one looks on. */
+  var sounding by remember { mutableStateOf<Video?>(null) }
   // The videos one has chosen, by their keys. Null while one doesn't choose
   var chosen by remember { mutableStateOf<Set<String>?>(null) }
   val live = playing()
@@ -200,6 +204,14 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
     if (toTv) {
       go(TV)
       App.app.tv.wanted.value = false
+    }
+  }
+
+  val searching by App.app.searching.collectAsStateWithLifecycle()
+  LaunchedEffect(searching) {
+    if (searching) {
+      go(SEARCH)
+      App.app.searching.value = false
     }
   }
 
@@ -302,7 +314,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
 
   CompositionLocalProvider(LocalPlaying provides live?.address, LocalChosen provides chosen?.let { keys -> Chosen(keys) { video -> chosen = if (video.key in keys) keys - video.key else keys + video.key } }) {
     Box(
-      Modifier.fillMaxSize().background(colours.background).pointerInput(Unit) {
+      Modifier.fillMaxSize().fluid().background(colours.background).pointerInput(Unit) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
           finger[0] = down.position.x
@@ -350,6 +362,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
                   }
                 }
               }
+              where == BIN -> BinPage(::back)
               all == null -> Column(Modifier.padding(spacing())) { RowBones(6) }
               where == CLEAN_UP -> CleanUpPage(remember(shelves) { shelves?.let { it.main.all + it.personal.all }.orEmpty() }, seen, ::back)
               where.startsWith(SEND) -> {
@@ -414,6 +427,10 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
         if (n == state.currentPage && page == HOME) tops[tabs[n]]?.let { scope.launch { it.animateScrollToItem(0) } }
         to(tabs[n])
       }
+      val palette = colours
+      CompositionLocalProvider(LocalAround provides remember { Around { high } }) {
+        NoticePlace(Modifier.align(Alignment.BottomCenter).aboveTheEdge().padding(horizontal = Space.l, vertical = Space.s)) { Modifier.lifted(Radius.control).glass(under, palette, Corner.control).clip(Radius.control) }
+      }
     }
   }
   // What one may download lies over whatever page one is on
@@ -427,7 +444,9 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   listed?.let { many -> ListSheet(many, { App.app.listed.value = null }) { App.app.listed.value = null } }
   val refused by App.app.vault.trouble.collectAsStateWithLifecycle()
   refused?.let { text -> Question(text, App.app.vault::forgetTrouble, "OK", App.app.vault::forgetTrouble) {} }
-  held?.let { video -> Options(video, seen[video.key], { held = null }, { go(SEND + video.address) }, { go(SHRINK + video.address) }, { chosen = setOf(video.key) }.takeIf { (page == HOME && here != Tab.HOME || page.startsWith(FOLDER)) && !video.far && video.id == null && !video.hidden }) { play(video, listOf(video), fromStart = true) } }
+  sounding?.let { video -> SoundSheet(video) { sounding = null } }
+  SoundSaid(sounding != null)
+  held?.let { video -> Options(video, seen[video.key], { held = null }, { go(SEND + video.address) }, { go(SHRINK + video.address) }, { sounding = video }, { chosen = setOf(video.key) }.takeIf { (page == HOME && here != Tab.HOME || page.startsWith(FOLDER)) && !video.far && video.id == null && !video.hidden }) { play(video, listOf(video), fromStart = true) } }
 }
 
 /** For pages without a name that stays. */
@@ -476,8 +495,10 @@ fun spacing(top: Dp? = null): PaddingValues {
 @Composable
 internal fun Modifier.aboveTheEdge(): Modifier {
   val high = LocalAround.current.high
-  return windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).layout { one, room ->
-    val more = high()
+  val phone = WindowInsets.safeDrawing
+  return windowInsetsPadding(phone.only(WindowInsetsSides.Horizontal)).layout { one, room ->
+    // The dock keeps clear of the phone's own edge already
+    val more = maxOf(high(), phone.getBottom(this))
     val part = one.measure(room.offset(vertical = -more))
     layout(part.width, part.height + more) { part.placeRelative(0, 0) }
   }

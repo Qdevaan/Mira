@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-
 /*
  * What floats at the bottom is of glass: the page shines through it, blurred and with more colour. Only the bar, the search beside it and what
  * plays above it, and only as large as they are, so that the phone hardly notices. Android can do that since 12. Before, they are almost solid.

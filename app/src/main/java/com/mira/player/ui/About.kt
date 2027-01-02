@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.mira.player.BuildConfig
 import com.mira.player.tr
 
-
 private const val MAKER = "https://github.com/Qdevaan"
 private const val PROJECT = "https://github.com/Qdevaan/Mira"
 

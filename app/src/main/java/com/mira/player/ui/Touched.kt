@@ -28,7 +28,6 @@ import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-
 /** How everything answers that can be pressed: a calm shade under a finger or a mouse, and a line around what a keyboard has reached. */
 object Touched : IndicationNodeFactory {
   override fun create(interactionSource: InteractionSource): DelegatableNode = TouchedNode(interactionSource, Way.SHADE)

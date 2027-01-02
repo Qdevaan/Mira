@@ -73,7 +73,6 @@ import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.flow.collectLatest
 
-
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
 enum class Tab(private val english: String, private val sign: () -> ImageVector, private val full: () -> ImageVector) {
   HOME(said("Home"), { Glyphs.Home }, { Glyphs.HomeHere }),

@@ -15,7 +15,6 @@ import com.mira.player.BuildConfig
 import com.mira.player.loading.Updating
 import com.mira.player.tr
 
-
 /** Asks Android for the permission first, if that is missing. */
 @Composable
 private fun rememberInstall(): () -> Unit {

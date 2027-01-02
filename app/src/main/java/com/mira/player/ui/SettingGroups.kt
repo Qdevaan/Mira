@@ -50,8 +50,6 @@ import com.mira.player.player.SubtitleInks
 import com.mira.player.tr
 import kotlin.math.roundToInt
 
-
-
 /*
  * The settings in groups. Each one is the same in the app's settings and beside a video that plays, where one sees at once what it does.
  */

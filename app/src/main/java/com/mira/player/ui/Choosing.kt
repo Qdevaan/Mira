@@ -16,7 +16,6 @@ import com.mira.player.data.Vault
 import com.mira.player.data.Video
 import com.mira.player.tr
 
-
 /** Gives videos to another app, such as a messenger. */
 internal fun share(context: Context, videos: List<Video>) {
   if (videos.isEmpty()) return

@@ -114,8 +114,6 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-
-
 /*
  * What lies on a video, or below it when the phone stands. On the video everything is a piece of glass, and below it everything lies in the
  * light of the film.
@@ -440,7 +438,7 @@ private fun Shortcuts(player: Player, doings: Doings, most: Int, onOpen: (Panel)
           Shortcut.LOCK -> doings.lock()
           Shortcut.ROTATE -> doings.rotate()
           Shortcut.FLOAT -> doings.float?.invoke()
-          Shortcut.SNAPSHOT -> snapshot(context, player)
+          Shortcut.SNAPSHOT -> snapshot(player)
           Shortcut.SOUND_ONLY -> player.setSoundOnly(!soundOnly)
           Shortcut.SLEEP -> onOpen(Panel.SLEEP)
           Shortcut.REPEAT -> onOpen(Panel.REPEAT)

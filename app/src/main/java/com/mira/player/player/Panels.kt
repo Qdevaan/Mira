@@ -1,7 +1,5 @@
 package com.mira.player.player
 
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,6 +90,7 @@ import com.mira.player.ui.LocalPlaying
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Note
+import com.mira.player.ui.Notices
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Over
 import com.mira.player.ui.Radius
@@ -117,7 +116,6 @@ import com.mira.player.ui.turn
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-
 
 enum class Panel(private val english: String) {
   SUBTITLES(said("Subtitles")), SOUND(said("Sound")), MORE(said("More")), CHAPTERS(said("Chapters")), DETAILS(said("About this video")),
@@ -290,7 +288,7 @@ fun More(player: Player, doings: Doings, onOpen: (Panel) -> Unit) {
       TileOf(Glyphs.Fill, tr("Fill"), doings.filled, doings.fill),
       TileOf(Glyphs.Headphones, tr("Sound only"), soundOnly) { player.setSoundOnly(!soundOnly) },
       // What is private doesn't belong in the gallery
-      if (video?.hidden != true && !soundOnly) TileOf(Glyphs.Camera, tr("Snapshot")) { snapshot(context, player) } else null,
+      if (video?.hidden != true && !soundOnly) TileOf(Glyphs.Camera, tr("Snapshot")) { snapshot(player) } else null,
       TileOf(Glyphs.Sleep, tr("Sleep"), sleep != null) { onOpen(Panel.SLEEP) },
       TileOf(Glyphs.Repeat, tr("Repeat"), loop != Player.Loop()) { onOpen(Panel.REPEAT) },
       TileOf(Glyphs.Bookmark, tr("Bookmarks")) { onOpen(Panel.MARKS) },
@@ -373,8 +371,8 @@ fun PlacePanel(player: Player, onDone: () -> Unit) {
   if (!fits) Note(tr("This video ends at {0}.", clock(duration)))
 }
 
-fun snapshot(context: Context, player: Player) = player.savePicture { saved ->
-  Toast.makeText(context, if (saved) tr("Saved in your gallery, in “Mira”") else tr("This picture can't be saved"), Toast.LENGTH_SHORT).show()
+fun snapshot(player: Player) = player.savePicture { saved ->
+  if (saved) Notices.say(tr("Saved in your gallery, in “Mira”"), Glyphs.Camera) else Notices.wrong(tr("This picture can't be saved"))
 }
 
 @Composable

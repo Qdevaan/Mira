@@ -63,7 +63,6 @@ import com.mira.player.ui.clock
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 
-
 /**
  * A line in pieces, one for each chapter. It gets thick under a finger, and needs no knob for that. Where it is comes as a question, which is
  * only asked while the line is drawn: so nothing else has to be made anew while a video goes on, or a finger moves.

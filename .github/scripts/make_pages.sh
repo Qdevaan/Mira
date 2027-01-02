@@ -26,5 +26,12 @@ page 'A reel' '' '' "$own
   show('reel/tall.bin');
   ['picture', 'small', 'sound'].forEach(n => fetch('reel/' + n + '.mp4?efg=$about&bytestart=0&byteend=999&oh=1', { headers: { Range: 'bytes=0-999' } }));" > "$to/reel.html"
 page 'A cat' '' ' src="guarded/cat.mp4"' '' > "$to/cat.html"
+# No video at all, but files
+cat > "$to/files.html" <<'H'
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>The harbour</title></head>
+<body style="margin:16px;font-family:sans-serif"><h1>The harbour</h1><img src="files/harbour.jpg" width="320" height="213">
+<p><a href="files/Guide%20to%20the%20tides.pdf">Guide to the tides</a></p><p><a href="files/charts.zip">Charts</a></p><p><a href="files/seagulls.mp3">Seagulls</a></p>
+<p><a href="page.html">Another page</a></p></body></html>
+H
 # Whose post it is stands in the address or in what is written below it
 sed -i 's#</title>#</title><meta property="og:description" content="1K likes, 2 comments - someone on August 26, 2026: tide">#' "$to/tide.html"

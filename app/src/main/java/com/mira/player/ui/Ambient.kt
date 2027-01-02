@@ -64,6 +64,9 @@ object Ambient {
   /** Not even snow makes a dark page lighter than this. Words have to stay easy to read on it, and it has to stay a dark one. */
   private const val BRIGHTEST = 0.32f
 
+  /** And not even a film in the dark makes a light page a grey one. */
+  private const val DARKEST = 0.905f
+
   private val made = LruCache<String, ImageBitmap>(10)
 
   private fun key(what: String, dark: Boolean, strength: Float) = "$what $dark $strength"
@@ -183,7 +186,7 @@ object Ambient {
           lab[2] = lab[2] / much * to
         } else {
           val to = minOf(much * 0.62f, 0.045f) * pure
-          lab[0] = ground[0] + (minOf(0.96f, 0.865f + 0.1f * lab[0]) - ground[0]) * far
+          lab[0] = ground[0] + ((0.865f + 0.1f * lab[0]).coerceIn(DARKEST, 0.96f) - ground[0]) * far
           lab[1] = ground[1] + (lab[1] / much * to - ground[1]) * far
           lab[2] = ground[2] + (lab[2] / much * to - ground[2]) * far
         }

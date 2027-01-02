@@ -6,11 +6,12 @@ import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 root, port = sys.argv[1], int(sys.argv[2])
 lock, now = threading.Lock(), [0]
 TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".mpd": "application/dash+xml", ".mkv": "video/x-matroska", ".mp4": "video/mp4", ".ts": "video/mp2t", ".m4s": "video/iso.segment",
-         ".vtt": "text/vtt", ".html": "text/html"}
+         ".vtt": "text/vtt", ".html": "text/html", ".pdf": "application/pdf", ".jpg": "image/jpeg", ".zip": "application/zip", ".mp3": "audio/mpeg"}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -20,7 +21,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path = unquote(self.path.split("?")[0])
         if path.startswith("/repos/"):
             return self.github(path)
         if self.headers.get("Authorization"):

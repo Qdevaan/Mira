@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 
-
 /** Belongs on a card, together with those above and below that do too. [indent] is where its words begin, and so the line above it. */
 private class OnCard(val indent: Dp) : ParentDataModifier {
   override fun Density.modifyParentData(parentData: Any?) = this@OnCard

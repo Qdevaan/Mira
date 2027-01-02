@@ -86,6 +86,7 @@ import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Hold
 import com.mira.player.ui.Instead
 import com.mira.player.ui.Motion
+import com.mira.player.ui.NoticePlace
 import com.mira.player.ui.Over
 import com.mira.player.ui.PictureColours
 import com.mira.player.ui.PlayerHabits
@@ -103,6 +104,7 @@ import com.mira.player.ui.allFilesPage
 import com.mira.player.ui.appPage
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
+import com.mira.player.ui.fluid
 import com.mira.player.ui.pane
 import com.mira.player.ui.rim
 import com.mira.player.ui.strong
@@ -518,7 +520,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     fill = ::fill,
   )
 
-  Box(Modifier.fillMaxSize().background(Over.ground).onSizeChanged { screen = it }) {
+  Box(Modifier.fillMaxSize().fluid().background(Over.ground).onSizeChanged { screen = it }) {
     picture()
     if (frame.small) return@Box
     aspect?.let { shape ->
@@ -673,6 +675,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         UpNext(next, if (paged) with(density) { (screen.height - top - high).toDp() } + Space.m else footHigh + Space.s, player::playNext) { stays = true }
       }
     }
+
+    NoticePlace(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = Space.l + Size.touch + Space.l)) { Modifier.pane(Over.panel) }
 
     if (!settings.guided && loaded && trouble == null && panel == null) Guide(settings, player) { player.settings { it.copy(guided = true) } }
 

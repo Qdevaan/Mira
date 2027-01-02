@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 
-
 /** Lets a sheet go down first, and does then what one asked for. */
 typealias Leave = (() -> Unit) -> Unit
 
@@ -60,7 +59,7 @@ fun Sheet(title: String, onClose: () -> Unit, foot: (@Composable (Leave) -> Unit
     dragHandle = null, contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) },
   ) {
     Column(
-      Modifier.fillMaxWidth().risen().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+      Modifier.fillMaxWidth().fluid().risen().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
       Grip()
       if (title.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = Size.touch).padding(horizontal = Space.l).padding(bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {

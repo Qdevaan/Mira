@@ -15,7 +15,6 @@ import com.mira.player.App
 import com.mira.player.data.Video
 import com.mira.player.tr
 
-
 /** Which collections some videos are in, and the way to make a new one. */
 @Composable
 fun CollectionsOf(videos: List<Video>, onClose: () -> Unit) {

@@ -29,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.data.Settings
 import com.mira.player.tr
 
-
 /** One thing that a finger can do on a part of the video. */
 private class Move(val icon: ImageVector, val name: String, val on: Boolean, val turn: (Settings) -> Settings)
 

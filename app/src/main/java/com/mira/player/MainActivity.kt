@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,7 +35,10 @@ import com.mira.player.ui.KidsHome
 import com.mira.player.ui.Locked
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.Motion
+import com.mira.player.ui.Notices
 import com.mira.player.ui.appPage
+import com.mira.player.ui.asFastAsTheScreen
+import com.mira.player.ui.fluid
 import com.mira.player.ui.lit
 import com.mira.player.ui.rememberLight
 import com.mira.player.ui.rememberPalette
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
       splash.iconView?.animate()?.scaleX(LARGER)?.scaleY(LARGER)?.setDuration(Motion.NORMAL.toLong())
       splash.animate().alpha(0f).setDuration(Motion.NORMAL.toLong()).withEndAction(splash::remove)
     }
+    asFastAsTheScreen()
     check()
     if (savedInstanceState == null) wanted(intent)
     setContent {
@@ -87,7 +90,7 @@ class MainActivity : ComponentActivity() {
       val light = rememberLight(film, palette.dark)
       Glides(palette) { shown -> MiraTheme(shown, light) {
         if (settings.kids.on) {
-          Box(Modifier.fillMaxSize().lit()) { KidsHome() }
+          Box(Modifier.fillMaxSize().fluid().lit()) { KidsHome() }
         } else if (remember(settings.lock, open) { App.app.locked() }) {
           Box(Modifier.fillMaxSize().lit()) { Locked("Mira", spacing(), null) { App.app.open.value = true } }
         } else {
@@ -121,10 +124,11 @@ class MainActivity : ComponentActivity() {
   private fun wanted(intent: Intent) {
     if (intent.getBooleanExtra(TV, false)) App.app.tv.wanted.value = true
     if (intent.getBooleanExtra(LINKS, false)) App.app.wanted.value = ""
+    if (intent.getBooleanExtra(SEARCH, false)) App.app.searching.value = true
     if (intent.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
     // Several links at once are all taken
-    if (Links.many(text).isNotEmpty()) App.app.wanted.value = text else Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
+    if (Links.many(text).isNotEmpty()) App.app.wanted.value = text else Notices.wrong(tr("There is no link in what you shared"))
   }
 
   override fun onStart() {
@@ -141,6 +145,9 @@ class MainActivity : ComponentActivity() {
   companion object {
     /** Opens the page with the links and downloads. */
     const val LINKS = "links"
+
+    /** Opens the search. */
+    const val SEARCH = "search"
     private const val TV = "tv"
 
     /** So much the sign on the first black page grows while it goes. */

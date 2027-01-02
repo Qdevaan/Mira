@@ -37,7 +37,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
-
 data class Folder(val id: Long, val name: String, val videos: List<Video>)
 
 /** The videos on the phone, as Android lists them, and up to date. */

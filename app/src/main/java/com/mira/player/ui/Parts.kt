@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -100,7 +101,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-
 
 // To press
 
@@ -314,6 +314,14 @@ private fun Goes(title: String, detail: String, icon: ImageVector?, end: String,
     val way by animateFloatAsState(if (open != true) 0f else if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f, tween(Motion.NORMAL), label = "arrow")
     Icon(Glyphs.Chevron, null, Modifier.size(Size.iconSmall).graphicsLayer { rotationZ = way }, tint = colours.faint)
   }
+}
+
+/** What one needs less often. It unfolds below its name. */
+@Composable
+fun Unfolds(title: String, icon: ImageVector? = null, detail: String = "", content: @Composable () -> Unit) {
+  var open by rememberSaveable { mutableStateOf(false) }
+  Goes(title, detail, icon, "", open) { open = !open }
+  AnimatedVisibility(open, Modifier.onCard(), enter = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle()), exit = fadeOut(tween(Motion.QUICK)) + shrinkVertically(Motion.settle())) { Column { content() } }
 }
 
 /** Does something at once, and leads nowhere. */

@@ -1,6 +1,5 @@
 package com.mira.player.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +35,6 @@ import com.mira.player.data.Video
 import com.mira.player.player.OnTv
 import com.mira.player.player.Timeline
 import com.mira.player.tr
-
-
 
 /** Which TV, and after that the remote control for it. */
 @Composable
@@ -161,7 +158,7 @@ private fun Remote(now: OnTv.Showing, onBack: () -> Unit, onHere: () -> Unit) {
         Goes(tr("Go on watching on this phone"), icon = Glyphs.Phone, onClick = onHere)
         Does(tr("Stop"), Glyphs.Close) {
           tv.stop()
-          Toast.makeText(context, tr("Mira remembers where you stopped."), Toast.LENGTH_SHORT).show()
+          Notices.say(tr("Mira remembers where you stopped."))
         }
       }
     }

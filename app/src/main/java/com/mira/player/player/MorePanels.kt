@@ -1,7 +1,6 @@
 package com.mira.player.player
 
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,6 +30,7 @@ import com.mira.player.ui.Heading
 import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Note
+import com.mira.player.ui.Notices
 import com.mira.player.ui.OnOff
 import com.mira.player.ui.OneOf
 import com.mira.player.ui.Pick
@@ -49,7 +49,6 @@ import com.mira.player.ui.onCard
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
 
 @Composable
 fun LooksPanel(player: Player) {
@@ -132,7 +131,7 @@ fun TimingPanel(player: Player) {
     if (first == null) tr("Near the beginning, move them until they fit, then tap here") else tr("They fit at {0}. Go near the end, move them until they fit again, then tap here", clock((first.at * 1000).toLong())),
   ) {
     val fine = player.fitsHere()
-    Toast.makeText(context, if (!fine) tr("That is too close to the first place") else if (first == null) tr("Now go near the end") else tr("Matched"), Toast.LENGTH_SHORT).show()
+    if (!fine) Notices.wrong(tr("That is too close to the first place")) else Notices.say(if (first == null) tr("Now go near the end") else tr("Matched"))
   }
   if (first != null) Quiet(tr("Start over"), onClick = player::forgetAnchor)
   // Those inside of a video say what they are
@@ -186,7 +185,7 @@ fun RepeatPanel(player: Player) {
             cutting = true
             player.cutClip { fine ->
               cutting = false
-              Toast.makeText(context, if (fine) tr("Saved") else tr("This kind of video can't be cut yet"), Toast.LENGTH_SHORT).show()
+              if (fine) Notices.say(tr("Saved")) else Notices.wrong(tr("This kind of video can't be cut yet"))
             }
           }
         }

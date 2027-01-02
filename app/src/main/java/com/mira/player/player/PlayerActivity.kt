@@ -62,6 +62,7 @@ import com.mira.player.tr
 import com.mira.player.ui.MiraTheme
 import com.mira.player.ui.rememberLight
 import com.mira.player.ui.rememberPalette
+import com.mira.player.ui.takes
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -72,7 +73,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-
 
 class PlayerActivity : ComponentActivity(), Frame {
   private val player get() = App.app.player
@@ -189,6 +189,8 @@ class PlayerActivity : ComponentActivity(), Frame {
     player.paused.onEach { paused ->
       if (paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }.launchIn(lifecycleScope)
+    // A film has 24 pictures a second. On a screen that shows 120, each of them can stay for five
+    player.pace.onEach { pace -> screen?.holder?.surface?.takes(pace) }.launchIn(lifecycleScope)
     player.aspect.filterNotNull().onEach { aspect ->
       if (!turnedByHand && !small) turnFor(aspect)
     }.launchIn(lifecycleScope)
@@ -229,8 +231,13 @@ class PlayerActivity : ComponentActivity(), Frame {
   }
 
   private val canvas = object : SurfaceHolder.Callback {
-    override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
+    override fun surfaceCreated(holder: SurfaceHolder) {
+      player.attach(holder.surface)
+      holder.surface.takes(player.pace.value)
+    }
+
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = player.resize(width, height)
+
     override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
   }
 

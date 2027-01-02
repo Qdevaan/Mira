@@ -33,7 +33,6 @@ import com.mira.player.ui.languageName
 import com.mira.player.ui.onCard
 import kotlin.math.roundToInt
 
-
 /** Subtitles for a video that has none: the phone listens, and writes them down. */
 @Composable
 fun HeardPanel(player: Player) {

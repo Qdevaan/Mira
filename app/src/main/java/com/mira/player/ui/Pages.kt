@@ -64,7 +64,6 @@ import com.mira.player.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 
-
 internal val SORTS get() = listOf(SortBy.NEWEST to tr("Newest first"), SortBy.NAME to tr("By name"), SortBy.LONGEST to tr("Longest first"), SortBy.LARGEST to tr("Largest first"))
 
 @Composable
@@ -206,12 +205,14 @@ private fun EpisodeRow(video: Video, seen: Seen?, upNext: Boolean, onHold: () ->
 
 /** What one can do with a video. Comes up when it is held. [onSelect] is null where one can't choose several. */
 @Composable
-internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () -> Unit, onShrink: () -> Unit, onSelect: (() -> Unit)?, onFromStart: () -> Unit) {
+internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () -> Unit, onShrink: () -> Unit, onSound: () -> Unit, onSelect: (() -> Unit)?, onFromStart: () -> Unit) {
   val context = LocalContext.current
   val delete = rememberDelete { onClose() }
   val hide = rememberHide(onClose)
   var gathering by remember { mutableStateOf(false) }
+  var renaming by remember { mutableStateOf(false) }
   if (gathering) return CollectionsOf(listOf(video), onClose)
+  if (renaming) return RenameSheet(video, onClose)
   // On the phone and not out of sight, so that it is there again the next time
   val own = !video.far && !video.hidden && video.id == null
   Sheet("", onClose) { leave ->
@@ -262,9 +263,13 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
       if (own) {
         Does(tr("Add to a collection"), Glyphs.Collection) { gathering = true }
         Does(tr("Make it private"), Glyphs.Finger) { hide(listOf(video)) }
-        Does(tr("Make it smaller"), Glyphs.Shrink) { leave { onClose(); onShrink() } }
-        Does(tr("Send to another phone"), Glyphs.Phone) { leave { onClose(); onSend() } }
+        Does(tr("Rename"), Glyphs.Edit) { renaming = true }
         if (onSelect != null) Does(tr("Select more"), Glyphs.Done) { leave { onClose(); onSelect() } }
+        Unfolds(tr("Convert and send"), Glyphs.Phone) {
+          Does(tr("Make it smaller"), Glyphs.Shrink) { leave { onClose(); onShrink() } }
+          Does(tr("Save only the sound"), Glyphs.Music) { leave { onClose(); onSound() } }
+          Does(tr("Send to another phone"), Glyphs.Phone) { leave { onClose(); onSend() } }
+        }
       }
       if (video.hidden) Does(tr("Move back to its folder"), Glyphs.Folder) {
         App.app.vault.giveBack(video)

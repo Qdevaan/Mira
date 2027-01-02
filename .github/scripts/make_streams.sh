@@ -49,6 +49,30 @@ done
   echo '#EXT-X-ENDLIST'
 } > "$to/films/break/index.m3u8"
 
+# One of each other kind
+mkdir -p "$to/files"
+make -f lavfi -i 'sine=f=330:d=12' -c:a libmp3lame "$to/files/seagulls.mp3"
+make -f lavfi -i 'testsrc2=s=1200x800' -frames:v 1 "$to/files/harbour.jpg"
+python3 - "$to/files" <<'PY'
+import sys, zipfile
+folder = sys.argv[1]
+with zipfile.ZipFile(folder + '/charts.zip', 'w') as zip:
+    for month in ('May', 'June'): zip.writestr(month + '.txt', 'High water at noon\n' * 400)
+# A PDF with one page, and words on it
+words = b'BT /F1 48 Tf 60 700 Td (Guide to the tides) Tj 0 -60 Td /F1 24 Tf (High water, low water, and why) Tj ET'
+parts = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+         b'<< /Length %d >>\nstream\n%s\nendstream' % (len(words), words), b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+out, places = bytearray(b'%PDF-1.4\n'), []
+for n, part in enumerate(parts, 1):
+    places.append(len(out))
+    out += b'%d 0 obj\n%s\nendobj\n' % (n, part)
+start = len(out)
+out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(parts) + 1) + b''.join(b'%010d 00000 n \n' % at for at in places)
+out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(parts) + 1, start)
+open(folder + '/Guide to the tides.pdf', 'wb').write(out)
+PY
+
 printf '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nbreak/a-0.ts\n' > "$to/films/live.m3u8"
 printf '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:4,\nbreak/a-0.ts\n#EXT-X-ENDLIST\n' > "$to/films/locked.m3u8"
 echo '<html><body>A page</body></html>' > "$to/page.html"

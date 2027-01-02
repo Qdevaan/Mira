@@ -3,7 +3,6 @@ package com.mira.player.ui
 import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -49,9 +48,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-
-
 
 /** The groups of settings, each on a page of its own. */
 enum class Part(private val named: String, val icon: ImageVector) {
@@ -180,8 +176,6 @@ fun SettingsPart(part: Part, onPlaces: () -> Unit, onKids: () -> Unit, onBack: (
 
 private fun change(how: (Settings) -> Settings) = App.app.settings.change(how)
 
-private fun tell(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-
 /** Dark or light, and which colour: on one card, because one tries them out together. */
 @Composable
 private fun LookCard() {
@@ -274,7 +268,7 @@ private fun LibrarySettings(onPlaces: () -> Unit, onKids: () -> Unit) {
 /** Without a lock of its own, the phone has nothing to ask for. */
 internal fun mayLock(context: Context): Boolean {
   val secure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
-  if (!secure) tell(context, tr("Your phone needs a screen lock first, such as a PIN or a fingerprint"))
+  if (!secure) Notices.wrong(tr("Your phone needs a screen lock first, such as a PIN or a fingerprint"))
   return secure
 }
 
@@ -324,7 +318,7 @@ private fun LoadingSettings() {
   Heading(tr("Web pages"))
   Does(tr("Sign out of web pages"), Glyphs.Globe) {
     Browser.forget()
-    tell(context, tr("Signed out of all pages"))
+    Notices.say(tr("Signed out of all pages"))
   }
   Note(tr("If you sign in to a page under “Downloads”, only that page knows. It is remembered on this phone, and never in a backup."))
 }
@@ -369,14 +363,14 @@ private fun BackupSettings() {
   val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
     if (to != null) scope.launch {
       val fine = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(App.app.backup().text().toByteArray()) } }.isSuccess }
-      tell(context, if (fine) tr("Backup saved") else tr("The backup can't be saved there"))
+      if (fine) Notices.say(tr("Backup saved")) else Notices.wrong(tr("The backup can't be saved there"))
     }
   }
   val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
     if (from != null) scope.launch {
       val old = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { Backup.read(it.readBytes().decodeToString()) } }.getOrNull() }
       if (old != null) App.app.bringBack(old)
-      tell(context, if (old != null) tr("Backup restored") else tr("This isn't a Mira backup"))
+      if (old != null) Notices.say(tr("Backup restored")) else Notices.wrong(tr("This isn't a Mira backup"))
     }
   }
   Goes(tr("Save a backup"), tr("Positions, bookmarks, collections and settings, but not the videos"), Glyphs.Backup) { save.launch("Mira backup.json") }

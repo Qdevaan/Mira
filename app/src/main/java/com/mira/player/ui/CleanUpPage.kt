@@ -69,7 +69,8 @@ fun CleanUpPage(videos: List<Video>, seen: Map<String, Seen>, onBack: () -> Unit
     }
   }
   val going = videos.filter { it.address in picked }
-  val delete = rememberDelete { gone -> if (gone) picked = emptySet() }
+  // One is here for the room, and that only comes once they are gone
+  val delete = rememberDelete(forGood = true) { gone -> if (gone) picked = emptySet() }
 
   Box(Modifier.fillMaxSize()) {
     Rows(title = tr("Clean up"), onBack = onBack) {

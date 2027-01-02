@@ -4,11 +4,9 @@ import android.app.Activity
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +15,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
+import com.mira.player.data.Bin
+import com.mira.player.data.Library
 import com.mira.player.data.Video
 import com.mira.player.tr
 import com.mira.player.trn
@@ -25,16 +25,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Deletes videos for good, but never without asking. [onDone] is told whether they went. */
+/**
+ * Throws videos away. Where the phone has a bin they go there, and one tap brings them back. What goes [forGood], and what can't go there, never
+ * goes without a question. [onDone] is told whether they went.
+ */
 @Composable
-fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
+fun rememberDelete(forGood: Boolean = false, onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var asking by remember { mutableStateOf<List<Video>?>(null) }
-  // Since Android 11 the phone itself asks
+  var going by remember { mutableStateOf(emptyList<Video>()) }
+  val bin = Bin.THERE && !forGood
+
+  // Android's own question
   val system = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+    val gone = it.resultCode == Activity.RESULT_OK
+    if (gone) {
+      stopIfPlaying(going)
+      if (bin) Notices.say(inBin(going.size), Glyphs.Delete)
+    }
     App.app.library.refresh()
-    onDone(it.resultCode == Activity.RESULT_OK)
+    onDone(gone)
   }
 
   asking?.let { videos ->
@@ -49,6 +60,7 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
       {
         asking = null
         scope.launch {
+          stopIfPlaying(videos)
           val left = withContext(Dispatchers.IO) {
             videos.count { video ->
               runCatching { if (video.hidden) App.app.vault.delete(video) else if (video.loose) File(video.path!!).delete() else context.contentResolver.delete(video.uri, null, null) > 0 }.getOrDefault(false).not()
@@ -59,7 +71,7 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
           if (loose.isNotEmpty()) MediaScannerConnection.scanFile(context, loose.toTypedArray(), null) { _, _ -> App.app.library.refresh() }
           App.app.library.refresh()
           App.app.vault.refresh()
-          if (left > 0) Toast.makeText(context, trn(left, "One video can’t be deleted. Android doesn’t let Mira change this folder.", "{0} videos can’t be deleted. Android doesn’t let Mira change this folder."), Toast.LENGTH_LONG).show()
+          if (left > 0) Notices.wrong(trn(left, "One video can’t be deleted. Android doesn’t let Mira change this folder.", "{0} videos can’t be deleted. Android doesn’t let Mira change this folder."))
           onDone(left == 0)
         }
       },
@@ -67,14 +79,36 @@ fun rememberDelete(onDone: (Boolean) -> Unit): (List<Video>) -> Unit {
     ) { Quoted(if (one) tr("“{0}” is removed from the phone for good.", videos[0].title) else tr("They are removed from the phone for good.")) }
   }
 
+  fun ask(videos: List<Video>) {
+    if (Build.VERSION.SDK_INT < 30) return
+    going = videos
+    val addresses = videos.map { it.uri }
+    val request = if (bin) MediaStore.createTrashRequest(context.contentResolver, addresses, true) else MediaStore.createDeleteRequest(context.contentResolver, addresses)
+    system.launch(IntentSenderRequest.Builder(request.intentSender).build())
+  }
+
   return { videos ->
-    if (videos.isNotEmpty()) {
-      if (Build.VERSION.SDK_INT >= 30 && videos.none { it.hidden || it.loose }) {
-        val request = MediaStore.createDeleteRequest(context.contentResolver, videos.map { it.uri })
-        system.launch(IntentSenderRequest.Builder(request.intentSender).build())
-      } else {
-        asking = videos
+    when {
+      videos.isEmpty() -> Unit
+      Build.VERSION.SDK_INT < 30 || videos.any { it.hidden || it.loose } -> asking = videos
+      // Nothing is lost by it, so there is nothing to ask
+      bin && Library.mayReadAllFiles() -> scope.launch {
+        stopIfPlaying(videos)
+        val gone = withContext(Dispatchers.IO) { App.app.bin.move(videos, into = true) }
+        App.app.library.refresh()
+        if (gone.isNotEmpty()) Notices.say(inBin(gone.size), Glyphs.Delete, tr("Undo")) { App.app.bin.giveBack(gone) }
+        val left = videos - gone.toSet()
+        if (left.isEmpty()) onDone(true) else ask(left)
       }
+      else -> ask(videos)
     }
   }
+}
+
+internal fun inBin(count: Int): String = trn(count, "In the bin for 30 days", "{0} videos are in the bin for 30 days")
+
+/** A file that goes can't go on playing. */
+private fun stopIfPlaying(videos: List<Video>) {
+  val player = App.app.running.value ?: return
+  if (videos.any { it.address == player.video.value?.address }) player.stop()
 }

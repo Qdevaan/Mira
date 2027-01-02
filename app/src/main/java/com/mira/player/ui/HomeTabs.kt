@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
+import com.mira.player.data.Bin
 import com.mira.player.data.Folder
 import com.mira.player.data.Library
 import com.mira.player.data.Places
@@ -512,6 +513,7 @@ private fun Folders(shelves: Shelves, state: LazyGridState, go: Go) = BoxWithCon
         Goes(tr("Videos on your PC"), tr("Over Wi-Fi, without copying them"), Glyphs.Wifi, onClick = go::pcs)
         Goes(tr("Choose folders"), chosen(shelves.folders, settings.places), Glyphs.Folder, onClick = go::places)
         Goes(tr("Clean up"), tr("Watched, duplicate and very large videos"), Glyphs.Clean, onClick = go::cleanUp)
+        if (Bin.THERE) Goes(tr("Bin"), tr("What you deleted in the last 30 days"), Glyphs.Delete, onClick = go::bin)
         if (settings.tipFiles && !all && !some) {
           Goes(tr("Is a video missing?"), tr("Android keeps hidden folders and rare types from Mira until you allow it"), Glyphs.Info) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
         }
