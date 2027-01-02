@@ -183,6 +183,7 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   // The videos one has chosen, by their keys. Null while one doesn't choose
   var chosen by remember { mutableStateOf<Set<String>?>(null) }
   val live = playing()
+  val floating by App.app.floating.collectAsStateWithLifecycle()
   val wanted by App.app.wanted.collectAsStateWithLifecycle()
   val ways = remember { SeekableTransitionState(trail) }
   val scope = rememberCoroutineScope()
@@ -301,7 +302,8 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
   // Not on pages where one does something else, or that nobody else should see
   val busy = page.startsWith(BROWSE) || page == PLACES || page == KIDS || page == SEARCH || page.startsWith(SETTINGS) || page.startsWith(SEND) || page.startsWith(SHRINK)
   val asks = allowed != Allowed.YES && page == HOME && here != Tab.DOWNLOADS
-  val bar = live?.takeIf { showing == null && page != TV && !typing && !busy && chosen == null }
+  // The small window is the same and more
+  val bar = live?.takeIf { !floating && showing == null && page != TV && !typing && !busy && chosen == null }
   val tabbed = keepsDock(page) && !typing && !asks && chosen == null
   val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val unlocked by App.app.unlocked.collectAsStateWithLifecycle()

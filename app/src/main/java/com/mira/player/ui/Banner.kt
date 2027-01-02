@@ -19,8 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +68,9 @@ internal class Banner(private val state: LazyGridState, private val high: Int, p
   /** Whether the buttons at the top do. */
   val underBar: Boolean get() = if (dark) left > 0.5f else up < high - (clock + top) / 2
 
+  /** The shade it throws on a light page. */
+  fun DrawScope.hangs(ink: Color) = shade(Shades.hero, ink, Offset(0f, -up.toFloat()), Area(size.width, high.toFloat()), Corner.sheet.toPx())
+
   /** How far its words have gone up under what stays at the top, as [Bar] wants to know it. */
   val gone: Float get() = up - words + top + soft
 }
@@ -83,7 +90,10 @@ internal fun rememberBanner(state: LazyGridState, high: Dp, bar: Dp = Dp.Hairlin
 private const val SLOWER = 0.3f
 
 @Composable
-internal fun Modifier.leavesAbove(banner: Banner): Modifier = leavesAbove({ banner.from }, { banner.covers }) { banner.top.toFloat() }
+internal fun Modifier.leavesAbove(banner: Banner): Modifier {
+  val palette = colours
+  return leavesAbove({ banner.from }, { banner.covers }, { if (!palette.dark) with(banner) { hangs(palette.drop) } }) { banner.top.toFloat() }
+}
 
 /** How the picture ends: on a dark page it turns into the light of the page, and on a light one it hangs over it with round corners. */
 @Composable

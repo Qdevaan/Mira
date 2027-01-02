@@ -53,13 +53,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.mira.player.Anew
 import com.mira.player.App
 import com.mira.player.R
 import com.mira.player.data.Library
 import com.mira.player.data.Links
 import com.mira.player.data.Turning
 import com.mira.player.tr
+import com.mira.player.ui.Glyphs
 import com.mira.player.ui.MiraTheme
+import com.mira.player.ui.Notices
 import com.mira.player.ui.rememberLight
 import com.mira.player.ui.rememberPalette
 import com.mira.player.ui.takes
@@ -78,8 +81,13 @@ class PlayerActivity : ComponentActivity(), Frame {
   private val player get() = App.app.player
   private val sound by lazy { getSystemService(AudioManager::class.java) }
 
-  override var small by mutableStateOf(false)
-    private set
+  private var smallNow by mutableStateOf(false)
+  override var small: Boolean
+    get() = smallNow
+    private set(value) {
+      smallNow = value
+      App.app.floating.value = value
+    }
 
   private var brightnessNow by mutableFloatStateOf(0.5f)
   override var brightness: Float
@@ -148,6 +156,13 @@ class PlayerActivity : ComponentActivity(), Frame {
     // Not again when Android makes the screen anew
     if (savedInstanceState == null) open(intent)
     if (player.video.value == null) return finish()
+    if (savedInstanceState == null && intent.getBooleanExtra(ANEW, false) && App.app.seen.now[player.video.value?.key]?.soft == true) {
+      Notices.say(tr("Your phone's video chip got stuck with this video. It now plays without it."), Glyphs.Info)
+    }
+    lifecycleScope.launch {
+      val silence = player.silence.filterNotNull().first()
+      if (small) Anew.end() else if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) Anew.begin(App.app, silence.on)
+    }
     // Children only see what was chosen for them, and only as long as there is time
     lifecycleScope.launch {
       combine(App.app.settings.flow, App.app.watchedOver.leftMs, player.video) { settings, left, video -> settings.kids.on && (left == 0L || video?.let(settings.kids::may) != true) }.first { it }
@@ -322,6 +337,12 @@ class PlayerActivity : ComponentActivity(), Frame {
     if (!isInPictureInPictureMode && !turnedByHand) player.aspect.value?.let(::turnFor)
   }
 
+  /** Whoever is quicker than the animations of Android isn't always told that this is the small window. Nothing else on a phone is as small. */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    small = isInPictureInPictureMode || (newConfig.screenWidthDp < 320 && newConfig.screenHeightDp < 200)
+  }
+
   private fun hideBars() {
     WindowCompat.getInsetsController(window, window.decorView).apply {
       systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -363,6 +384,7 @@ class PlayerActivity : ComponentActivity(), Frame {
   }
 
   override fun onDestroy() {
+    if (small) small = false
     if (listening) unregisterReceiver(floatingPressed)
     if (isFinishing) leave()
     super.onDestroy()
@@ -402,8 +424,11 @@ class PlayerActivity : ComponentActivity(), Frame {
     return true
   }
 
-  private companion object {
-    const val ACTION = "com.mira.player.FLOATING"
-    const val DOES = "does"
+  companion object {
+    private const val ACTION = "com.mira.player.FLOATING"
+    private const val DOES = "does"
+
+    /** All of the app had to begin anew for this video. */
+    const val ANEW = "anew"
   }
 }

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -144,14 +143,14 @@ fun PanelHost(open: Panel?, onClose: () -> Unit, onBack: (() -> Unit)?, behind: 
     if (open != null) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
     AnimatedVisibility(
       open != null,
-      Modifier.align(if (lying) Alignment.CenterEnd else Alignment.BottomCenter),
+      Modifier.align(if (lying) Alignment.BottomEnd else Alignment.BottomCenter),
       enter = if (lying) slideInHorizontally(Motion.settle()) { it } + fadeIn(tween(Motion.QUICK)) else slideInVertically(Motion.settle()) { it },
       exit = if (lying) slideOutHorizontally(tween(Motion.NORMAL)) { it } + fadeOut(tween(Motion.NORMAL)) else slideOutVertically(tween(Motion.NORMAL)) { it },
     ) {
       Column(
         (if (lying) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(Space.m) else Modifier)
           .graphicsLayer { if (lying) translationX = pushed.value else translationY = pushed.value }
-          .then(if (lying) Modifier.fillMaxHeight().width(Sizes.panel).pane(Over.panel, Radius.panel, Corner.sheet) else Modifier.widthIn(max = Sizes.sheet).fillMaxWidth().heightIn(max = most).risen(Over.panel))
+          .then(if (lying) Modifier.width(Sizes.panel).pane(Over.panel, Radius.panel, Corner.sheet) else Modifier.widthIn(max = Sizes.sheet).fillMaxWidth().heightIn(max = most).risen(Over.panel))
           // Not through to the video
           .pointerInput(Unit) { detectTapGestures { } },
       ) {

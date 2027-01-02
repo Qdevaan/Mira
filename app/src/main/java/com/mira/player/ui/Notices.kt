@@ -59,6 +59,9 @@ object Notices {
 private const val BRIEF_MS = 3_000L
 private const val LONGER_MS = 6_000L
 
+/** For each letter, so that there is time to read all of it. */
+private const val READING_MS = 60L
+
 /** Where they come up, and what they stand on: glass on a page, and something darker on a video. They go by themselves, or with a pull. */
 @Composable
 internal fun NoticePlace(modifier: Modifier, ground: @Composable () -> Modifier) {
@@ -66,7 +69,7 @@ internal fun NoticePlace(modifier: Modifier, ground: @Composable () -> Modifier)
   val helped = LocalAccessibilityManager.current
   LaunchedEffect(notice) {
     val one = notice ?: return@LaunchedEffect
-    val usual = if (one.action != null) LONGER_MS else BRIEF_MS
+    val usual = maxOf(if (one.action != null) LONGER_MS else BRIEF_MS, one.text.length * READING_MS)
     delay(helped?.calculateRecommendedTimeoutMillis(usual, containsIcons = true, containsText = true, containsControls = one.action != null) ?: usual)
     Notices.forget(one)
   }

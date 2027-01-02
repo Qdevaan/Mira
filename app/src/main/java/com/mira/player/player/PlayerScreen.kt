@@ -567,15 +567,13 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (trouble != null) Ground() else if (blind && !paged) video?.let { OnlyHeard(it, !showing && !seeking) }
 
       // On a page the light of the film is all around the picture. Else the video gets a little darker where the buttons are
-      AnimatedVisibility((showing || seeking) && trouble == null, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Fade.video)) }
+      AnimatedVisibility((showing || seeking || (paged && panel != null)) && trouble == null, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Fade.video)) }
 
       // What belongs onto the picture stays there, wherever that is
-      Box(if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()) {
+      val onPicture = if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()
+      Box(onPicture) {
         if (paged && blind) video?.let { Still(it, Modifier.fillMaxSize(), cut = Cut.FULL, corner = Dp.Hairline) }
         if (waiting || (!started && trouble == null)) Waiting(video, Modifier.align(Alignment.Center).then(if (paged) Modifier else Modifier.offset(up)))
-        if (soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended && !signed) {
-          OnlySound(Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.keepsClear(Space.l).padding(top = told))) { player.setSoundOnly(false) }
-        }
         Signs({ sign }, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack, paged)
       }
 
@@ -590,6 +588,11 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         showing && (paged || !seeking), Modifier.align(Alignment.TopCenter),
         enter = appear + slideInVertically(tween(Motion.NORMAL)) { -it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { -it / 2 },
       ) { TopRow(stands, video.takeIf { trouble == null }, doings.float.takeIf { trouble == null }, settings.clock, settings.kids.on, frame::close, doings.rotate) }
+
+      // In the same line, and above it, as that keeps every touch to itself
+      if (soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended && !signed) {
+        Box(onPicture) { OnlySound(Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.keepsClear(Space.l).padding(top = told))) { player.setSoundOnly(false) } }
+      }
 
       val goings = Goings(
         paused, ended, loaded, settings.skipSeconds, player.previous?.let { { player.playPrevious() } }, player.next?.let { { player.playNext() } }, player.previous != null || player.next != null,
@@ -673,7 +676,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
       if (previews) PreviewCard(player.preview, seeking && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f), { target ?: 0L }, duration, { line }, if (stands) Space.l else Space.xl, { if (chapters.size > 1) target?.let { Chapter.at(chapters, it)?.title } else null })
 
       val notice by Notices.now.collectAsState()
-      if (showing && larger && !fills && !seeking && !signed && notice == null) {
+      if (showing && larger && !fills && !soundOnly && !seeking && !signed && notice == null) {
         Brief(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = told), { zoomTo(1f) }) {
           Icon(Glyphs.Shrink, null, Modifier.size(Size.icon), tint = Over.text)
           Text(tr("Show the whole picture"), color = Over.text, style = Type.label.strong)

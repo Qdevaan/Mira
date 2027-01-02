@@ -119,7 +119,7 @@ internal fun rate(bytes: Long): String = held(if (bytes >= 1_000_000) String.for
 private fun left(now: Downloads.Now): String? {
   if (now.speed < 1_000 || now.size <= now.held) return null
   val seconds = (now.size - now.held) / now.speed
-  return if (seconds < 90) tr("{0} s left", seconds + 1) else if (seconds < 5_400) tr("{0} min left", seconds / 60 + 1) else tr("{0} h left", seconds / 3_600 + 1)
+  return if (seconds < 90) tr("{0} s left", seconds + 1) else if (seconds < 5_400) minutesLeft((seconds / 60 + 1).toInt()) else hoursLeft((seconds / 3_600 + 1).toInt())
 }
 
 /** "Today, 02:00". */

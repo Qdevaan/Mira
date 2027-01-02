@@ -10,7 +10,7 @@ on:
     inputs:
       parts:
         description: What to try on the phone, as a list. "pc-2" is "pc" once more, "screens-16" is "screens" on Android 16, and "show" takes pictures with real films
-        default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress"]'
+        default: '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress", "rescue"]'
       pin:
         description: Write down the checksum of every library anew, after one was changed
         type: boolean
@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress"]') }}
+        part: ${{ fromJSON(inputs.parts || '["formats", "screens", "extras", "more", "learn", "pc", "hdr", "posters", "look", "many", "load", "packed", "words", "update", "codecs", "heard", "pages", "rest", "files", "stress", "rescue"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

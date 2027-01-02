@@ -193,7 +193,7 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
     val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     HorizontalPager(state, Modifier.toTheEdges().fillMaxWidth().height(picture).melts(banner), key = { films.getOrNull(it)?.address ?: it }, beyondViewportPageCount = 1) { n ->
       val film = films.getOrNull(n) ?: return@HorizontalPager
-      OnPage(state, n) {
+      OnPage(state, n, over = true) {
         Box(
           Modifier.fillMaxSize().graphicsLayer {
             // They lie on each other, and the upper one goes away or comes

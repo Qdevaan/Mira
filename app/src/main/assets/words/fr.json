@@ -50,8 +50,8 @@
 "Waits for Wi-Fi": "Attend le Wi-Fi",
 "You aren't on Wi-Fi": "Vous n’êtes pas en Wi-Fi",
 "about {0}": "environ {0}",
-"{0} h left": "encore {0} h",
-"{0} min left": "encore {0} min",
+"{0} h left": "encore 1 h | encore {0} h",
+"{0} min left": "encore 1 min | encore {0} min",
 "{0} of about {1}": "{0} sur environ {1}",
 "{0} of {1}": "{0} sur {1}",
 "The video is there, but not the subtitles. You can look for them while you watch it.": "La vidéo est là, mais pas les sous-titres. Vous pourrez les chercher en la regardant.",
@@ -822,7 +822,7 @@
 "Hand over the phone without a worry: only the folders you choose, no settings, and an end after the time you set. Only your fingerprint or PIN ends it.": "Prêtez le téléphone sans souci : seulement les dossiers que vous choisissez, pas de réglages, et une fin après le temps fixé. Seuls votre empreinte ou votre code PIN y mettent fin.",
 "Time a day": "Temps par jour",
 "{0} min": "{0} min",
-"{0} h": "{0} h",
+"{0} h": "1 h | {0} h",
 "No limit": "Sans limite",
 "Folders for children": "Dossiers pour les enfants",
 "Start kids mode": "Démarrer le mode enfant",
@@ -1018,5 +1018,6 @@
 "Connect it to the same Wi-Fi as your TV.": "Connectez-le au même Wi-Fi que votre téléviseur.",
 "Download started": "Téléchargement lancé",
 "{0}: {1}": "{0} : {1}",
-"{0} s": "{0} s"
+"{0} s": "{0} s",
+"Your phone's video chip got stuck with this video. It now plays without it.": "La puce vidéo de votre téléphone s’est bloquée sur cette vidéo, qui est maintenant lue sans elle."
 }

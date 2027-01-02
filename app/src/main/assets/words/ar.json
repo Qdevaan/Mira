@@ -50,8 +50,8 @@
 "Waits for Wi-Fi": "ينتظر Wi-Fi",
 "You aren't on Wi-Fi": "لست متصلًا بشبكة Wi-Fi",
 "about {0}": "نحو {0}",
-"{0} h left": "بقي {0} س",
-"{0} min left": "بقي {0} د",
+"{0} h left": "بقي {0} س | بقي {0} س | بقي {0} س | بقي {0} س | بقي {0} س | بقي {0} س",
+"{0} min left": "بقي {0} د | بقي {0} د | بقي {0} د | بقي {0} د | بقي {0} د | بقي {0} د",
 "{0} of about {1}": "{0} من نحو {1}",
 "{0} of {1}": "{0} من {1}",
 "The video is there, but not the subtitles. You can look for them while you watch it.": "الفيديو جاهز، لكن بلا ترجمة. يمكنك البحث عنها أثناء المشاهدة.",
@@ -822,7 +822,7 @@
 "Hand over the phone without a worry: only the folders you choose, no settings, and an end after the time you set. Only your fingerprint or PIN ends it.": "أعطِ الهاتف دون قلق: فقط المجلدات التي تختارها، بلا إعدادات، وينتهي بعد الوقت الذي تحدده. لا ينهيه إلا بصمتك أو رمز PIN.",
 "Time a day": "الوقت في اليوم",
 "{0} min": "{0} د",
-"{0} h": "{0} س",
+"{0} h": "{0} س | {0} س | {0} س | {0} س | {0} س | {0} س",
 "No limit": "بلا حد",
 "Folders for children": "مجلدات للأطفال",
 "Start kids mode": "بدء وضع الأطفال",
@@ -1018,5 +1018,6 @@
 "Connect it to the same Wi-Fi as your TV.": "صِله بشبكة Wi-Fi نفسها التي يتصل بها تلفازك.",
 "Download started": "بدأ التنزيل",
 "{0}: {1}": "{0}: {1}",
-"{0} s": "{0} ث"
+"{0} s": "{0} ث",
+"Your phone's video chip got stuck with this video. It now plays without it.": "علقت شريحة الفيديو في هاتفك مع هذا الفيديو. وهو يعمل الآن من دونها."
 }

@@ -267,7 +267,7 @@ internal fun Options(video: Video, seen: Seen?, onClose: () -> Unit, onSend: () 
       }
       if (settings.posters && Posters.isFilm(video)) {
         val key = Posters.keyOf(video)
-        known[key]?.takeIf { it.text.isNotEmpty() }?.let { poster -> AboutIt(poster, { App.app.posters.wrong(key) }, Modifier.padding(horizontal = Space.l)) }
+        known[key]?.takeIf { it.text.isNotEmpty() }?.let { poster -> AboutIt(poster, { App.app.posters.wrong(key) }, Modifier.padding(horizontal = Space.l).padding(top = Space.s)) }
       }
       Does(tr("Play from the start"), Glyphs.Replay) { leave { onClose(); onFromStart() } }
       val done = seen?.done == true

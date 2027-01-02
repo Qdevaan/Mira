@@ -276,11 +276,14 @@ private fun HoldWords(text: String, icon: ImageVector?, ink: Color, modifier: Mo
 
 /**
  * One of the pages that stand side by side. The keys of a keyboard only lead into the one that is shown. The others are there already, but whoever
- * got into one of them would take the whole row along, or be on something nobody sees.
+ * got into one of them would take the whole row along, or be on something nobody sees. Nothing of a page reaches the one beside it, not even a
+ * shade, unless they are to lie [over] each other.
  */
 @Composable
-fun OnPage(state: PagerState, n: Int, content: @Composable () -> Unit) =
-  Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (state.currentPage != n) cancelFocusChange() } }.focusGroup()) { content() }
+fun OnPage(state: PagerState, n: Int, over: Boolean = false, content: @Composable () -> Unit) {
+  val alone = if (over) Modifier else Modifier.drawWithContent { clipRect { this@drawWithContent.drawContent() } }
+  Box(Modifier.fillMaxSize().then(alone).focusProperties { onEnter = { if (state.currentPage != n) cancelFocusChange() } }.focusGroup()) { content() }
+}
 
 // From one thing to the next
 

@@ -35,6 +35,8 @@ data class Seen(
   val secondSubtitles: String? = null,
   /** So that the next time it is shown as such from the first picture on. */
   val hdr: Boolean = false,
+  /** The phone's video chip got so stuck with it that nothing went on any more. Since then it is left out. */
+  val soft: Boolean = false,
 ) {
   val part: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
@@ -230,15 +232,21 @@ class Kept<T>(private val file: File, private val serializer: KSerializer<T>, pr
   val flow: StateFlow<T> = value.asStateFlow()
   val now: T get() = value.value
 
-  private val toWrite = Channel<T>(Channel.CONFLATED)
+  private val changed = Channel<Unit>(Channel.CONFLATED)
 
   init {
-    scope.launch { for (latest in toWrite) write(latest) }
+    scope.launch { for (now in changed) write() }
   }
 
   fun change(how: (T) -> T) {
     value.update(how)
-    toWrite.trySend(value.value)
+    changed.trySend(Unit)
+  }
+
+  /** It is written down once this is done. Only for the last moment before the app ends, and not on the main thread otherwise. */
+  fun keep(how: (T) -> T) {
+    value.update(how)
+    write()
   }
 
   private fun read(): T {
@@ -250,10 +258,12 @@ class Kept<T>(private val file: File, private val serializer: KSerializer<T>, pr
     }
   }
 
-  private fun write(latest: T) {
+  /** Always what it is now, so that nothing older can end up over it. */
+  @Synchronized
+  private fun write() {
     runCatching {
       val new = File(file.path + ".new")
-      new.writeText(JSON.encodeToString(serializer, latest))
+      new.writeText(JSON.encodeToString(serializer, value.value))
       if (!new.renameTo(file)) {
         file.delete()
         new.renameTo(file)

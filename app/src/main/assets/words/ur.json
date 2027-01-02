@@ -50,8 +50,8 @@
 "Waits for Wi-Fi": "وائی فائی کا انتظار ہے",
 "You aren't on Wi-Fi": "آپ وائی فائی پر نہیں ہیں",
 "about {0}": "تقریباً {0}",
-"{0} h left": "{0} گھنٹے باقی",
-"{0} min left": "{0} منٹ باقی",
+"{0} h left": "1 گھنٹہ باقی | {0} گھنٹے باقی",
+"{0} min left": "1 منٹ باقی | {0} منٹ باقی",
 "{0} of about {1}": "تقریباً {1} میں سے {0}",
 "{0} of {1}": "{1} میں سے {0}",
 "The video is there, but not the subtitles. You can look for them while you watch it.": "ویڈیو آ گئی ہے، مگر سب ٹائٹل نہیں۔ دیکھتے ہوئے انہیں تلاش کر سکتے ہیں۔",
@@ -822,7 +822,7 @@
 "Hand over the phone without a worry: only the folders you choose, no settings, and an end after the time you set. Only your fingerprint or PIN ends it.": "بے فکر ہو کر فون دیں: صرف آپ کے چنے ہوئے فولڈر، کوئی ترتیبات نہیں، اور مقررہ وقت کے بعد بند۔ اسے صرف آپ کا فنگر پرنٹ یا PIN ختم کرتا ہے۔",
 "Time a day": "روزانہ کا وقت",
 "{0} min": "{0} منٹ",
-"{0} h": "{0} گھنٹہ",
+"{0} h": "1 گھنٹہ | {0} گھنٹے",
 "No limit": "کوئی حد نہیں",
 "Folders for children": "بچوں کے فولڈر",
 "Start kids mode": "بچوں کا موڈ شروع کریں",
@@ -1018,5 +1018,6 @@
 "Connect it to the same Wi-Fi as your TV.": "اسے اسی وائی فائی سے جوڑیں جس سے آپ کا ٹی وی جڑا ہے۔",
 "Download started": "ڈاؤن لوڈ شروع ہو گیا",
 "{0}: {1}": "{0}: {1}",
-"{0} s": "{0} سیکنڈ"
+"{0} s": "{0} سیکنڈ",
+"Your phone's video chip got stuck with this video. It now plays without it.": "آپ کے فون کی ویڈیو چپ اس ویڈیو پر اٹک گئی۔ اب یہ اس کے بغیر چل رہی ہے۔"
 }

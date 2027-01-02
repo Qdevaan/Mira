@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import com.mira.player.Anew
 import com.mira.player.App
 import com.mira.player.data.Comfort
 import com.mira.player.data.Decoding
@@ -29,6 +30,7 @@ import com.mira.player.data.Shown
 import com.mira.player.data.Shows
 import com.mira.player.data.Skip
 import com.mira.player.data.Skips
+import com.mira.player.data.Spot
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.data.with
@@ -83,17 +85,26 @@ class Player(private val app: App) {
    * the screen. If the screen waited for it as well, both would wait forever.
    */
   private val engine = Executors.newSingleThreadExecutor { Thread(it, "engine") }
+  private val line = engine.asCoroutineDispatcher()
+  private val pulse = Pulse(scope, simple = { mpv.getPropertyInt("pid") }, onSilence = ::onSilence)
 
   private fun ask(what: MPV.() -> Unit) {
+    pulse.asked()
     engine.execute {
-      busySince = SystemClock.elapsedRealtime()
       runCatching { mpv.what() }.onFailure { Log.w(TAG, "the engine was asked in vain", it) }
-      busySince = 0
+      pulse.answered()
     }
   }
 
-  /** Since when the engine owes an answer. */
-  @Volatile private var busySince = 0L
+  /** The same, for what one waits for. */
+  private suspend fun <T> answer(what: MPV.() -> T): T {
+    pulse.asked()
+    return try {
+      withContext(line) { mpv.what() }
+    } finally {
+      pulse.answered()
+    }
+  }
 
   init {
     Utils.copyAssets(app)
@@ -270,7 +281,23 @@ class Player(private val app: App) {
   /** Where one wants to be, for when the way there has to be tried again. */
   @Volatile private var goingToMs = 0L
   private var chipWatch: Job? = null
-  private var chipGaveUp = false
+
+  /** Software does all of this video, whatever the chip could do. */
+  @Volatile private var chipGaveUp = false
+
+  /** What the engine was given last, and where it was to begin. Once it hangs, that may be another one than [video]. */
+  private class Given(val video: Video, val fromMs: Long, @Volatile var started: Boolean = false)
+
+  @Volatile private var given: Given? = null
+
+  /** The engine hangs for good. What one wanted to see can only go [on] after all of the app has begun anew. */
+  class Silence(val on: Video?)
+
+  private val _silence = MutableStateFlow<Silence?>(null)
+  val silence: StateFlow<Silence?> = _silence.asStateFlow()
+
+  /** The same of the second one, which makes the small pictures. The video goes on without them. */
+  private val blind = MutableStateFlow(false)
 
   /** The picture comes back after one only listened. */
   private var returning = false
@@ -356,7 +383,11 @@ class Player(private val app: App) {
   /** Whether the sound goes through the air. */
   val bluetooth: StateFlow<Boolean> = app.bluetooth().stateIn(scope, SharingStarted.Eagerly, false)
 
-  val preview = Preview(app, mpv)
+  val preview = Preview(app, mpv) { video ->
+    Log.e(TAG, "the engine for the small pictures hangs with ${video?.named}")
+    if (video != null) app.seen.change { all -> all.with(video.key, (all[video.key] ?: Seen(durationMs = video.durationMs)).copy(soft = true)) }
+    blind.value = true
+  }
   private val session = Session(app, this)
   val sessionToken get() = session.token
 
@@ -404,6 +435,7 @@ class Player(private val app: App) {
           }
           askedAt = 0
           _started.value = true
+          given?.started = true
           // Its place is told a moment after its first picture
           if (_ahead.value != null) scope.launch {
             withTimeoutOrNull(500) { positionMs.first { it > 0 } }
@@ -447,10 +479,19 @@ class Player(private val app: App) {
         // Without a video there is nothing to look after, and the phone can rest
         _video.first { it != null }
         delay(10_000)
-        // Looked at once: it may answer at this very moment, and then there is no time since when
-        val since = busySince
-        if (since > 0 && SystemClock.elapsedRealtime() - since > 8_000) Log.e(TAG, "the engine hangs")
+        // Something at least has to be asked now and then. Otherwise nobody notices that it hangs
+        ask { getPropertyInt("pid") }
         if (!paused.value) remember()
+      }
+    }
+    // An engine that hangs keeps the phone busy. So the app ends as soon as nobody looks or listens any more
+    scope.launch {
+      combine(_silence, blind, app.inFront, paused, _soundOnly) { silence, blind, front, paused, only -> !front && (silence != null || (blind && (paused || !only))) }.distinctUntilChanged().collectLatest { needless ->
+        if (!needless) return@collectLatest
+        // By then Android has kept what was on the screen
+        delay(1_000)
+        Log.w(TAG, "ends, because an engine hangs")
+        Anew.end()
       }
     }
     app.settings.flow.map { it.decoding to it.deinterlace }.distinctUntilChanged().onEach { setDecoding(it.first) }.launchIn(scope)
@@ -511,6 +552,7 @@ class Player(private val app: App) {
 
   /** [atMs] is a place one has looked for. Without it, a video goes on where it was left. */
   fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false, atMs: Long? = null) {
+    if (_silence.value != null) return playAnew(video, atMs ?: if (fromStart) 0L else null)
     remember()
     keepSight()
     steps.clear()
@@ -524,6 +566,7 @@ class Player(private val app: App) {
       _onward.value = false
       ordered = null
     }
+    if (queue.size == 1 && video.tidy.isEpisode && !video.hidden) findTheOthers(video, queue)
     _loaded.value = false
     _trouble.value = null
     _barred.value = false
@@ -538,8 +581,9 @@ class Player(private val app: App) {
     }
     chipWatch?.cancel()
     previewing = false
-    if (chipGaveUp) {
-      chipGaveUp = false
+    val soft = app.seen.now[video.key]?.soft == true
+    if (chipGaveUp != soft) {
+      chipGaveUp = soft
       setDecoding(app.settings.now.decoding)
     }
     subtitleFile = null
@@ -593,6 +637,7 @@ class Player(private val app: App) {
         shine(shining && wantsHdr(app.settings.now))
         setPropertyString("cache", if (video.far) "yes" else "auto")
         setPropertyString("demuxer-lavf-format", "")
+        given = Given(video, start)
         command("loadfile", source)
         step("asked")
         setPropertyBoolean("pause", false)
@@ -600,6 +645,37 @@ class Player(private val app: App) {
       }
     }
     if (surface != null || soundOnly) open() else waitingForSurface = open
+  }
+
+  /** An episode that was opened from outside the app goes on with the next one all the same. */
+  private fun findTheOthers(video: Video, alone: List<Video>) = scope.launch {
+    val all = withTimeoutOrNull(30_000) { app.library.videos.filterNotNull().first() } ?: return@launch
+    val show = withContext(Dispatchers.Default) {
+      Shows.of(all.filter { it.tidy.isEpisode && Show.keyOf(it.tidy.title) == Show.keyOf(video.tidy.title) && Places.of(it, app.settings.now.places) == Spot.MAIN }).firstOrNull()
+    }
+    // Another app may have its own address for it
+    val episodes = show?.episodes?.map { if (it.key == video.key) video else it } ?: return@launch
+    if (_video.value === video && _queue.value === alone && video in episodes) _queue.value = episodes
+  }
+
+  /** The engine hangs, so nothing can be opened with it any more. */
+  private fun playAnew(video: Video, atMs: Long?) {
+    if (atMs != null) app.seen.keep { all -> all.with(video.key, (all[video.key] ?: Seen(durationMs = video.durationMs)).copy(positionMs = atMs, done = false)) }
+    Anew.begin(app, video.takeIf { !it.hidden })
+  }
+
+  /** See Pulse.kt. What it hangs with is done by software from now on, and goes on where it was. */
+  private suspend fun onSilence() = withContext(Dispatchers.Main.immediate) {
+    val stuck = given
+    Log.e(TAG, "the engine hangs with ${stuck?.video?.named}")
+    val before = stuck?.let { app.seen.now[it.video.key] ?: Seen(durationMs = it.video.durationMs) }
+    if (stuck != null && before != null) {
+      val at = if (stuck.started) positionMs.value else stuck.fromMs
+      app.seen.keep { all -> all.with(stuck.video.key, before.copy(positionMs = at, at = System.currentTimeMillis(), done = false, soft = true)) }
+    }
+    // If it did so without the chip too, it would do it again and again
+    val hopeless = before?.soft == true
+    _silence.value = Silence(_video.value?.takeIf { !it.hidden && !(hopeless && it.key == stuck?.video?.key) })
   }
 
   /** At a place one has looked for, where it was left, or at its beginning. */
@@ -617,6 +693,7 @@ class Player(private val app: App) {
     seen?.soundFile?.let { addSound(Uri.parse(it), byHand = false) }
     if (video.far) addFromPc(video, seen)
     session.show(video)
+    if (!_soundOnly.value) watchTheChip()
     ask {
       Log.i(TAG, "opened ${video.named}: picture ${getPropertyString("current-tracks/video/codec")}, sound ${getPropertyString("current-tracks/audio/codec")}")
     }
@@ -1433,31 +1510,42 @@ class Player(private val app: App) {
     ask { setPropertyString("sid", "no") }
   }
 
-  private fun setDecoding(how: Decoding) = ask {
-    // The engine goes over to software by itself where the chip can't
-    setPropertyString("hwdec-codecs", if (how == Decoding.HARDWARE) "all" else "h264,vc1,hevc,vp8,vp9,av1,mpeg2video")
-    // What is to be changed has to come back from the chip
-    setPropertyString("hwdec", if (how == Decoding.SOFTWARE) "no" else if (app.settings.now.deinterlace) "mediacodec-copy" else "mediacodec,mediacodec-copy")
+  private fun setDecoding(how: Decoding) {
+    val software = how == Decoding.SOFTWARE || (how == Decoding.AUTO && chipGaveUp)
+    ask {
+      // The engine goes over to software by itself where the chip can't
+      setPropertyString("hwdec-codecs", if (how == Decoding.HARDWARE) "all" else "h264,vc1,hevc,vp8,vp9,av1,mpeg2video")
+      // What is to be changed has to come back from the chip
+      setPropertyString("hwdec", if (software) "no" else if (app.settings.now.deinterlace) "mediacodec-copy" else "mediacodec,mediacodec-copy")
+    }
   }
+
+  /** Up to which second of the video its decoder has read. */
+  private fun MPV.readTo(): Double? =
+    getPropertyNode("demuxer-cache-state")?.get("ts-per-stream")?.asArray()?.firstOrNull { it["type"]?.asString() == "video" }?.get("reader-pts")?.asDouble()
 
   /** Some chips neither show a picture nor say that they can't. Then software takes over, for this video. */
   private fun watchTheChip() {
     chipWatch?.cancel()
     val back = returning
     chipWatch = scope.launch {
-      if (back) {
-        // Then the file is open already. A chip that has nothing to show by now won't have it later
-        delay(2_000)
-        if (withContext(engine.asCoroutineDispatcher()) { mpv.getPropertyInt("video-params/w") } != null) delay(4_000)
-      } else {
-        delay(6_000)
+      // Where the file is open already, there is something to show at once, or never
+      delay(if (back) 1_000 else 5_000)
+      var before: Double? = null
+      while (true) {
+        val now = answer { readTo() }
+        // From the last whole picture before it to the one that is wanted there can be hundreds of others. As long as it comes nearer, nothing is stuck
+        val comes = now != null && now != before && now * 1000 < goingToMs + BEYOND_MS
+        // What is far away may only be late
+        val late = _video.value?.streamed == true && (!_loaded.value || waiting.value)
+        if (!comes && !late) break
+        before = now
+        delay(1_000)
       }
-      // What comes from far away may only be late
-      val here = _video.value?.streamed != true || (_loaded.value && !waiting.value)
-      if (!here || surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
+      if (surface == null || _soundOnly.value || chipGaveUp || app.settings.now.decoding != Decoding.AUTO) return@launch
       // Where one can't go back in a stream, a picture that comes back has to wait for the next whole one
-      if (back && withContext(engine.asCoroutineDispatcher()) { mpv.getPropertyBoolean("seekable") } == false) return@launch
-      Log.w(TAG, "the video chip got stuck with ${_video.value?.name}, software goes on")
+      if (back && answer { getPropertyBoolean("seekable") } == false) return@launch
+      Log.w(TAG, "the video chip got stuck with ${_video.value?.named}, software goes on")
       chipGaveUp = true
       val to = goingToMs
       ask {
@@ -1546,6 +1634,7 @@ class Player(private val app: App) {
         speed = _speed.value,
         hdr = Light.isHdr(getPropertyString("video-params/gamma")) || (_soundOnly.value && app.seen.now[video.key]?.hdr == true),
         subtitleDelay = getPropertyDouble("sub-delay") ?: 0.0,
+        soft = app.seen.now[video.key]?.soft == true,
       )
       app.seen.change { all -> all.with(video.key, seen) }
     }
@@ -1556,7 +1645,7 @@ class Player(private val app: App) {
     tracks.value.firstOrNull { it.kind == TrackKind.SUBTITLES && "${it.id}" == id }?.file?.let { replaced[it]?.number }?.toString() ?: id
 
   /** All that the engine itself can decode and open: the names of codecs, and of kinds of files. */
-  suspend fun abilities(): Pair<List<String>, List<String>> = withContext(engine.asCoroutineDispatcher()) {
+  suspend fun abilities(): Pair<List<String>, List<String>> = answer {
     val codecs = mpv.getPropertyNode("decoder-list")?.asArray().orEmpty().mapNotNull { it["codec"]?.asString() }.distinct().sorted()
     val files = mpv.getPropertyNode("demuxer-lavf-list")?.asArray().orEmpty().mapNotNull { it.asString() }.distinct().sorted()
     codecs.chunked(120).forEach { Log.i(TAG, "can decode ${it.joinToString(",")}") }
@@ -1564,8 +1653,8 @@ class Player(private val app: App) {
   }
 
   /** For the page of details. */
-  suspend fun details(): List<Pair<String, String>> = withContext(engine.asCoroutineDispatcher()) {
-    val video = _video.value ?: return@withContext emptyList()
+  suspend fun details(): List<Pair<String, String>> = answer {
+    val video = _video.value ?: return@answer emptyList()
     val hardware = decoder.value?.takeIf { it != "no" && it.isNotEmpty() }
     listOfNotNull(
       tr("File") to video.name,
@@ -1594,6 +1683,9 @@ class Player(private val app: App) {
     private const val DAY = 24 * 60 * 60 * 1000L
     private const val FADE_MS = 12_000L
     private const val IN_SILENCE = 4.0
+
+    /** So far beyond the wanted place a chip may have read without showing anything. */
+    private const val BEYOND_MS = 5_000L
 
     /** An even number, so that the picture is as large as before. */
     private const val REDRAWS = 6
