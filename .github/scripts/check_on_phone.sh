@@ -30,9 +30,9 @@ OUT="${OUT:-phone}"
 PART="${PART:-formats}"
 # What draws on a phone without a graphics chip. That of Android 17 breaks down with the usual one. "screens-17-guest" tries another
 GPU=swangle
-# That of Android 17 also falls over a shortcut for reading pictures, with everything that runs on it
-SHORTCUTS=''
-case "$PART" in *-17*) GPU=swiftshader_indirect SHORTCUTS='-feature -ReadColorBufferDma' ;; esac
+# That of Android 17 also falls over when a picture is read, unless what it runs in is newer than what is given out to everybody
+CHANNEL=0
+case "$PART" in *-17*) GPU=swiftshader_indirect CHANNEL=3 ;; esac
 case "${PART##*-}" in guest | lavapipe | software | host | swangle | swiftshader_indirect) GPU="${PART##*-}" PART="${PART%-*}" ;; esac
 # "show-s25" has the screen of a Galaxy S25 Ultra as it is when one buys it: as wide as the others, but everything on it is larger
 S25=''
@@ -102,13 +102,12 @@ start_phone() {
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
   sudo udevadm control --reload-rules
   sudo udevadm trigger --name-match=kvm
-  (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
+  (yes || true) | sdkmanager --channel=$CHANNEL --install emulator platform-tools "$IMAGE" > /dev/null
   echo no | avdmanager create avd --force -n phone -k "$IMAGE" -d pixel_7 > /dev/null
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  # shellcheck disable=SC2086
-  emulator -avd phone $SHORTCUTS -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
@@ -3822,9 +3821,9 @@ check_files() {
   fi
   shut
 
-  # What comes up when one holds the sign of the app
+  # What comes up when one holds the sign of the app. A video has begun once ten seconds of it were seen
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
-  until_at 9000
+  until_at 12000
   adb shell input keyevent BACK
   closed
   sleep 1
