@@ -11,11 +11,12 @@ import com.mira.player.data.Backup
 import com.mira.player.data.Intro
 import com.mira.player.data.Kept
 import com.mira.player.data.Library
-import com.mira.player.data.Offering
 import com.mira.player.data.Link
 import com.mira.player.data.Links
+import com.mira.player.data.Many
 import com.mira.player.data.Mark
 import com.mira.player.data.Near
+import com.mira.player.data.Offering
 import com.mira.player.data.Pcs
 import com.mira.player.data.Posters
 import com.mira.player.data.Seen
@@ -31,10 +32,12 @@ import com.mira.player.player.OnTv
 import com.mira.player.player.Player
 import com.mira.player.player.Together
 import com.mira.player.player.WatchedOver
+import com.mira.player.ui.LastLight
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -44,15 +47,23 @@ class App : Application() {
     super.onCreate()
     app = this
     speak()
+    // What the first page needs is read while Android still makes its window
+    background.launch {
+      seen.now
+      LastLight.now(true)
+      LastLight.now(false)
+    }
     // The app's own browser isn't even started for this, unless something comes from a page that was open in it
     Web.cookies = { address -> runCatching { CookieManager.getInstance().getCookie(address) }.getOrNull() }
     registerActivityLifecycleCallbacks(Leaving(
       left = {
+        inFront.value = false
         unlocked.value = false
         leftAt = SystemClock.elapsedRealtime()
       },
       // Back after a moment, one is still the same person
       back = {
+        inFront.value = true
         leftAt?.let { if (SystemClock.elapsedRealtime() - it > AWAY_MS) open.value = false }
         leftAt = null
       },
@@ -146,6 +157,9 @@ class App : Application() {
 
   /** Whether one has shown who one is, for those who lock the whole app. */
   val open = MutableStateFlow(false)
+  /** Whether one can see any of the app's screens. */
+  val inFront = MutableStateFlow(false)
+
   /** Null while the app is on the screen, also when that is made anew. */
   private var leftAt: Long? = null
 
@@ -170,6 +184,9 @@ class App : Application() {
 
   /** What can be downloaded there. Here, so that it is still there after the phone was turned. */
   val offered = MutableStateFlow<Offering?>(null)
+
+  /** Many things to choose from, pasted or found on a page. */
+  val listed = MutableStateFlow<Many?>(null)
 
   /** A video at an address. It is remembered, so that one finds it again. */
   fun link(address: String): Video {

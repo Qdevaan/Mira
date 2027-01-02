@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +64,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
     val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, video.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(send, null)) }
   }
-  Rows {
-    whole("title") { PageTitle(tr("Send to another phone"), onBack) }
+  Rows(title = tr("Send to another phone"), onBack = onBack) {
     val now = given ?: return@Rows whole("bones") { RowBones(3) }
     val one = now.firstOrNull()
     if (one == null) {
@@ -80,10 +78,7 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
     } else {
       whole("code") {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
-          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-            Thumb(video, Modifier.width(Size.thumbSmall).aspectRatio(16f / 10f).clip(Radius.small))
-            Text(video.title, Modifier.weight(1f), style = Type.body.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
-          }
+          About(video, Modifier)
           Code(one.page)
           Text(tr("Point the other phone's camera at this code. Both have to be in the same Wi-Fi."), Modifier.widthIn(max = Size.reading), color = colours.muted, textAlign = TextAlign.Center)
           SelectionContainer { Text(held(one.page), style = Type.label.code) }
@@ -96,9 +91,20 @@ internal fun SendPage(video: Video, onBack: () -> Unit) {
         }
       }
     }
-    whole("others") { OnItsCard(Modifier.padding(top = Space.l)) { Goes(tr("Other ways to send"), tr("Quick Share, messengers and more"), Glyphs.Share, Hue.BLUE) { otherwise() } } }
+    whole("others") { OnItsCard(Modifier.padding(top = Space.l)) { Goes(tr("Other ways to send"), tr("Quick Share, messengers and more"), Glyphs.Share) { otherwise() } } }
   }
 }
+
+/** Which video a page is about. */
+@Composable
+internal fun About(video: Video, modifier: Modifier = Modifier.padding(horizontal = Space.l).padding(bottom = Space.l)) =
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+    Still(video, Modifier.width(Size.thumb).aspectRatio(16f / 9f), corner = Corner.small)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Text(video.title, style = Type.body.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(listOfNotNull(brief(video.durationMs).takeIf { video.durationMs > 0 }, size(video.size).takeIf { video.size > 0 }, sharpness(video).ifEmpty { null }).joinToString(", "), style = Type.caption, color = colours.muted)
+    }
+  }
 
 /** Dark on light, whatever the app looks like: some cameras can't read it the other way round. */
 @Composable

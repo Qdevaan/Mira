@@ -14,7 +14,7 @@
 # "words" goes through the main pages in the six other languages, two of them written from the right,
 # "update" gets a new version from a server that behaves like GitHub, and installs it,
 # "codecs" opens many kinds of files, among them old and rare ones that FFmpeg's makers collected,
-# "show" takes the pictures for the first page of the project, with films that anybody may use,
+# "show" takes the pictures for the first page of the project, with films made of photographs that anybody may use,
 # "heard" lets the phone write down what is said, for which it needs the internet once,
 # "pages" saves videos from web pages, some made here and some real ones,
 # "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
@@ -360,91 +360,181 @@ TXT
     "$work/videos/20261225_143012.mp4" < /dev/null
 }
 
-# Films of the Blender Foundation (Creative Commons Attribution), for pictures that show more than colours in a row
-make_films() {
-  local from=https://download.blender.org subtitles="$work/steel.srt"
-  curl -sfL --retry 3 -o "$subtitles" "$from/demo/movies/ToS/subtitles/TOS-en.srt" || true
-  local film=(-pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 20 -c:a aac -ac 2)
-  # <name> <from s> <how many s> <address> <what else>
-  cut_out() {
-    local name="$1" at="$2" long="$3" address="$4"
-    shift 4
-    ffmpeg -hide_banner -loglevel error -y -ss "$at" -i "$address" "$@" -t "$long" "${film[@]}" "$work/videos/$name" < /dev/null || echo "Could not make $name" | tee -a "$OUT/not-made.txt"
+# The films of gallery.txt. They stand still, since nobody can see in a picture whether something moves, and so two hours of them are small
+make_gallery() {
+  local file photo long day
+  mkdir -p "$work/photos" "$work/gallery"
+  printf '1\n00:00:05,000 --> 00:30:00,000\nWe reach base camp before the storm,\nor not at all.\n\n2\n00:30:02,000 --> 01:10:00,000\nBase to north station, do you read me?\n\n3\n01:10:02,000 --> 01:33:00,000\nWho leaves a tent this far from base?\n' > "$work/said.srt"
+  printf '1\n00:00:05,000 --> 01:33:00,000\nWir erreichen das Basislager vor dem Sturm\n' > "$work/gesagt.srt"
+  printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=1240\ntitle=The Last Ferry\n[CHAPTER]\nTIMEBASE=1/1\nSTART=1240\nEND=2860\ntitle=North Station\n[CHAPTER]\nTIMEBASE=1/1\nSTART=2860\nEND=4300\ntitle=White Out\n[CHAPTER]\nTIMEBASE=1/1\nSTART=4300\nEND=5640\ntitle=Morning\n' > "$work/parts.txt"
+  one() {
+    local size=1920:1080 more=()
+    curl -sfL --retry 4 --max-time 60 -o "$work/photos/$2.jpg" "https://picsum.photos/id/$2/1920/1080" || { echo "No photograph $2" | tee -a "$OUT/not-made.txt"; return 0; }
+    case "$1" in
+      *20270101_16* | *20261230_10* | *20261221_142* | *WA00* | *status*)
+        curl -sfL --retry 4 --max-time 60 -o "$work/photos/$2.jpg" "https://picsum.photos/id/$2/1080/1920" || true
+        size=1080:1920 ;;
+      *Polar*)
+        more=(-i "$work/said.srt" -i "$work/gesagt.srt" -i "$work/parts.txt" -map 0:v -map 1:a -map 1:a -map 2 -map 3 -map_metadata 4 -c:s srt
+          -metadata:s:a:0 language=eng -metadata:s:a:1 language=deu -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu -disposition:s:0 default) ;;
+    esac
+    mkdir -p "$(dirname "$work/gallery/$4/$1")"
+    ffmpeg -hide_banner -loglevel error -y -loop 1 -framerate 1 -i "$work/photos/$2.jpg" -f lavfi -i 'anullsrc=r=22050:cl=mono' "${more[@]}" -t "$3" \
+      -vf "scale=$size:force_original_aspect_ratio=increase,crop=$size,setsar=1,format=yuv420p" \
+      -c:v libx264 -preset ultrafast -tune stillimage -crf 21 -g 120 -threads 1 -c:a aac -b:a 8k "$work/gallery/$4/$1" < /dev/null || echo "Could not make $1" | tee -a "$OUT/not-made.txt"
   }
-  cut_out 'Sintel.2010.1080p.mkv' 0 52 "$from/durian/trailer/sintel_trailer-1080p.mp4" &
-  cut_out 'Big.Buck.Bunny.2008.1080p.mkv' 0 33 "$from/peach/trailer/trailer_1080p.mov" &
-  cut_out 'Elephants.Dream.2006.mkv' 120 120 "$from/ED/ED_1024.avi" &
-  cut_out 'Tears.of.Steel.2012.720p.mkv' 60 240 "$from/demo/movies/ToS/tears_of_steel_720p.mov" -ss 60 -i "$subtitles" -map 0:v -map 0:a -map 1 -c:s srt -metadata:s:s:0 language=eng &
-  # A short film about a llama, in three pieces, as a show
-  if curl -sfL --retry 3 -o "$work/llama.zip" "$from/demo/movies/caminandes_gran_dillama.mp4.zip" && unzip -qo "$work/llama.zip" -d "$work/llama"; then
-    local llama n
-    llama=$(find "$work/llama" -name '*.mp4' -size +1M | head -1)
-    for n in 1 2 3; do cut_out "Caminandes.S01E0$n.1080p.mkv" $((n * 40 - 25)) 35 "$llama" & done
-  fi
+  while IFS='|' read -r file photo long day _; do
+    if [[ -z "$file" || "$file" == \#* ]]; then continue; fi
+    while [ "$(jobs -rp | wc -l)" -ge 6 ]; do sleep 0.2; done
+    one "$file" "$photo" "$long" "$day" &
+  done < "$(dirname "$0")/gallery.txt"
   wait
-  # Upright, as from a phone
-  cut_out '20260718_171500.mp4' 12 8 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv" -vf 'crop=ih*9/16:ih,scale=720:1280'
-  cut_out '20260719_103000.mp4' 20 6 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv"
-  cut_out '20260720_190200.mp4' 5 7 "$work/videos/Big.Buck.Bunny.2008.1080p.mkv" -vf 'crop=ih*9/16:ih,scale=720:1280'
+}
+
+# Puts them onto the phone, the oldest first, each on its day. Then the app is told what was watched already
+put_gallery() {
+  local day now
+  adb shell settings put global auto_time 0
+  now=$(date +%s)
+  for day in 12 3 1 0; do
+    adb shell "date @$((now - day * 86400))" > /dev/null
+    adb push "$work/gallery/$day/." /sdcard/ > /dev/null
+    adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1 || true
+    sleep 3
+  done
+  python3 "$(dirname "$0")/watched.py" "$work/gallery" "$(dirname "$0")/gallery.txt" > "$work/seen.json"
+  put_data seen.json "$(cat "$work/seen.json")"
+}
+
+# <name> Scrolls down a page, and takes its picture there
+further() {
+  adb shell input swipe 540 1700 540 600 400
+  sleep 1.5
+  shot "$1"
+}
+
+# <what the pictures begin with> Every first page, and what one can reach from there
+looks() {
+  again
+  sleep 2
+  shot "$1-10-home"
+  further "$1-11-home-below"
+  tab 'All'
+  shot "$1-20-all"
+  tab 'Films'
+  shot "$1-21-films"
+  tab 'Shows'
+  shot "$1-22-shows"
+  tab 'Folders'
+  shot "$1-23-folders"
+  further "$1-24-folders-below"
+  tab 'Personal'
+  shot "$1-30-personal"
+  tab 'Downloads'
+  shot "$1-40-downloads"
 }
 
 check_show() {
-  local steel="$MOVIES/Tears.of.Steel.2012.720p.mkv"
-  put_data settings.json '{"look":"BLACK"}'
-  open_video "$steel"
-  plays 'Tears of Steel' 0-plays
-  adb shell input keyevent KEYCODE_5
+  local polar="$MOVIES/Polar.Night.2024.1080p.BluRay.mkv" one
+  put_data settings.json '{"look":"DARK"}'
+  looks d
+  tab 'Shows'
+  tap 'Deep Blue World'
+  sleep 2
+  shot d-25-show
+  go_back
+  tab 'Home'
+  hold 'Polar Night'
+  sleep 1.5
+  shot d-26-options
+  go_back
+  tab 'Personal'
+  tap 'Select'
+  sleep 1
+  adb shell input tap 250 800
+  sleep 0.5
+  adb shell input tap 900 700
+  sleep 1
+  shot d-31-select
+  go_back
+  tap 'Search'
+  sleep 2
+  shot d-50-search-empty
+  adb shell input text 'base'
   sleep 3
-  shot 1-plain
+  shot d-51-search
+  again
+  tap 'Settings'
+  sleep 1.5
+  shot d-60-settings
+  further d-61-settings-below
+  for one in Subtitles Sound Picture Gestures Watching Library Downloads; do
+    again
+    tap 'Settings'
+    sleep 1
+    row "$one"
+    sleep 1.5
+    shot "d-62-$(tr 'A-Z' 'a-z' <<< "$one")"
+  done
+  # The player, lying and standing
+  open_video "$polar"
+  sleep 6
+  shot d-70-plain
   buttons
-  shot 2-player
+  shot d-71-player
   tap 'Subtitles'
   sleep 2
-  shot 3-subtitles
-  tap 'Close'
+  shot d-72-subtitles
+  go_back
   buttons
   tap 'Sound'
   sleep 2
-  shot 3-sound
-  tap 'Close'
+  shot d-73-sound
+  go_back
   buttons
   tap 'More'
   sleep 2
-  shot 4-more
-  # And held upright. The panel makes room for the video by itself
+  shot d-74-more
+  go_back
+  buttons
+  tap 'Speed'
+  sleep 2
+  shot d-75-speed
+  go_back
+  buttons
+  timeline 20 60 4000 &
+  sleep 3
+  shot d-76-scrub
+  wait $! || true
+  sleep 1
+  buttons
   tap 'Rotate'
   sleep 3
+  shot d-80-upright
   buttons 540 700
-  shot 4-upright
+  shot d-81-upright-buttons
   tap 'More'
   sleep 2
-  shot 4-upright-more
+  shot d-82-upright-more
   adb shell am force-stop "$PKG"
-  looks 5
   put_data settings.json '{"look":"LIGHT"}'
-  adb shell am force-stop "$PKG"
-  looks 6
-  put_data settings.json '{"look":"BLACK","tint":"VIOLET"}'
+  looks l
+  tab 'Shows'
+  tap 'Deep Blue World'
+  sleep 2
+  shot l-25-show
   again
-  sleep 3
-  shot 7-violet
-}
-
-# <what the pictures begin with> Every page at the bottom, and what is under "Videos"
-looks() {
-  local n=1 one
-  open_app
-  sleep 3
-  shot "$1-0-watch"
-  adb shell input swipe 540 1700 540 700 400
-  sleep 1
-  shot "$1-0-watch-below"
-  # None of these is long enough for "Films"
-  for one in All Shows Folders Personal Downloads Settings; do
-    tab "$one"
-    shot "$1-$n-$(tr 'A-Z' 'a-z' <<< "$one")"
-    n=$((n + 1))
-  done
+  tap 'Settings'
+  sleep 1.5
+  shot l-60-settings
+  adb shell am force-stop "$PKG"
+  put_data settings.json '{"look":"BLACK","tint":"PINK"}'
+  again
+  sleep 2
+  shot b-10-home
+  tab 'All'
+  shot b-20-all
+  adb shell am force-stop "$PKG"
 }
 
 put_videos() {
@@ -612,7 +702,7 @@ press() { HOLD=2500 tap "$1"; }
 # One of the pages at the bottom, or one of the ways to look at the videos
 tab() {
   case "$1" in All | Films | Shows | Folders)
-    tap 'Videos'
+    tap 'Library'
     sleep 1.5
     WHICH=page tap "$1" ;;
   *) tap "$1" ;;
@@ -625,8 +715,7 @@ row() { WHICH=page tap "$1"; }
 
 # Opens the field to search in
 search() {
-  tab 'Videos'
-  tap 'Search your videos'
+  tap 'Search'
   sleep 1
 }
 
@@ -3660,12 +3749,12 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show) make_films & ;; update) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show) make_gallery & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-if [ "$PART" != look ] && [ "$PART" != update ]; then put_videos; fi
+case "$PART" in look | update | show) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -3674,6 +3763,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
+if [ "$PART" = show ]; then put_gallery; fi
 : > "$work/hangs-excused"
 case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"

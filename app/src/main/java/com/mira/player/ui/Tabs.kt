@@ -1,39 +1,43 @@
 package com.mira.player.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +49,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
@@ -63,159 +65,189 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.mira.player.said
 import com.mira.player.tr
 import kotlinx.coroutines.flow.collectLatest
 
+
 /** The pages next to each other. One goes from one to the other with a swipe, or down here. */
-enum class Tab(private val english: String, private val sign: () -> ImageVector) {
-  WATCH(said("Watch"), { Glyphs.Watch }),
-  VIDEOS(said("Videos"), { Glyphs.Videos }),
-  PERSONAL(said("Personal"), { Glyphs.Personal }),
-  DOWNLOADS(said("Downloads"), { Glyphs.Download }),
-  SETTINGS(said("Settings"), { Glyphs.Settings });
+enum class Tab(private val english: String, private val sign: () -> ImageVector, private val full: () -> ImageVector) {
+  HOME(said("Home"), { Glyphs.Home }, { Glyphs.HomeHere }),
+  LIBRARY(said("Library"), { Glyphs.Library }, { Glyphs.LibraryHere }),
+  PERSONAL(said("Personal"), { Glyphs.Personal }, { Glyphs.PersonalHere }),
+  DOWNLOADS(said("Downloads"), { Glyphs.Download }, { Glyphs.DownloadHere });
 
   val title: String get() = tr(english)
   val icon: ImageVector get() = sign()
+
+  /** Where one is, its sign is filled. */
+  val here: ImageVector get() = full()
 }
 
-/** How wide each page's place is, and by how much all names shrink where there isn't enough room for them. */
-internal class Shares(val small: Float, val widths: List<Float>) {
-  private val starts = widths.runningFold(0f, Float::plus)
+/** What can be done with all chosen videos at once. It takes the place of the tabs. */
+@Immutable
+internal class Act(val text: String, val icon: ImageVector, val deletes: Boolean = false, val does: () -> Unit)
 
-  /** Where the pill begins and how wide it is, also on its way from one page to the next, and a hair beyond the last one. */
-  fun pill(at: Float): Pair<Float, Float> {
-    if (widths.size < 2) return 0f to widths.sum()
-    val from = at.toInt().coerceIn(0, widths.size - 2)
-    val part = at - from
-    return starts[from] + (starts[from + 1] - starts[from]) * part to widths[from] + (widths[from + 1] - widths[from]) * part
-  }
-}
-
-/** A long name gets more of the [whole] than a short one, so that the pill has the same [edge] beside each of them. All shrink alike, because they stand next to each other. */
-internal fun shares(names: List<Float>, whole: Float, edge: Float): Shares {
-  val room = (whole - 2 * edge * names.size).coerceAtLeast(1f)
-  val small = (room / names.sum().coerceAtLeast(1f)).coerceAtMost(1f)
-  val over = (whole - names.sum() * small) / names.size
-  return Shares(small, names.map { it * small + over })
-}
+/** By how much all names shrink, so that the longest of them fits into its place. They stand next to each other, so they all do it alike. */
+internal fun fitting(names: List<Float>, place: Float): Float = (place / names.max().coerceAtLeast(1f)).coerceAtMost(1f)
 
 /**
- * The one piece at the bottom: what plays, and below it the places. It floats over the page, and either half folds away when it isn't
- * needed. Where the screen is low, the two stand side by side.
+ * What floats at the bottom: the places, beside them the search, and above them what plays. All of it is of glass, and the page goes on below
+ * it. Where the screen is low, everything stands in one line.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun Dock(tabs: List<Tab>, state: PagerState, tabbed: Boolean, playing: (@Composable () -> Unit)?, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+internal fun Dock(
+  under: Under, tabs: List<Tab>, state: PagerState, tabbed: Boolean, acts: List<Act>?, playing: (@Composable () -> Unit)?, modifier: Modifier = Modifier, onSearch: () -> Unit, onPick: (Int) -> Unit,
+) {
   // Kept while it goes
   var last by remember { mutableStateOf(playing) }
   if (playing != null) last = playing
   val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < Size.low
-  val unfold = fadeIn(tween(Motion.NORMAL)) + expandVertically(Motion.settle())
-  val fold = fadeOut(tween(Motion.QUICK)) + shrinkVertically(tween(Motion.NORMAL))
-  AnimatedVisibility(tabbed || playing != null, modifier.fillMaxWidth(), enter = unfold, exit = fold) {
-    Box(
-      Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(start = Space.m, end = Space.m, top = Space.l, bottom = Space.s),
-      contentAlignment = Alignment.Center,
-    ) {
-      val piece = Modifier.widthIn(max = if (low && tabbed && playing != null) Size.dockLow else Size.dock).fillMaxWidth().lifted(Radius.sheet).clip(Radius.sheet).background(colours.high)
-        // Not through to the page
-        .pointerInput(Unit) { detectTapGestures { } }
-        // So that the checks know what lies below it
-        .semantics {
-          testTag = "dock"
-          testTagsAsResourceId = true
-        }.padding(Space.xs + Space.xs / 2)
-      if (low) {
-        Row(piece, verticalAlignment = Alignment.CenterVertically) {
-          if (playing != null) Box(Modifier.weight(1f)) { playing() }
-          if (tabbed) Box(Modifier.weight(1.4f)) { Places(tabs, state, low = true, onPick) }
+  val comes = slideInVertically(Motion.settle()) { it } + fadeIn(tween(Motion.NORMAL))
+  val goes = slideOutVertically(Motion.settle()) { it } + fadeOut(tween(Motion.QUICK))
+  val palette = colours
+  val ground = Modifier
+    // Not through to the page
+    .pointerInput(Unit) { detectTapGestures { } }
+
+  @Composable
+  fun now(modifier: Modifier) = AnimatedVisibility(playing != null, modifier, enter = comes, exit = goes) {
+    Box(ground.fillMaxWidth().height(Size.dock).lifted(Radius.control).glass(under, palette, Corner.control).clip(Radius.control)) { last?.invoke() }
+  }
+
+  Box(
+    modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.xs)
+      // So that the checks know what lies below it
+      .semantics {
+        testTag = "dock"
+        testTagsAsResourceId = true
+      },
+    contentAlignment = Alignment.BottomCenter,
+  ) {
+    val places: @Composable (Modifier) -> Unit = { place ->
+      AnimatedVisibility(tabbed || acts != null, place, enter = comes, exit = goes) {
+        Row(Modifier.fillMaxWidth().height(Size.dock), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+          Box(ground.weight(1f).fillMaxHeight().lifted(Radius.play).glass(under, palette, Corner.sheet).clip(Radius.play)) {
+            AnimatedContent(acts, transitionSpec = { fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.QUICK)) }, contentKey = { it != null }, label = "places") { some ->
+              if (some == null) Places(tabs, state, onPick) else Acts(some)
+            }
+          }
+          AnimatedVisibility(acts == null) {
+            Box(
+              ground.size(Size.dock).magnetic().lifted(Radius.play).glass(under, palette, Corner.sheet).clip(Radius.play).clickable(role = Role.Button, onClick = onSearch), contentAlignment = Alignment.Center,
+            ) { Icon(Glyphs.Search, tr("Search"), Modifier.size(Size.icon)) }
+          }
         }
-      } else {
-        Column(piece) {
-          AnimatedVisibility(playing != null, enter = unfold, exit = fold) { Box(Modifier.padding(bottom = Space.xs)) { last?.invoke() } }
-          AnimatedVisibility(tabbed, enter = unfold, exit = fold) { Places(tabs, state, low = false, onPick) }
-        }
+      }
+    }
+    if (low) {
+      Row(Modifier.widthIn(max = Size.dockWide * 2), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.Bottom) {
+        if (playing != null) now(Modifier.weight(1f))
+        places(Modifier.weight(1.3f))
+      }
+    } else {
+      Column(Modifier.widthIn(max = Size.dockWide), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        now(Modifier)
+        places(Modifier)
       }
     }
   }
 }
 
-/** A place for each page. A pill glides behind the one where one is. */
+/** A place for each page. A lens glides to the one where one is, and along with the finger while one swipes. */
 @Composable
-private fun Places(tabs: List<Tab>, state: PagerState, low: Boolean, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().padding(Space.xs)) {
   val haptic = LocalHapticFeedback.current
   val measurer = rememberTextMeasurer()
   val density = LocalDensity.current
-  val style = Type.caption.strong.atMost(1.2f)
+  val style = Type.caption.atMost(1.2f)
   val words = tabs.map { it.title }
-  val whole = maxWidth
-  val shares = remember(words, style, whole, density) {
-    with(density) { shares(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, whole.toPx(), Space.s.toPx()) }
+  val whole = constraints.maxWidth
+  val small = remember(words, style, whole, density) {
+    with(density) { fitting(words.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }, whole.toFloat() / words.size - Space.s.toPx()) }
   }
-  val fitting = if (shares.small < 1f) style.smaller(shares.small) else style
+  val fits = if (small < 1f) style.smaller(small) else style
   val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
-  val pill = colours.accent
+  val palette = colours
   val place = remember { Animatable(state.currentPage.toFloat()) }
-  LaunchedEffect(state) { snapshotFlow { state.currentPage + state.currentPageOffsetFraction }.collectLatest { place.animateTo(it, Motion.settle()) } }
+  LaunchedEffect(state) { snapshotFlow { state.currentPage + state.currentPageOffsetFraction }.collectLatest { if (state.isScrollInProgress) place.snapTo(it) else place.animateTo(it, Motion.settle()) } }
   Row(
-    Modifier.fillMaxWidth().drawBehind {
-      val (from, wide) = shares.pill(place.value)
-      drawRoundRect(pill, Offset(if (mirrored) size.width - from - wide else from, 0f), Area(wide, size.height), CornerRadius((Space.xl + Space.xs).toPx()))
+    Modifier.fillMaxSize().drawBehind {
+      val wide = size.width / tabs.size
+      val from = place.value.coerceIn(0f, tabs.size - 1f) * wide
+      val corner = CornerRadius(size.height / 2)
+      val at = Offset(if (mirrored) size.width - from - wide else from, 0f)
+      if (!palette.dark) drawRoundRect(palette.drop, at + Offset(0f, Size.hair.toPx()), Area(wide, size.height), corner)
+      drawRoundRect(palette.lens, at, Area(wide, size.height), corner)
     },
   ) {
     tabs.forEachIndexed { n, tab ->
       val on = state.targetPage == n
-      val ink by animateColorAsState(if (on) colours.onAccent else colours.muted, tween(Motion.NORMAL), label = "ink")
       Column(
-        Modifier.width(with(density) { shares.widths[n].toDp() }).height(if (low) Size.touch else Size.place).clip(Radius.control).selectable(on, role = Role.Tab) {
+        Modifier.weight(1f).fillMaxHeight().selectable(on, interactionSource = null, indication = Gives, role = Role.Tab) {
           haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
           onPick(n)
         },
-        Arrangement.Center, Alignment.CenterHorizontally,
+        Arrangement.spacedBy(Space.xs / 2, Alignment.CenterVertically), Alignment.CenterHorizontally,
       ) {
-        Icon(tab.icon, null, Modifier.size(if (low) Size.iconSmall + Space.xs else Size.icon), tint = ink)
-        Text(tab.title, color = ink, style = fitting, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        val ink = if (on) palette.text else palette.muted
+        Icon(if (on) tab.here else tab.icon, null, Modifier.size(Size.icon), tint = ink)
+        Text(tab.title, color = ink, style = fits, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
       }
     }
   }
 }
 
-/** The name of a page. Where one can search, the magnifying glass opens up into the field, over all of it. */
 @Composable
-internal fun TopRow(title: String, asked: String? = null, onAsk: ((String?) -> Unit)? = null) {
-  val open = asked != null
-  val part by animateFloatAsState(if (open) 1f else 0f, Motion.settle(), label = "search")
-  val first = remember { FocusRequester() }
-  LaunchedEffect(open) { if (open && asked!!.isEmpty()) runCatching { first.requestFocus() } }
-  BoxWithConstraints(
-    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-      .padding(start = Space.xl, end = Space.m, top = Space.m, bottom = Space.s).height(Size.play),
-    contentAlignment = Alignment.CenterEnd,
-  ) {
-    if (part < 1f) {
-      Text(
-        title, Modifier.fillMaxWidth().padding(end = if (onAsk != null) Size.play else Space.m).graphicsLayer { alpha = 1f - part }.semantics { heading() },
-        style = Type.display.atMost(1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-      )
+private fun Acts(acts: List<Act>) = Row(Modifier.fillMaxSize().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+  acts.forEach { act ->
+    val ink = if (act.deletes) colours.error else colours.text
+    Column(
+      Modifier.weight(1f).fillMaxHeight().gives(onClick = act.does), Arrangement.spacedBy(Space.xs / 2, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+      Icon(act.icon, null, Modifier.size(Size.icon), tint = ink)
+      Name(act.text, ink, style = Type.caption.atMost(1.2f))
     }
-    if (onAsk == null) return@BoxWithConstraints
-    if (open || part > 0f) {
-      // Over the page's own edge, so that it is as wide as the cards below
-      val wide = maxWidth + Space.m
-      Box(Modifier.width(Size.touch + (wide - Size.touch) * part.coerceIn(0f, 1f)).offset(x = -Space.xs * part), contentAlignment = Alignment.CenterStart) {
-        Field(
-          asked.orEmpty(), tr("Search your videos"), icon = Glyphs.Search, keyboard = KeyboardOptions(imeAction = ImeAction.Search), inner = Modifier.focusRequester(first), clears = false,
-          // Empties the field first, and closes it then
-          end = { if (part > 0.8f) Tap(Glyphs.Close, if (asked.isNullOrEmpty()) tr("Close the search") else tr("Clear"), tint = colours.muted) { onAsk(if (asked.isNullOrEmpty()) null else "") } },
-        ) { onAsk(it) }
+  }
+}
+
+/** So far did the first thing of a list go up, and at most [most]. A list that is further down has gone all of it. */
+internal fun LazyGridState.gone(most: Float): Float {
+  val first = layoutInfo.visibleItemsInfo.firstOrNull() ?: return 0f
+  return if (first.index > 0) most else (-first.offset.y).toFloat().coerceIn(0f, most)
+}
+
+/**
+ * A page under its name. The name goes up with the page, and what is [below] it stays at the top, where the page goes away under it. [gone]
+ * says how far the page has gone up, of the height it is given. It is only asked when something is drawn.
+ */
+@Composable
+internal fun Titled(title: String, gone: (Float) -> Float, actions: @Composable RowScope.() -> Unit, below: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+  val density = LocalDensity.current
+  val clock = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+  // Large letters need more room
+  val row = maxOf(Size.touch, with(density) { Type.display.atMost(1.3f).lineHeight.toDp() })
+  val whole = clock + Space.m + row + Space.l + if (below != null) Size.track + Space.l else Dp.Hairline
+  val step = with(density) { (row + Space.l).toPx() }
+  val around = LocalAround.current
+  Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().leavesAbove { (whole - Space.l).toPx() - gone(step) }) {
+      CompositionLocalProvider(LocalAround provides remember(whole, around) { Around(whole, around.high) }, content)
+    }
+    Column(
+      Modifier.fillMaxWidth().graphicsLayer { translationY = -gone(step) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(top = Space.m),
+      verticalArrangement = Arrangement.spacedBy(Space.l),
+    ) {
+      Row(Modifier.fillMaxWidth().height(row).graphicsLayer { alpha = 1f - (gone(step) / step * 1.4f).coerceAtMost(1f) }.padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.display.atMost(1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
       }
-    } else {
-      Round(Glyphs.Search, tr("Search your videos"), ground = colours.raised) { onAsk("") }
+      below?.invoke()
     }
   }
 }

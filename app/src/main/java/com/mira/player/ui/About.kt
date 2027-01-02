@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mira.player.BuildConfig
 import com.mira.player.tr
 
+
 private const val MAKER = "https://github.com/Qdevaan"
 private const val PROJECT = "https://github.com/Qdevaan/Mira"
 
@@ -31,16 +32,17 @@ private fun open(context: Context, page: String) {
 @Composable
 internal fun AboutMira() {
   val context = LocalContext.current
-  Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-    Box(Modifier.size(Size.door).background(Over.ground, Radius.door), contentAlignment = Alignment.Center) { Icon(Glyphs.Play, null, Modifier.size(Size.iconLarge), tint = Over.text) }
+  Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+    // As on the phone's first page
+    Box(Modifier.size(Size.tile).background(Over.ground, Radius.art).rim(Over.rim, Over.rim, Corner.art), contentAlignment = Alignment.Center) { Icon(Glyphs.Play, null, Modifier.size(Size.iconLarge), tint = Over.text) }
     Column {
       Text("Mira", style = Type.title)
       Text(tr("Version {0}", BuildConfig.VERSION_NAME), style = Type.label, color = colours.muted)
     }
   }
-  Goes(tr("Developed by {0}", "Qdevaan"), "github.com/Qdevaan", Glyphs.Heart, Hue.PINK) { open(context, MAKER) }
-  Goes(tr("Source code"), tr("Open for everybody to read, change and build"), Glyphs.Code, Hue.BLUE) { open(context, PROJECT) }
-  Goes(tr("Licence"), "GNU GPL 3.0", Glyphs.Shield, Hue.GREEN) { open(context, "$PROJECT/blob/main/LICENSE") }
+  Goes(tr("Developed by {0}", "Qdevaan"), "github.com/Qdevaan", Glyphs.Heart) { open(context, MAKER) }
+  Goes(tr("Source code"), tr("Open for everybody to read, change and build"), Glyphs.Code) { open(context, PROJECT) }
+  Goes(tr("Licence"), "GNU GPL 3.0", Glyphs.Shield) { open(context, "$PROJECT/blob/main/LICENSE") }
 
   Heading(tr("What leaves your phone"))
   Fact(tr("No ads, no tracking, no account"), tr("Mira has no server of its own and counts nothing."))
@@ -68,10 +70,10 @@ internal fun AboutMira() {
     Triple("Jetpack Compose", "Apache 2.0", "https://developer.android.com/compose"),
     Triple("Media3", "Apache 2.0", "https://github.com/androidx/media"),
     Triple("smbj", "Apache 2.0", "https://github.com/hierynomus/smbj"),
-    Triple("Figtree", "SIL Open Font License", "https://github.com/erikdkennedy/figtree"),
-    Triple("Archivo", "SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),
-    Triple("Solar Icons, 480 Design", "CC BY 4.0", "https://www.figma.com/community/file/1166831539721848736"),
-    Triple("Simple Icons", "CC0", "https://simpleicons.org"),
+    Triple("Hugeicons", "MIT", "https://github.com/hugeicons/hugeicons"),
+    Triple("Inter", "SIL Open Font License", "https://github.com/rsms/inter"),
+    Triple(tr("Letters of the posters"), "SIL Open Font License", "$PROJECT/blob/main/app/src/main/assets/licences/Fonts-OFL.txt"),
+    Triple(tr("Picture on the first page"), "Greg Rakozy, Unsplash", "https://unsplash.com/photos/oMpAz-DN-9I"),
   ).forEach { (name, licence, page) -> Goes(name, licence) { open(context, page) } }
 }
 

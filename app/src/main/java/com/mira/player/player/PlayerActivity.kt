@@ -60,17 +60,19 @@ import com.mira.player.data.Links
 import com.mira.player.data.Turning
 import com.mira.player.tr
 import com.mira.player.ui.MiraTheme
+import com.mira.player.ui.rememberLight
 import com.mira.player.ui.rememberPalette
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+
 
 class PlayerActivity : ComponentActivity(), Frame {
   private val player get() = App.app.player
@@ -171,7 +173,7 @@ class PlayerActivity : ComponentActivity(), Frame {
 
     setContent {
       val film by player.video.collectAsState()
-      MiraTheme(rememberPalette(film, video = true)) {
+      MiraTheme(rememberPalette(film, video = true), rememberLight(film, true, 1.25f)) {
         PlayerScreen(player, this) {
           // Android shows a new window only once everything in it is drawn, and the engine can't draw yet. So the window comes first
           var shown by remember { mutableStateOf(false) }

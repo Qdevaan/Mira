@@ -6,7 +6,11 @@ import kotlinx.serialization.Serializable
 
 /** What was written down of a video so far, and which parts of it were listened to. */
 @Serializable
-data class Spoken(val how: How = How(), val lines: List<Said> = emptyList(), val parts: List<Part> = emptyList(), val language: String? = null) {
+data class Spoken(
+  val how: How = How(), val lines: List<Said> = emptyList(), val parts: List<Part> = emptyList(), val language: String? = null,
+  /** Of the video, so that a search finds it. Never of a private one. */
+  val video: String? = null,
+) {
   /** What was asked for. [english] translates into it. An empty [language] is found out. */
   @Serializable
   data class How(val exact: Boolean = false, val english: Boolean = false, val language: String = "")

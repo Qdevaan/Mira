@@ -47,6 +47,8 @@ class Offering(
   val by: String? = null,
   /** What the app's own browser calls itself, if it was begun there. */
   val browser: String? = null,
+  /** The address of a picture of it, where the page shows one. */
+  val still: String? = null,
 ) {
   fun soundsOf(picture: Rendition?) =
     if (picture == null) sounds.distinctBy { it.label } else sounds.filter { it.id != Offerings.ONLY_SOUND && (picture.sounds == null || it.sounds == picture.sounds) }

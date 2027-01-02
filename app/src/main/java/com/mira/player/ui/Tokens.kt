@@ -1,26 +1,40 @@
 package com.mira.player.ui
 
+import androidx.annotation.FontRes
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring as springOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mira.player.R
+import com.mira.player.data.Letters
 import com.mira.player.data.Look
 import com.mira.player.data.Tint
 import kotlin.math.atan2
@@ -29,6 +43,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+
 
 /*
  * Everything the screens are made of. No screen has a number, a colour or a corner of its own: TokensTest sees to that.
@@ -45,136 +60,147 @@ object Space {
 }
 
 /** By what a thing is for. The larger a thing, the rounder it is. */
+object Corner {
+  val mark = 8.dp
+  val small = 12.dp
+  val art = 16.dp
+  val control = 24.dp
+  val sheet = 32.dp
+}
+
 object Radius {
+  /** Small marks on a picture. */
+  val mark = RoundedCornerShape(Corner.mark)
+
+  /** Small pictures in a row, and sliders. */
+  val small = RoundedCornerShape(Corner.small)
+
   /** Pictures of videos. */
-  val art = RoundedCornerShape(20.dp)
+  val art = RoundedCornerShape(Corner.art)
 
-  /** Small pictures in a row, and the coloured places of signs. */
-  val small = RoundedCornerShape(14.dp)
+  /** Groups of rows, and all else that lies on the page. */
+  val control = RoundedCornerShape(Corner.control)
 
-  /** Groups of rows, folders, and all else that lies on the page. */
-  val control = RoundedCornerShape(28.dp)
+  /** What comes from below. It goes down to the edge, so only its upper corners can be seen. */
+  val sheet = RoundedCornerShape(topStart = Corner.sheet, topEnd = Corner.sheet)
 
-  /** What comes from below, and the piece at the bottom of the screen. */
-  val sheet = RoundedCornerShape(36.dp)
+  /** What floats beside a video. */
+  val panel = RoundedCornerShape(Corner.sheet)
 
-  /** The large picture of the first page: it hangs from the upper edge. */
-  val hero = RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp)
-
-  /** Signs of other apps. */
-  val door = RoundedCornerShape(19.dp)
+  /** The large picture of a light page: it hangs from the upper edge. */
+  val hero = RoundedCornerShape(bottomStart = Corner.sheet, bottomEnd = Corner.sheet)
 
   /** Buttons, tracks, and whatever glides in them. */
   val play = CircleShape
-
-  /** Small marks on a picture. */
-  val mark = RoundedCornerShape(8.dp)
-
-  /** The play button turns from round into this while a video runs. */
-  fun running(part: Float) = RoundedCornerShape(percent = (50 - 16 * part).toInt())
-
-  /** A quick button that is on. */
-  fun pressed(part: Float) = RoundedCornerShape(percent = (50 - 15 * part).toInt())
 }
 
 /** How large things are. */
 object Size {
   /** The least that a finger hits for sure. */
   val touch = 48.dp
-  val play = 64.dp
 
-  /** Buttons with words. */
-  val button = 56.dp
+  /** Buttons with words, and the round ones beside them. */
+  val button = 52.dp
   val icon = 24.dp
-  val iconSmall = 16.dp
+  val iconSmall = 20.dp
+
+  /** In the middle of a video, and where there is nothing to show yet. */
   val iconLarge = 32.dp
+  val iconPlay = 36.dp
+  val iconHuge = 48.dp
 
-  /** How far a video has gone. */
-  val progress = 5.dp
+  /** In a button, beside its words. */
+  val inButton = 18.dp
 
-  /** The line of the player, and while a finger holds it. */
-  val line = 8.dp
-  val progressHeld = 20.dp
+  /** How far a video has gone: on a picture, and on a page. */
+  val progress = 4.dp
+  val glance = 44.dp
+  val reach = 92.dp
+
+  /** The line of the player: lying, upright, and while a finger holds it. */
+  val line = 6.dp
+  val lineUp = 8.dp
+  val lineHeld = 14.dp
+  val cut = 3.dp
   val hair = 1.dp
 
   /** Around what the arrow keys or the Tab key of a keyboard have reached. */
   val ring = 2.dp
 
-  val switchWidth = 54.dp
+  val switchWidth = 52.dp
   val switchHeight = 32.dp
-  val knob = 24.dp
+  val knob = 26.dp
+  val slide = 36.dp
 
-  /** A slider is as high as a finger is wide, and its end is marked by a bar. */
-  val slide = 44.dp
-  val bar = 6.dp
-  val barHigh = 22.dp
+  /** A few answers side by side. */
+  val track = 40.dp
 
-  /** The coloured place of a sign, at the beginning of a row. */
-  val sign = 42.dp
-
-  /** A row with one. */
-  val row = 68.dp
-
-  /** Of another app, and the quick buttons of the player. */
-  val door = 60.dp
-  val quick = 56.dp
-  val dot = 8.dp
-  val dotNow = 28.dp
+  /** A row, and one that says more below its name. */
+  val row = 52.dp
+  val rowTall = 64.dp
 
   /** To pull a page down with. */
-  val grip = 40.dp
+  val grip = 36.dp
 
-  /** The sign on a folder. */
-  val emblem = 60.dp
+  /** The pieces of glass at the bottom. */
+  val dock = 64.dp
+  val dockWide = 520.dp
 
-  /** Where it came from, on a picture. */
-  val from = 24.dp
+  /** How high the ground rises behind them. */
+  val fade = 136.dp
+  val clock = 56.dp
 
-  /** The tabs at the bottom, and the track of a few answers side by side. */
-  val track = 52.dp
-
-  /** A place in the piece at the bottom, upright and lying. */
-  val place = 58.dp
-  val dock = 560.dp
-  val dockLow = 880.dp
+  /** Lower than this, a screen lies. */
   val low = 480.dp
 
-  /** The large play button in the middle of a video. */
-  val playLarge = 88.dp
+  /** The buttons of a video: in the middle of it, and below it. */
+  val orb = 64.dp
+  val orbLarge = 88.dp
+  val playUp = 84.dp
+  val skip = 40.dp
 
-  /** Around it, while one waits for the video. */
-  val playRing = 112.dp
+  /** Around the middle one, while one waits for the video. */
+  val playRing = 104.dp
+
+  /** So much room the player needs below its picture, when the phone stands. */
+  val under = 336.dp
 
   /** How far a button follows the finger. */
-  val pull = 8.dp
+  val pull = 6.dp
 
   /** A menu is as wide as its words, but not more than this. */
-  val menu = 260.dp
+  val menu = 264.dp
 
   /** Between pictures of a wall. */
-  val seam = 4.dp
+  val seam = 2.dp
 
-  /** Pictures of videos, 16 by 9, and posters, 2 by 3. */
+  /** A picture in a row, 16 by 9, a smaller one, and the one of what plays. */
   val thumb = 128.dp
-  val thumbSmall = 88.dp
-  val card = 200.dp
-  val poster = 128.dp
-  val preview = 120.dp
+  val thumbSmall = 112.dp
+  val mini = 48.dp
 
-  /** Above the page, a picture is at least so high. */
-  val hero = 280.dp
-  val previewTall = 168.dp
+  /** An episode, and something that was downloaded. */
+  val episode = 144.dp
+  val square = 56.dp
+
+  /** On a shelf. */
+  val card = 240.dp
+
+  /** The least width of a picture in a wall of them, and of a poster. */
+  val cell = 168.dp
+  val poster = 104.dp
+  val still = 116.dp
+
+  /** Above the finger, while it looks for a place. */
+  val preview = 240.dp
 
   /** The least width of a row, so that there are two next to each other where there is room. */
   val column = 340.dp
 
   /** From here on a screen is wide. */
   val wide = 600.dp
-  val panel = 400.dp
-  val sheet = 520.dp
-
-  /** What the upright player needs below its picture. */
-  val deck = 400.dp
+  val panel = 348.dp
+  val sheet = 560.dp
 
   /** From here on the buttons of a video have their names beside them. */
   val words = 720.dp
@@ -182,18 +208,26 @@ object Size {
   /** Longer lines are hard to read. */
   val reading = 480.dp
 
-  /** The time at the left of a line, and at the ends of the timeline. */
+  /** The time at the ends of a line. */
   val time = 48.dp
-  val level = 160.dp
+  val level = 148.dp
 
   /** Along the edges of a video a swipe belongs to Android. */
   val edge = 28.dp
 
-  /** In a row of episodes. */
-  val episode = 168.dp
+  /** How far a download has come. */
+  val circle = 40.dp
+  val circleLine = 3.dp
+  val curve = 72.dp
+  val band = 12.dp
 
-  /** So wide should two pictures side by side be at least, for a row of a mosaic. */
-  val mosaic = 132.dp
+  /** A tint one can choose, and the mark on a picture that is chosen. */
+  val tint = 32.dp
+  val tick = 26.dp
+  val dot = 6.dp
+
+  /** A tile with an icon and a word. */
+  val tile = 72.dp
 
   /** A code that another phone reads with its camera. */
   val code = 220.dp
@@ -208,49 +242,62 @@ object Size {
 /** In ms. */
 object Motion {
   const val QUICK = 150
-  const val NORMAL = 200
+  const val NORMAL = 220
   const val SLOW = 300
 
-  /** The whole app takes on another colour. */
-  const val GLIDE = 450
+  /** The light of a page turns into that of the next film. */
+  const val GLIDE = 500
 
   /** So long a finger has to rest on what can't be undone. */
   const val HOLD = 900
 
-  /** Lands with a small swing, as things do that have a weight. */
-  fun <T> spring(): SpringSpec<T> = springOf(dampingRatio = 0.72f, stiffness = 420f)
+  /** How far something gives way under a finger. */
+  const val GIVES = 0.035f
 
-  /** Without the swing: for what must not go beyond its place. */
-  fun <T> settle(): SpringSpec<T> = springOf(dampingRatio = 1f, stiffness = 480f)
+  /** For what a finger let go of: it lands with the smallest of swings. */
+  fun <T> spring(): SpringSpec<T> = springOf(dampingRatio = 0.82f, stiffness = 380f)
 
-  /** For what is let go of. */
-  fun <T> loose(): SpringSpec<T> = springOf(dampingRatio = 0.5f, stiffness = 260f)
+  /** For everything else. It slows down and is there. */
+  fun <T> settle(): SpringSpec<T> = springOf(dampingRatio = 1f, stiffness = 420f)
+
+  /** A whole page. */
+  fun <T> page(): SpringSpec<T> = springOf(dampingRatio = 1f, stiffness = 340f)
+
+  /** What gives way under a finger does so at once. */
+  fun <T> firm(): SpringSpec<T> = springOf(dampingRatio = 1f, stiffness = 1600f)
+
+  /** And comes back softly. */
+  fun <T> loose(): SpringSpec<T> = springOf(dampingRatio = 0.7f, stiffness = 420f)
 }
 
+private val MEDIUM = FontWeight(540)
+private val STRONG = FontWeight(680)
+
+/** Inter is drawn for each size anew: open for small letters, and close for large ones. */
 @OptIn(ExperimentalTextApi::class)
-private fun figtree(weight: FontWeight) = Font(R.font.figtree, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+private fun inter(cut: Float) = FontFamily(
+  listOf(MEDIUM, STRONG).map { Font(R.font.inter, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight), FontVariation.Setting("opsz", cut))) },
+)
 
-private val Figtree = FontFamily(figtree(FontWeight.Medium), figtree(FontWeight.Bold))
-
-/** Only for codes: its zero has a stroke through it, so that it is no O. */
-private val Archivo = FontFamily(Font(R.font.archivo_regular, FontWeight.Medium))
+private val Small = inter(14f)
+private val Large = inter(32f)
 
 /** One font, five sizes, two weights. All digits are equally wide, so that no timer moves while it runs. */
 object Type {
-  private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Medium, close: Double = 0.0) =
-    TextStyle(fontFamily = Figtree, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = close.em, fontFeatureSettings = "tnum")
+  private fun style(size: Int, line: Int, weight: FontWeight = MEDIUM, close: Double = 0.0, family: FontFamily = Small) =
+    TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = close.em, fontFeatureSettings = "tnum")
 
-  val display = style(32, 36, FontWeight.Bold, -0.025)
-  val title = style(20, 25, FontWeight.Bold, -0.01)
-  val body = style(16, 22)
-  val label = style(14, 19)
-  val caption = style(13, 17)
+  val display = style(32, 40, STRONG, -0.026, Large)
+  val title = style(20, 24, STRONG, -0.018, Large)
+  val body = style(16, 20, close = -0.012)
+  val label = style(14, 18, close = -0.007)
+  val caption = style(12, 16)
 
   val all = listOf(display, title, body, label, caption)
 }
 
-/** For codes and addresses, which somebody may copy by hand. */
-val TextStyle.code: TextStyle get() = copy(fontFamily = Archivo, letterSpacing = 0.em, fontFeatureSettings = "tnum, zero")
+/** For codes and addresses, which somebody may copy by hand: its zero has a stroke through it, so that it is no O. */
+val TextStyle.code: TextStyle get() = copy(letterSpacing = 0.em, fontFeatureSettings = "tnum, zero")
 
 /** So much smaller, and a hair more, since letters don't shrink evenly. */
 fun TextStyle.smaller(part: Float): TextStyle = copy(fontSize = fontSize * (part * 0.97f))
@@ -265,32 +312,129 @@ fun TextStyle.atMost(scale: Float): TextStyle {
 /** For samples of letters whose size one sets. */
 fun TextStyle.times(scale: Float): TextStyle = copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
 
-val TextStyle.strong: TextStyle get() = copy(fontWeight = FontWeight.Bold)
+val TextStyle.strong: TextStyle get() = copy(fontWeight = STRONG)
 
-@Immutable
-data class Palette(
-  val dark: Boolean,
-  val background: Color,
-  /** What lies on it: groups of rows. */
-  val raised: Color,
-  /** What lies on that: fields, tracks, the piece at the bottom, places where pictures come. */
-  val high: Color,
-  val text: Color,
-  val muted: Color,
-  /** Only for the play button, for how far a video has gone, and for what is chosen or playing. */
-  val accent: Color,
-  val onAccent: Color,
-  val error: Color,
-  /** What is above others darkens them in their own colour. */
-  val shade: Color,
+/** As the letters of the subtitles are, for a sample of them. */
+fun TextStyle.like(letters: Letters): TextStyle = copy(
+  fontFamily = when (letters) {
+    Letters.PLAIN -> fontFamily
+    Letters.SERIF -> FontFamily.Serif
+    Letters.TYPEWRITER -> FontFamily.Monospace
+    Letters.HANDWRITING -> FontFamily.Cursive
+  },
 )
 
-/** Two hues, each with how much of it there is: the one of the ground, and the one of what one can press. A film brings its own. */
+/** Right on a video, which may be as light as the letters are. */
+val TextStyle.onVideo: TextStyle get() = copy(shadow = Shadow(BLACK.copy(alpha = 0.7f), Offset(0f, 2f), 18f))
+
+/** Lines of about the same length, for a few words in the middle of a page. */
+val TextStyle.even: TextStyle get() = copy(lineBreak = LineBreak.Heading)
+
+/**
+ * The hands in which the names of films stand on the posters that Mira makes. The one place with other letters than the app's own, since a
+ * poster belongs to its film. [size] is in parts of the poster's width, [high] whether the name stands at the top.
+ */
+enum class Hand(@FontRes font: Int, val size: Float, private val line: Float, private val wide: Double, val capitals: Boolean, val high: Boolean) {
+  UNICA(R.font.poster_unica, 0.175f, 1.05f, 0.1, true, false),
+  PLAYFAIR(R.font.poster_playfair, 0.16f, 1.06f, -0.01, false, false),
+  ANTONIO(R.font.poster_antonio, 0.225f, 1.02f, 0.02, true, false),
+  CINZEL(R.font.poster_cinzel, 0.135f, 1.2f, 0.06, true, true),
+  CORMORANT(R.font.poster_cormorant, 0.185f, 1f, 0.0, false, true),
+  BIG(R.font.poster_big, 0.2f, 1.04f, 0.09, true, true),
+  BEBAS(R.font.poster_bebas, 0.225f, 0.98f, 0.06, true, false),
+  SERIF(R.font.poster_serif, 0.16f, 1.1f, 0.0, false, false),
+  ANTON(R.font.poster_anton, 0.155f, 1.1f, 0.03, true, false);
+
+  private val family = FontFamily(Font(font, FontWeight.Normal))
+
+  /** For a poster that is [width] wide. It doesn't grow with the letters of the phone: it is a picture. */
+  fun style(width: Dp, fontScale: Float, part: Float = 1f): TextStyle {
+    val large = (width.value * size * part / fontScale).sp
+    return TextStyle(Over.text, large, FontWeight.Normal, FontStyle.Normal, fontFamily = family, letterSpacing = wide.em, lineHeight = large * line, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading)
+  }
+}
+
+/** The one vivid colour of the app, in the four ways it is used. */
 @Immutable
-data class Tones(val ground: Float, val much: Float, val accent: Float, val strong: Float) {
+data class Accent(
+  /** How far a video has gone, and the sign at what is chosen. */
+  val ink: Color,
+  /** What stands on it. */
+  val on: Color,
+  /** For larger places with something white on them, such as a switch that is on. */
+  val fill: Color,
+  /** For words. On a light page a colour that can be read would be a dull one, so they stay dark there. */
+  val word: Color,
+)
+
+/**
+ * The colours of a page. What lies on it lets the light of the page through, so most of them are white or black with little strength.
+ * The accent changes with the film one looks at. Who reads it is drawn anew then, and nothing else.
+ */
+@Stable
+class Palette(
+  val dark: Boolean,
+  val background: Color,
+  /** What lies on the page: groups of rows. */
+  val raised: Color,
+  /** What lies on that: fields, tracks, places where pictures come. */
+  val high: Color,
+  /** Between rows, and around what lies on the page. */
+  val hair: Color,
+  /** Behind the one that is chosen among a few. */
+  val lens: Color,
+  val text: Color,
+  val muted: Color,
+  /** Only for signs that say little, such as an arrow at the end of a row. */
+  val faint: Color,
+  /** The one large button of a page. */
+  val pill: Color,
+  val onPill: Color,
+  /** The part of a line that is still to come. */
+  val track: Color,
+  val error: Color,
+  /** Of a pane, its upper and lower rim, its sides, and what it throws on the page. */
+  val glass: Color,
+  val bright: Color,
+  val dim: Color,
+  val drop: Color,
+  /** What comes from below. */
+  val sheet: Color,
+  private val accents: State<Accent>,
+) {
+  val accent: Color get() = accents.value.ink
+  val onAccent: Color get() = accents.value.on
+  val fill: Color get() = accents.value.fill
+  val word: Color get() = accents.value.word
+}
+
+private val WHITE = Color(0xFFFFFFFF)
+private val BLACK = Color(0xFF000000)
+private val COOL = Color(0xFFEBEBF5)
+private val INK = Color(0xFF0B0B0D)
+private val DEEP = Color(0xFF141420)
+private val PAGE = Color(0xFFF4F4F6)
+
+private fun Color.at(alpha: Float) = copy(alpha = alpha)
+
+private fun darkOf(accents: State<Accent>) = Palette(
+  dark = true, background = BLACK, raised = WHITE.at(0.08f), high = WHITE.at(0.11f), hair = WHITE.at(0.1f), lens = WHITE.at(0.17f),
+  text = WHITE, muted = COOL.at(0.72f), faint = COOL.at(0.4f), pill = WHITE, onPill = BLACK, track = WHITE.at(0.26f), error = Color(0xFFFF8A82),
+  glass = Color(0xFF1A1A1E).at(0.56f), bright = WHITE.at(0.34f), dim = WHITE.at(0.08f), drop = BLACK.at(0.4f), sheet = Color(0xFF18181B), accents,
+)
+
+private fun lightOf(accents: State<Accent>) = Palette(
+  dark = false, background = PAGE, raised = WHITE.at(0.82f), high = DEEP.at(0.07f), hair = DEEP.at(0.07f), lens = WHITE,
+  text = INK, muted = Color(0xFF181820).at(0.7f), faint = Color(0xFF181820).at(0.42f), pill = INK, onPill = WHITE, track = DEEP.at(0.16f), error = Color(0xFFBB241B),
+  glass = WHITE.at(0.62f), bright = WHITE, dim = WHITE.at(0.5f), drop = Color(0xFF1E1E32).at(0.16f), sheet = Color(0xFFFCFCFD), accents,
+)
+
+/** Which colour a film has, in degrees, and whether it has one at all. */
+@Immutable
+data class Tones(val hue: Float, val vivid: Boolean) {
   companion object {
-    /** While there is no film to take them from. */
-    val OWN = Tones(335f, 0.078f, 178f, 0.14f)
+    /** Of a film in black and white, and while there is no film. */
+    val NONE = Tones(0f, false)
   }
 }
 
@@ -324,55 +468,6 @@ internal fun oklch(light: Float, much: Float, hue: Float): Color {
   return Color(r, g, b)
 }
 
-private fun tonesOf(tint: Tint, film: Tones): Tones = when (tint) {
-  Tint.FILM -> film
-  Tint.PLAIN -> Tones(0f, 0f, 0f, 0f)
-  Tint.PINK -> Tones(350f, 0.06f, 355f, 0.14f)
-  Tint.RED -> Tones(20f, 0.055f, 25f, 0.14f)
-  Tint.ORANGE -> Tones(45f, 0.05f, 55f, 0.14f)
-  Tint.YELLOW -> Tones(80f, 0.04f, 95f, 0.15f)
-  Tint.LIME -> Tones(125f, 0.045f, 122f, 0.16f)
-  Tint.GREEN -> Tones(155f, 0.05f, 150f, 0.14f)
-  Tint.TEAL -> Tones(200f, 0.05f, 190f, 0.12f)
-  Tint.BLUE -> Tones(255f, 0.07f, 245f, 0.12f)
-  Tint.PURPLE -> Tones(295f, 0.08f, 300f, 0.14f)
-  Tint.PHONE -> film
-}
-
-/** [phone] is the colour the phone goes by, light and dark, if it has one. [film] is what the picture of a video brings along. */
-fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, Color>? = null, film: Tones = Tones.OWN): Palette {
-  val dark = when (look) {
-    Look.DARK, Look.BLACK -> true
-    Look.LIGHT -> false
-    Look.PHONE -> phoneIsDark
-  }
-  val wanted = if (tint == Tint.PHONE && phone == null) Tint.PLAIN else tint
-  val own = phone?.takeIf { wanted == Tint.PHONE }?.let { if (dark) it.first else it.second }
-  val (ground, much, hue, strong) = if (own != null) hueOf(own).let { Tones(it, 0.045f, it, 0.12f) } else tonesOf(wanted, film)
-  // Letters and shades only take a breath of it
-  val part = (much / 0.06f).coerceAtMost(1f)
-  val palette = if (dark) {
-    Palette(
-      dark = true, background = oklch(0.23f, much, ground), raised = oklch(0.3f, much, ground), high = oklch(0.385f, much, ground), text = oklch(0.985f, 0.008f * part, ground),
-      muted = oklch(0.83f, 0.035f * part, ground), accent = oklch(if (strong == 0f) 0.985f else 0.84f, strong, hue), onAccent = oklch(0.22f, if (strong == 0f) 0f else 0.05f, hue),
-      error = oklch(0.8f, 0.13f, 22f), shade = oklch(0.1f, much / 2, ground),
-    )
-  } else {
-    Palette(
-      dark = false, background = oklch(0.925f, much * 0.75f, ground), raised = oklch(0.985f, much * 0.2f, ground), high = oklch(0.885f, much, ground), text = oklch(0.22f, 0.05f * part, ground),
-      muted = oklch(0.4f, 0.05f * part, ground), accent = oklch(if (strong == 0f) 0.22f else 0.46f, strong * 1.07f, hue), onAccent = oklch(1f, 0f, 0f),
-      error = oklch(0.45f, 0.17f, 27f), shade = oklch(0.45f, much, ground),
-    )
-  }
-  return palette.copy(
-    background = if (look == Look.BLACK) Over.ground else palette.background, raised = if (look == Look.BLACK) oklch(0.21f, much * 0.7f, ground) else palette.raised,
-    high = if (look == Look.BLACK) oklch(0.31f, much * 0.85f, ground) else palette.high, accent = own ?: palette.accent,
-  )
-}
-
-/** Which hue a colour has, in degrees. */
-internal fun hueOf(colour: Color): Float = lchOf(colour.red, colour.green, colour.blue)[2]
-
 /** Lightness, how much colour, and which. */
 internal fun lchOf(red: Float, green: Float, blue: Float): FloatArray {
   fun line(v: Float) = if (v <= 0.04045f) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
@@ -387,54 +482,140 @@ internal fun lchOf(red: Float, green: Float, blue: Float): FloatArray {
   return floatArrayOf((0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s).toFloat(), hypot(x, y).toFloat(), ((Math.toDegrees(atan2(y, x)) + 360) % 360).toFloat())
 }
 
-/** The places of signs. Each part of the app has one, so that one finds it again. */
-enum class Hue(light: Float, much: Float, hue: Float) {
-  RED(0.6f, 0.19f, 22f), ORANGE(0.66f, 0.16f, 50f), GREEN(0.6f, 0.14f, 152f), TEAL(0.6f, 0.1f, 200f), BLUE(0.58f, 0.17f, 255f), VIOLET(0.56f, 0.19f, 292f), PINK(0.62f, 0.2f, 350f), SLATE(0.5f, 0.03f, 260f);
+/** Which hue a colour has, in degrees. */
+internal fun hueOf(colour: Color): Float = lchOf(colour.red, colour.green, colour.blue)[2]
 
-  val colour: Color = oklch(light, much, hue)
+/** Which hue a chosen tint has, or null for those that have none of their own. */
+internal fun hueOf(tint: Tint): Float? = when (tint) {
+  Tint.FILM, Tint.PLAIN, Tint.PHONE -> null
+  Tint.PINK -> 355f
+  Tint.RED -> 25f
+  Tint.ORANGE -> 52f
+  Tint.YELLOW -> 82f
+  Tint.LIME -> 122f
+  Tint.GREEN -> 150f
+  Tint.TEAL -> 185f
+  Tint.BLUE -> 250f
+  Tint.PURPLE -> 300f
+}
 
-  /** With words on it. */
-  val deep: Color = oklch(0.5f, much, hue)
+private val PLAIN_DARK = Accent(WHITE, BLACK, Color(0xFF8E8E93), WHITE)
+private val PLAIN_LIGHT = Accent(INK, WHITE, Color(0xFF3A3A40), INK)
 
-  companion object {
-    val ink = Color(0xFFFFFFFF)
+/** Around these, a colour that is as dark as the others would be a brown. */
+private fun warm(hue: Float) = hue > 30f && hue < 125f
+
+private fun accentOf(hue: Float, dark: Boolean): Accent = if (dark) {
+  // Red and blue are strongest when they are a little darker
+  val light = if (hue < 40f || hue > 230f) 0.79f else 0.84f
+  val ink = oklch(light, 0.15f, hue)
+  Accent(ink, BLACK, oklch(0.68f, 0.16f, hue), ink)
+} else {
+  val ink = oklch(if (warm(hue)) 0.615f else 0.55f, 0.18f, hue)
+  Accent(ink, WHITE, oklch(if (warm(hue)) 0.69f else 0.62f, 0.18f, hue), INK)
+}
+
+/** [phone] is the colour the phone goes by, light and dark, if it has one. [film] is what the picture of a video brings along. */
+internal fun accentOf(tint: Tint, dark: Boolean, phone: Pair<Color, Color>? = null, film: Tones = Tones.NONE): Accent {
+  val plain = if (dark) PLAIN_DARK else PLAIN_LIGHT
+  return when (tint) {
+    Tint.FILM -> if (film.vivid) accentOf(film.hue, dark) else plain
+    Tint.PHONE -> phone?.let { if (dark) it.first else it.second }?.let { Accent(it, if (dark) BLACK else WHITE, accentOf(hueOf(it), dark).fill, if (dark) it else INK) } ?: plain
+    else -> hueOf(tint)?.let { accentOf(it, dark) } ?: plain
   }
 }
 
-/** The colours by which one knows the signs of other apps, and the one of the sign itself. */
-fun doorOf(name: String): Pair<Color, Color> = when (name) {
-  "Instagram" -> Color(0xFFE1306C) to Hue.ink
-  "TikTok" -> Color(0xFF000000) to Hue.ink
-  "X" -> Hue.ink to Color(0xFF000000)
-  "Facebook" -> Color(0xFF0866FF) to Hue.ink
-  "Reddit" -> Color(0xFFFF4500) to Hue.ink
-  else -> Hue.SLATE.colour to Hue.ink
+/** Halfway from one to the other, and everywhere between. */
+internal fun between(from: Accent, to: Accent, part: Float) = Accent(lerp(from.ink, to.ink, part), if (part < 0.5f) from.on else to.on, lerp(from.fill, to.fill, part), lerp(from.word, to.word, part))
+
+fun isDark(look: Look, phoneIsDark: Boolean): Boolean = when (look) {
+  Look.DARK, Look.BLACK -> true
+  Look.LIGHT -> false
+  Look.PHONE -> phoneIsDark
 }
 
-/** Lies above the page, and darkens it in its own colour. */
+internal fun paletteOf(dark: Boolean, accents: State<Accent>): Palette = if (dark) darkOf(accents) else lightOf(accents)
+
+fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, Color>? = null, film: Tones = Tones.NONE): Palette =
+  isDark(look, phoneIsDark).let { dark -> paletteOf(dark, mutableStateOf(accentOf(tint, dark, phone, film))) }
+
+/** Lies above the page. */
 @Composable
 fun Modifier.lifted(shape: Shape): Modifier {
-  val shade = colours.shade
-  return shadow(16.dp, shape, ambientColor = shade, spotColor = shade)
+  val drop = colours.drop
+  return shadow(16.dp, shape, ambientColor = drop, spotColor = drop)
 }
 
 /** On top of a video, which may be of any brightness. Readable on white and on black. */
 object Over {
-  val ground = Color(0xFF000000)
-  val bar = ground.copy(alpha = 0.8f)
+  val ground = BLACK
+
+  /** Behind a few letters. */
+  val bar = ground.copy(alpha = 0.64f)
 
   /** Over the whole video while its buttons are there. */
-  val dim = ground.copy(alpha = 0.66f)
+  val dim = ground.copy(alpha = 0.4f)
 
-  /** Behind a page that comes up from below. */
-  val shade = ground.copy(alpha = 0.4f)
-  val text = Color(0xFFF7F7F7)
-  val muted = Color(0xFFDDDDDD)
-  val rest = text.copy(alpha = 0.28f)
+  /** Behind what comes from below. */
+  val shade = ground.copy(alpha = 0.6f)
+
+  /** Capsules on a video, and the panel beside it. */
+  val glass = Color(0xFF14161A).copy(alpha = 0.7f)
+  val panel = Color(0xFF121417).copy(alpha = 0.92f)
+
+  /** On a picture of the page, such as the way back. */
+  val button = ground.copy(alpha = 0.36f)
+  val text = WHITE
+  val muted = Color(0xFFE2E2E8)
+  val rest = text.copy(alpha = 0.3f)
+  val rim = text.copy(alpha = 0.16f)
+
+  /** Where the light falls on the edge of a pane. */
+  val edge = text.copy(alpha = 0.36f)
 
   /** Where a finger is. In between, so that it can be seen on a light button as well as on a dark page. */
   val touched = Color(0xFF808080)
 
   /** Of the timeline, as far as it is already here. */
-  val loaded = text.copy(alpha = 0.55f)
+  val loaded = text.copy(alpha = 0.5f)
+}
+
+/** One colour that turns into another, or into nothing. The eye must not find a line where it ends, so none of them is straight. */
+object Fade {
+  /** Under the words on a picture. */
+  val foot = Brush.verticalGradient(0f to Color.Transparent, 0.42f to BLACK.copy(alpha = 0.34f), 1f to BLACK.copy(alpha = 0.72f))
+
+  /** Under the clock, where a picture lies below it. */
+  val clock = Brush.verticalGradient(0f to BLACK.copy(alpha = 0.4f), 0.5f to BLACK.copy(alpha = 0.14f), 1f to Color.Transparent)
+
+  /** What is left of a picture that melts into its page. */
+  val melts = Brush.verticalGradient(0.54f to BLACK, 0.66f to BLACK.copy(alpha = 0.9f), 0.79f to BLACK.copy(alpha = 0.55f), 0.91f to BLACK.copy(alpha = 0.17f), 1f to Color.Transparent)
+
+  /** What is left of the page where a list goes away under its title. */
+  val leaves = Brush.verticalGradient(0f to BLACK, 0.3f to BLACK.copy(alpha = 0.86f), 0.7f to BLACK.copy(alpha = 0.3f), 1f to Color.Transparent)
+
+  /** Over a whole video: dark where the buttons are, and clear in the middle. */
+  val video = Brush.verticalGradient(0f to BLACK.copy(alpha = 0.52f), 0.3f to BLACK.copy(alpha = 0.16f), 0.52f to BLACK.copy(alpha = 0.2f), 0.7f to BLACK.copy(alpha = 0.46f), 1f to BLACK.copy(alpha = 0.76f))
+
+  /** On posters: below the name at the bottom, or at the top. */
+  val low = Brush.verticalGradient(0.36f to Color.Transparent, 0.62f to BLACK.copy(alpha = 0.34f), 1f to BLACK.copy(alpha = 0.82f))
+  val high = Brush.verticalGradient(0f to BLACK.copy(alpha = 0.7f), 0.34f to BLACK.copy(alpha = 0.22f), 0.5f to Color.Transparent, 0.74f to Color.Transparent, 1f to BLACK.copy(alpha = 0.42f))
+
+  /** Under the speed of a download. */
+  fun below(ink: Color) = Brush.verticalGradient(listOf(ink.copy(alpha = 0.42f), ink.copy(alpha = 0.03f)))
+
+  /** From the page up into nothing, behind what floats at the bottom. */
+  fun rises(ground: Color, from: Float, to: Float) =
+    Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.24f to ground.copy(alpha = 0.3f), 0.5f to ground.copy(alpha = 0.78f), 0.74f to ground, 1f to ground, startY = from, endY = to)
+
+  /** Around a pane: bright where the light falls on its edge, above at the left and below at the right. */
+  fun rim(palette: Palette, size: Area): Brush = rim(palette.bright, palette.dim, size)
+
+  fun rim(bright: Color, dim: Color, size: Area): Brush {
+    val lean = size.height * 0.27f
+    return Brush.linearGradient(0f to bright, 0.32f to dim, 0.68f to dim, 1f to bright, start = Offset(size.width / 2 - lean / 2, 0f), end = Offset(size.width / 2 + lean / 2, size.height))
+  }
+
+  /** All hues around a circle, for the tint that comes from the film. */
+  val wheel = Brush.sweepGradient(listOf(25f, 80f, 145f, 195f, 255f, 310f, 385f).map { oklch(0.8f, 0.13f, it) })
 }

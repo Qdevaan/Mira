@@ -1,25 +1,23 @@
 package com.mira.player.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import kotlin.coroutines.coroutineContext
-import com.mira.player.Tongue
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.Window
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -29,17 +27,32 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
+import com.mira.player.Tongue
 import com.mira.player.data.Look
 import com.mira.player.data.Tint
 import com.mira.player.data.Video
+import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 internal val LocalPalette = staticCompositionLocalOf { paletteOf(Look.DARK, Tint.PLAIN, true) }
 
@@ -50,67 +63,87 @@ val colours: Palette
 
 /** The colour Android takes from the wallpaper, for dark and for light. */
 fun phoneTint(context: Context): Pair<Color, Color>? = if (Build.VERSION.SDK_INT < 31) null else
-  Color(context.getColor(android.R.color.system_accent1_200)) to Color(context.getColor(android.R.color.system_accent1_700))
+  Color(context.getColor(android.R.color.system_accent1_200)) to Color(context.getColor(android.R.color.system_accent1_600))
 
-/** [film] gives the colours, unless one has chosen others. */
+/**
+ * The colours of a page. The accent is that of the [film], unless one has chosen another, and glides to that of the next one. Only what has
+ * that colour is drawn anew for it. Over a [video] everything is dark, whatever the rest is.
+ */
 @Composable
 fun rememberPalette(film: Video?, video: Boolean = false): Palette {
   val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val phoneIsDark = isSystemInDarkTheme()
-  // Over a video everything is dark, whatever the rest is
-  val look = if (video && settings.look != Look.BLACK) Look.DARK else settings.look
-  val tones = rememberTones(film.takeIf { settings.tint == Tint.FILM })
-  return remember(look, settings.tint, phoneIsDark, tones) { paletteOf(look, settings.tint, phoneIsDark, phoneTint(context), tones) }
+  val dark = video || isDark(settings.look, phoneIsDark)
+  val phone = remember(settings.tint) { if (settings.tint == Tint.PHONE) phoneTint(context) else null }
+  val accents = remember(dark) { mutableStateOf(accentOf(settings.tint, dark, phone, film?.let(Film::known) ?: Film.last())) }
+  LaunchedEffect(dark, settings.tint, film?.key) {
+    val tones = if (settings.tint == Tint.FILM && film != null) Film.tonesOf(context, film) ?: Film.last() else Film.last()
+    val from = accents.value
+    val to = accentOf(settings.tint, dark, phone, tones)
+    if (from != to) animate(0f, 1f, animationSpec = tween(Motion.SLOW)) { part, _ -> accents.value = between(from, to, part) }
+    // The app begins with them the next time
+    if (film != null && !video) App.app.tones.change { listOf(tones.hue, if (tones.vivid) 1f else 0f) }
+  }
+  return remember(dark) { paletteOf(dark, accents) }
 }
 
-/** What Android's own parts look like, such as menus, is told to them here once. */
+/** What Android's own parts look like is told to them here once. */
 @Composable
-fun MiraTheme(palette: Palette, content: @Composable () -> Unit) {
-  val of = if (palette.dark) darkColorScheme() else lightColorScheme()
+fun MiraTheme(palette: Palette, light: PageLight? = null, content: @Composable () -> Unit) {
   val scheme = remember(palette) {
-    of.copy(
-      primary = palette.accent, onPrimary = palette.onAccent, primaryContainer = palette.high, onPrimaryContainer = palette.text,
-      secondary = palette.text, onSecondary = palette.background, secondaryContainer = palette.high, onSecondaryContainer = palette.text,
-      background = palette.background, onBackground = palette.text, surface = palette.background, onSurface = palette.text,
-      surfaceVariant = palette.high, onSurfaceVariant = palette.muted, surfaceTint = palette.raised,
-      surfaceContainerLowest = palette.background, surfaceContainerLow = palette.raised, surfaceContainer = palette.raised,
-      surfaceContainerHigh = palette.raised, surfaceContainerHighest = palette.high,
-      outline = palette.muted, outlineVariant = palette.high, error = palette.error,
+    (if (palette.dark) darkColorScheme() else lightColorScheme()).copy(
+      primary = palette.pill, onPrimary = palette.onPill, primaryContainer = palette.sheet, onPrimaryContainer = palette.text, secondary = palette.text, onSecondary = palette.background,
+      background = palette.background, onBackground = palette.text, surface = palette.background, onSurface = palette.text, onSurfaceVariant = palette.muted, surfaceTint = palette.sheet,
+      surfaceContainerLow = palette.sheet, surfaceContainer = palette.sheet, surfaceContainerHigh = palette.sheet, outline = palette.muted, outlineVariant = palette.hair, error = palette.error,
     )
   }
   MaterialTheme(scheme, shapes = SHAPES, typography = TYPE) {
-    CompositionLocalProvider(LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalIndication provides Touched, LocalContentColor provides palette.text, LocalTextStyle provides Type.body, content = content)
+    CompositionLocalProvider(
+      LocalLayoutDirection provides reading(), LocalPalette provides palette, LocalLight provides (light ?: LocalLight.current), LocalIndication provides Touched, LocalContentColor provides palette.text,
+      LocalTextStyle provides Type.body, LocalTextSelectionColors provides TextSelectionColors(palette.text, palette.track), LocalLetters provides rememberLetters(), content = content,
+    )
   }
 }
 
-/**
- * Fades from one set of colours to the next. Only a picture of how it was fades, so that nothing has to be made anew for each step, and
- * the app stays as quick as it is otherwise.
- */
+/** Dark, whatever the rest of the app is, around a picture that fills the screen. */
+@Composable
+fun Night(content: @Composable () -> Unit) {
+  val palette = remember { paletteOf(Look.DARK, Tint.PLAIN, true) }
+  CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text, content = content)
+}
+
+/** Fades from one set of colours to the next. Only a picture of how it was fades, and only that once is it taken, so that nothing else costs anything. */
 @Composable
 fun Glides(palette: Palette, content: @Composable (Palette) -> Unit) {
   var shown by remember { mutableStateOf(palette) }
   var before by remember { mutableStateOf<ImageBitmap?>(null) }
   val there = remember { Animatable(0f) }
-  val layer = rememberGraphicsLayer()
+  val window = LocalActivity.current?.window
   LaunchedEffect(palette) {
-    if (palette == shown) return@LaunchedEffect
-    val picture = if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) null else runCatching { layer.toImageBitmap() }.getOrNull()
+    if (palette === shown) return@LaunchedEffect
+    val picture = if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) null else window?.let { pictureOf(it) }
     there.snapTo(1f)
-    before = picture
+    before = picture?.asImageBitmap()
     shown = palette
     if (picture == null) return@LaunchedEffect
-    there.animateTo(0f, tween(Motion.GLIDE))
+    there.animateTo(0f, tween(Motion.SLOW))
     before = null
   }
-  Box(
-    Modifier.drawWithContent {
-      layer.record { this@drawWithContent.drawContent() }
-      drawLayer(layer)
-      before?.let { drawImage(it, alpha = there.value) }
-    },
-  ) { content(shown) }
+  Box(Modifier.fillMaxSize()) {
+    content(shown)
+    before?.let { Image(it, null, Modifier.matchParentSize().graphicsLayer { alpha = there.value }, contentScale = ContentScale.FillBounds) }
+  }
+}
+
+/** What can be seen in it right now, or null if Android doesn't give it. */
+private suspend fun pictureOf(window: Window): Bitmap? {
+  val view = window.decorView
+  if (view.width <= 0 || view.height <= 0) return null
+  return runCatching {
+    val into = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    suspendCancellableCoroutine { done -> PixelCopy.request(window, into, { result -> done.resume(into.takeIf { result == PixelCopy.SUCCESS }) }, Handler(Looper.getMainLooper())) }
+  }.getOrNull()
 }
 
 /** Where a line begins in the language of the app. */

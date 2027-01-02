@@ -36,6 +36,7 @@ import com.mira.player.trn
 import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
+import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
 import com.mira.player.ui.Quiet
@@ -56,6 +57,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
 
 /** All that is said, as a list that one can search. A tap goes there. */
 @Composable
@@ -79,7 +81,7 @@ fun WhatWasSaid(player: Player, onDone: () -> Unit) {
         val here = remember(now) { Lines.at(now.lines, player.positionMs.value - later) }
         val list = rememberLazyListState((here - 2).coerceAtLeast(0))
         LaunchedEffect(asked) { if (asked.isNotBlank()) list.scrollToItem(0) else list.scrollToItem((here - 2).coerceAtLeast(0)) }
-        Field(asked, tr("Search for a word"), Modifier.padding(start = Space.m, end = Space.m, bottom = Space.s), Glyphs.Search) { asked = it }
+        Field(asked, tr("Search for a word"), Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), Glyphs.Search) { asked = it }
         if (found.isEmpty()) Note(tr("No match in this video."))
         LazyColumn(state = list) {
           itemsIndexed(found) { _, line ->
@@ -139,12 +141,12 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
   }
 
   SubtitleLanguage()
-  Field(title, tr("Title of the film or show"), Modifier.padding(horizontal = Space.m, vertical = Space.s), Glyphs.Search) {
+  Field(title, tr("Title of the film or show"), Modifier.padding(horizontal = LocalEdge.current, vertical = Space.s), Glyphs.Search) {
     title = it
     offers = null
   }
   if (offers == null) {
-    Solid(tr("Look for subtitles"), Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.m), Glyphs.Search, enabled = !busy && title.isNotBlank(), plays = true) {
+    Solid(tr("Look for subtitles"), Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.m), Glyphs.Search, enabled = !busy && title.isNotBlank()) {
       ask {
         val now = video ?: return@ask
         // Whoever writes another title doesn't want what fits to the file

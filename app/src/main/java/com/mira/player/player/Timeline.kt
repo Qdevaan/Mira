@@ -4,33 +4,41 @@ import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -39,50 +47,60 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mira.player.tr
+import com.mira.player.ui.Fade
 import com.mira.player.ui.Motion
 import com.mira.player.ui.Over
 import com.mira.player.ui.Radius
 import com.mira.player.ui.Size as Sizes
 import com.mira.player.ui.Space
 import com.mira.player.ui.Type
+import com.mira.player.ui.atMost
 import com.mira.player.ui.clock
-import com.mira.player.ui.colours
-import com.mira.player.ui.strong
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 
-/** A line in pieces, one for each chapter. It gets thick under a finger, and needs no knob for that. */
+
+/**
+ * A line in pieces, one for each chapter. It gets thick under a finger, and needs no knob for that. Where it is comes as a question, which is
+ * only asked while the line is drawn: so nothing else has to be made anew while a video goes on, or a finger moves.
+ */
 @Composable
 fun Timeline(
-  positionMs: Long,
+  positionMs: () -> Long,
   durationMs: Long,
   chapters: List<Chapter>,
   dragging: Boolean,
   /** Until where it is already here, for what comes over the internet or from a PC. */
-  loadedMs: Long?,
+  loadedMs: () -> Long?,
   onDrag: (Long) -> Unit,
   onDrop: (Long) -> Unit,
   modifier: Modifier = Modifier,
+  ink: Color = Over.text,
   /** What is still to come. */
   rest: Color = Over.rest,
+  /** How thick it is while nobody touches it. */
+  high: Dp = Sizes.line,
 ) {
-  val thickness by animateDpAsState(if (dragging) Sizes.progressHeld else Sizes.line, Motion.spring(), label = "thickness")
-  val color = colours.accent
+  val thickness = animateDpAsState(if (dragging) Sizes.lineHeld else high, Motion.spring(), label = "thickness")
   val haptic = LocalHapticFeedback.current
-  // A finger feels where a chapter begins
-  val chapter = Chapter.at(chapters, positionMs)
-  LaunchedEffect(chapter) { if (dragging) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+  val position by rememberUpdatedState(positionMs)
   val duration by rememberUpdatedState(durationMs)
   val drag by rememberUpdatedState(onDrag)
   val drop by rememberUpdatedState(onDrop)
+  // A finger feels where a chapter begins
+  if (dragging) LaunchedEffect(chapters) { snapshotFlow { Chapter.at(chapters, position()) }.drop(1).collect { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) } }
+  val starts = remember(chapters, durationMs) { if (durationMs <= 0) listOf(0f) else (listOf(0f) + chapters.map { it.startMs.toFloat() / durationMs }).filter { it in 0f..1f }.distinct().sorted() }
 
   Canvas(
     modifier.fillMaxWidth().height(Sizes.touch)
       .semantics {
         contentDescription = tr("Timeline")
-        stateDescription = "${clock(positionMs)} / ${clock(durationMs)}"
-        progressBarRangeInfo = ProgressBarRangeInfo(positionMs.toFloat(), 0f..durationMs.coerceAtLeast(1).toFloat())
+        stateDescription = "${clock(position())} / ${clock(durationMs)}"
+        progressBarRangeInfo = ProgressBarRangeInfo(position().toFloat(), 0f..durationMs.coerceAtLeast(1).toFloat())
         setProgress {
           onDrop(it.toLong())
           true
@@ -109,41 +127,56 @@ fun Timeline(
         }
       },
   ) {
-    val height = thickness.toPx()
+    val height = thickness.value.toPx()
     val top = (size.height - height) / 2
     val round = CornerRadius(height / 2)
-    val gap = Space.xs.toPx()
-    val part = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val here = part * size.width
-    val loaded = if (loadedMs != null && durationMs > 0) (loadedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val starts = if (durationMs <= 0) listOf(0f) else
-      (listOf(0f) + chapters.map { it.startMs.toFloat() / durationMs * size.width }.filter { it > gap * 2 && it < size.width - gap * 2 }).distinct().sorted()
-    starts.forEachIndexed { index, from ->
-      val to = (starts.getOrNull(index + 1)?.minus(gap)) ?: size.width
-      if (to <= from) return@forEachIndexed
+    val gap = Sizes.cut.toPx()
+    val here = if (durationMs > 0) (positionMs().toFloat() / durationMs).coerceIn(0f, 1f) * size.width else 0f
+    val ready = loadedMs()?.takeIf { durationMs > 0 }?.let { (it.toFloat() / durationMs).coerceIn(0f, 1f) * size.width } ?: 0f
+    var from = 0f
+    var index = 0
+    while (index < starts.size) {
+      // Chapters that are shorter than the gap between them are left out
+      var next = index + 1
+      while (next < starts.size && starts[next] * size.width < from + gap * 2) next++
+      val end = starts.getOrNull(next)?.times(size.width)?.takeIf { it < size.width - gap * 2 }
+      if (end == null) next = starts.size
+      val to = end?.minus(gap) ?: size.width
       drawRoundRect(rest, Offset(from, top), Size(to - from, height), round)
-      val ready = minOf(loaded * size.width, to)
-      if (ready > from) drawRoundRect(Over.loaded, Offset(from, top), Size(ready - from, height), round)
-      val done = minOf(here, to)
-      if (done > from) drawRoundRect(color, Offset(from, top), Size(done - from, height), round)
+      if (ready > from) drawRoundRect(Over.loaded, Offset(from, top), Size(minOf(ready, to) - from, height), round)
+      if (here > from) drawRoundRect(ink, Offset(from, top), Size(minOf(here, to) - from, height), round)
+      from = end ?: size.width
+      index = next
     }
   }
 }
 
-/** The picture, the time and the chapter at the place where the finger is. */
+/**
+ * The picture at the place where the finger is, with its time and its chapter on it. It fills the screen it is on, and puts itself above
+ * [line], the place of the timeline, without leaving the screen by more than [side].
+ */
 @Composable
-fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect: Float, atMs: Long, durationMs: Long, chapter: String?, modifier: Modifier = Modifier) {
+internal fun PreviewCard(
+  preview: Preview, visible: Boolean, withPicture: Boolean, aspect: Float, atMs: () -> Long, durationMs: Long, line: () -> Rect, side: Dp, chapter: () -> String?, modifier: Modifier = Modifier,
+) {
   // Tall videos get a tall picture, but not one that covers the screen
   val shape = aspect.coerceIn(0.5f, 2.4f)
-  val height: Dp = if (shape < 1f) Sizes.previewTall else Sizes.preview
+  val height: Dp = if (shape < 1f) Sizes.preview else Sizes.preview / shape
   val width: Dp = height * shape
-  BoxWithConstraints(modifier.fillMaxWidth()) {
-    val part = if (durationMs > 0) (atMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val place = (maxWidth * part - width / 2).coerceIn(Dp.Hairline, (maxWidth - width).coerceAtLeast(Dp.Hairline))
-    Column(
-      Modifier.offset(x = place).width(width).alpha(if (visible) 1f else 0f),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+  val there by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.QUICK), label = "preview")
+  Box(
+    modifier.fillMaxSize().layout { card, room ->
+      val whole = card.measure(Constraints())
+      layout(room.maxWidth, room.maxHeight) {
+        val part = if (durationMs > 0) (atMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        val below = line()
+        val keep = side.roundToPx()
+        val x = (below.left + below.width * part - whole.width / 2f).roundToInt().coerceIn(keep, (room.maxWidth - whole.width - keep).coerceAtLeast(keep))
+        whole.place(x, (below.top.roundToInt() - whole.height - Space.m.roundToPx()).coerceAtLeast(0))
+      }
+    }.graphicsLayer { alpha = there },
+  ) {
+    Box(Modifier.size(width, height).clip(Radius.art).background(Over.ground)) {
       // Always there, because a picture can only be drawn where there is a place for it
       AndroidView(
         factory = { context ->
@@ -167,16 +200,13 @@ fun PreviewCard(preview: Preview, visible: Boolean, withPicture: Boolean, aspect
             }
           }
         },
-        modifier = Modifier.size(width, height).alpha(if (withPicture) 1f else 0f).clip(Radius.art),
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (withPicture) 1f else 0f },
       )
-      Column(
-        Modifier.padding(top = Space.s).background(Over.bar, Radius.small).padding(horizontal = Space.m, vertical = Space.xs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Text(clock(atMs), color = Over.text, style = Type.label.strong)
-        if (chapter != null) {
-          Text(chapter, color = Over.muted, style = Type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+      Column(Modifier.fillMaxSize().background(Fade.foot).border(Sizes.hair, Over.edge, Radius.art).padding(Space.m), Arrangement.spacedBy(Space.xs / 2, Alignment.Bottom)) {
+        Text(remember { derivedStateOf { clock(atMs()) } }.value, color = Over.text, style = Type.title.atMost(1.3f), maxLines = 1)
+        val ask by rememberUpdatedState(chapter)
+        val name = remember { derivedStateOf { ask() } }.value
+        if (name != null) Text(name, color = Over.text, style = Type.caption.atMost(1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }

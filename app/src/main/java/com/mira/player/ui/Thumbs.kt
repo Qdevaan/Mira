@@ -2,70 +2,195 @@ package com.mira.player.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.PointF
+import android.media.FaceDetector
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.Base64
 import android.util.LruCache
-import android.util.Size
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import android.util.Size as Box
 import com.mira.player.App
+import com.mira.player.data.Framing
 import com.mira.player.data.Video
 import com.mira.player.data.file
 import com.mira.player.data.forAndroid
 import com.mira.player.player.Bars
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-/** A picture of each video, as Android keeps them. */
+/** In which shape a picture is needed. */
+enum class Cut(val wide: Int, val high: Int) {
+  /** For lists and walls. */
+  SMALL(720, 450),
+
+  /** For the upper half of an upright screen. */
+  TALL(1080, 1240),
+
+  /** As on a cinema's wall. */
+  POSTER(480, 720),
+
+  /** The whole frame, for a large screen. */
+  FULL(1920, 1200);
+
+  val shape: Float get() = wide.toFloat() / high
+}
+
+/**
+ * A picture of each video. The small ones are those that Android keeps. Where that one is black or dull, and for all large ones, Mira looks
+ * through the video for a better frame, and keeps what it found in its cache, so that it is there at once the next time.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 object Thumbs {
-  private val kept = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
-    override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
+  private val kept = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6 / 1024).toInt().coerceAtMost(96 * 1024)) {
+    override fun sizeOf(key: String, value: Bitmap) = value.width * value.height * 4 / 1024
   }
 
   /** There is none. Asked once is enough. */
-  private val none = java.util.Collections.synchronizedSet(HashSet<String>())
+  private val none = Collections.synchronizedSet(HashSet<String>())
   private val few = Dispatchers.IO.limitedParallelism(4)
 
-  private fun key(video: Video, large: Boolean) = if (large) "${video.key}|large" else video.key
+  /** Looking through a video keeps the phone busy, so only two at a time. */
+  private val slow = Dispatchers.IO.limitedParallelism(2)
 
-  /** The small one will do until the large one is there. */
-  fun now(video: Video, large: Boolean): Bitmap? = (if (large) kept.get(key(video, true)) else null) ?: kept.get(video.key)
+  private fun key(video: Video, cut: Cut) = "${video.key}|${cut.name}"
 
-  suspend fun of(context: Context, video: Video, large: Boolean): Bitmap? {
-    val key = key(video, large)
+  /** The small one will do until the other one is there. */
+  fun now(video: Video, cut: Cut = Cut.SMALL): Bitmap? = kept.get(key(video, cut)) ?: if (cut != Cut.SMALL) kept.get(key(video, Cut.SMALL)) else null
+
+  /** Whether it is there in the shape that was asked for. */
+  fun has(video: Video, cut: Cut): Boolean = kept.get(key(video, cut)) != null
+
+  suspend fun of(context: Context, video: Video, cut: Cut = Cut.SMALL): Bitmap? {
+    val key = key(video, cut)
     kept.get(key)?.let { return it }
     // For one of these, half of it would have to be loaded first
     if (key in none || video.address.startsWith("http")) return null
-    val made = withContext(few) { runCatching { make(context, video, if (large) LARGE else SMALL)?.let(::withoutBars) }.getOrNull() }
+    val on: CoroutineDispatcher = if (cut == Cut.SMALL || Files.has(video, cut)) few else slow
+    val made = withContext(on) { kept.get(key) ?: runCatching { Files.read(video, cut) ?: if (cut == Cut.SMALL) small(context, video) else large(video, cut) }.getOrNull() }
     if (made != null) kept.put(key, made) else none += key
     return made
   }
 
+  /** The small one, with points that can be read. Others are in the memory of the graphics chip, where they are drawn from. */
+  suspend fun soft(context: Context, video: Video): Bitmap? = of(context, video)?.let { withContext(few) { it.readable() } }
+
   /** For a page that another phone opens: the picture is in the page itself. Not on the main thread. */
   fun forPage(context: Context, video: Video): String {
-    val picture = runBlocking { of(context, video, false) } ?: return ""
+    val picture = runBlocking { soft(context, video) } ?: return ""
     val bytes = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     return """<img alt="" width="${picture.width}" height="${picture.height}" src="data:image/jpeg;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}">"""
   }
+
+  private fun small(context: Context, video: Video): Bitmap? {
+    val given = if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content" && !video.far) {
+      runCatching { context.contentResolver.loadThumbnail(video.uri, Box(Cut.SMALL.wide, Cut.SMALL.high), null) }.getOrNull()?.let(::withoutBars)
+    } else {
+      null
+    }
+    if (given != null && (Files.isFine(video) || score(given) >= Framing.DULL)) {
+      Files.fine(video)
+      return given.quick()
+    }
+    return opened(video) { reader ->
+      val (frame, _) = best(reader, video, Cut.SMALL) ?: return@opened null
+      if (given != null && score(given) >= score(frame)) {
+        Files.fine(video)
+        given.quick()
+      } else {
+        Files.keep(video, Cut.SMALL, frame)
+        frame.quick()
+      }
+    } ?: given?.quick()
+  }
+
+  private fun large(video: Video, cut: Cut): Bitmap? = opened(video) { reader ->
+    val (frame, focus) = best(reader, video, cut) ?: return@opened null
+    val (left, top, wide, high) = if (cut == Cut.FULL) intArrayOf(0, 0, frame.width, frame.height) else Framing.cut(frame.width, frame.height, cut.shape, focus)
+    val part = minOf(1f, cut.wide.toFloat() / wide)
+    val whole = Bitmap.createBitmap(frame, left, top, wide, high)
+    val made = if (part < 1f) Bitmap.createScaledBitmap(whole, (wide * part).toInt().coerceAtLeast(1), (high * part).toInt().coerceAtLeast(1), true) else whole
+    Files.keep(video, cut, made)
+    made.quick()
+  }
+
+  private fun <T> opened(video: Video, use: (MediaMetadataRetriever) -> T?): T? {
+    val bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
+    val reader = MediaMetadataRetriever()
+    return try {
+      if (bits != null) reader.setDataSource(bits.forAndroid()) else reader.setDataSource(App.app, video.uri)
+      use(reader)
+    } finally {
+      reader.release()
+      bits?.close()
+    }
+  }
+
+  private fun frame(reader: MediaMetadataRetriever, atUs: Long, cut: Cut): Bitmap? = if (Build.VERSION.SDK_INT >= 27) {
+    val (wide, high) = if (cut == Cut.SMALL) Cut.SMALL.wide to Cut.SMALL.high else Cut.FULL.wide to Cut.FULL.wide
+    reader.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, wide, high)
+  } else {
+    reader.getFrameAtTime(atUs)
+  }
+
+  /** The best of a few frames, and where in it one looks. Which one that is, is remembered for the other shapes. */
+  private fun best(reader: MediaMetadataRetriever, video: Video, cut: Cut): Pair<Bitmap, Float>? {
+    Files.known(video)?.let { (at, focus) -> frame(reader, at, cut)?.let { return withoutBars(it) to focus } }
+    val duration = video.durationMs.takeIf { it > 0 } ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+    var best: Bitmap? = null
+    var most = -1f
+    var at = 0L
+    for (place in Framing.places(duration)) {
+      val now = (duration * 1000 * place).toLong()
+      val one = frame(reader, now, cut)?.let(::withoutBars) ?: continue
+      val score = score(one)
+      if (score > most) {
+        most = score
+        best = one
+        at = now
+      }
+      if (score >= Framing.GOOD) break
+    }
+    val found = best ?: return null
+    val focus = focus(found)
+    Files.remember(video, at, focus)
+    return found to focus
+  }
+
+  private fun Bitmap.points(wide: Int, high: Int): IntArray = IntArray(wide * high).also { Bitmap.createScaledBitmap(this, wide, high, true).getPixels(it, 0, wide, 0, 0, wide, high) }
+
+  private fun score(picture: Bitmap): Float = Framing.score(picture.points(LOOK_WIDE, LOOK_HIGH), LOOK_WIDE)
+
+  /** A face, if there is one, and otherwise what stands out. */
+  private fun focus(picture: Bitmap): Float {
+    if (picture.width <= picture.height) return 0.5f
+    faces(picture)?.let { return it }
+    return Framing.focus(picture.points(LOOK_WIDE, LOOK_HIGH), LOOK_WIDE, Cut.POSTER.shape * picture.height / picture.width)
+  }
+
+  private fun faces(picture: Bitmap): Float? = runCatching {
+    val wide = 320
+    val high = (wide * picture.height / picture.width) / 2 * 2
+    val small = Bitmap.createScaledBitmap(picture, wide, high, true).copy(Bitmap.Config.RGB_565, false)
+    val found = arrayOfNulls<FaceDetector.Face>(4)
+    val count = FaceDetector(wide, high, found.size).findFaces(small, found)
+    val middle = PointF()
+    found.take(count).filterNotNull().filter { it.confidence() > 0.52f }.maxByOrNull { it.eyesDistance() }?.let {
+      it.getMidPoint(middle)
+      (middle.x / wide).coerceIn(0f, 1f)
+    }
+  }.getOrNull()
+
+  private const val LOOK_WIDE = 64
+  private const val LOOK_HIGH = 36
 
   /** Many films have their black bars in the picture itself. In a small one they would only look like a mistake. */
   private fun withoutBars(picture: Bitmap): Bitmap = runCatching {
@@ -74,46 +199,92 @@ object Thumbs {
     Bars.of(pixels)?.inside(picture.width, picture.height)?.let { (x, y, wide, high) -> Bitmap.createBitmap(picture, x, y, wide, high) }
   }.getOrNull() ?: picture
 
-  private val SMALL = Size(512, 320)
-  private val LARGE = Size(1280, 800)
+  /** What was found, on the phone. Nothing of the private videos: of those only the memory knows. */
+  private object Files {
+    private val folder: File by lazy { App.app.cacheDir.resolve("pictures").apply { mkdirs() } }
+    private val list: File by lazy { folder.resolve("known.txt") }
 
-  private fun make(context: Context, video: Video, size: Size): Bitmap? {
-    if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content" && !video.far) {
-      runCatching { context.contentResolver.loadThumbnail(video.uri, size, null) }.getOrNull()?.let { return it }
-    }
-    val bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
-    val reader = MediaMetadataRetriever()
-    return try {
-      if (bits != null) reader.setDataSource(bits.forAndroid()) else reader.setDataSource(context, video.uri)
-      val at = (video.durationMs * 1000 / 5).coerceAtMost(60_000_000)
-      if (Build.VERSION.SDK_INT >= 27) {
-        reader.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size.width, size.height)
-      } else {
-        reader.getFrameAtTime(at)
+    /** The videos of which Android's own picture was looked at, and is good enough. */
+    private val good = Collections.synchronizedSet(HashSet<String>())
+
+    /** Where the best frame of each video is, and where in it one looks. */
+    private val all: ConcurrentHashMap<String, Pair<Long, Float>> by lazy {
+      ConcurrentHashMap<String, Pair<Long, Float>>().also { known ->
+        runCatching {
+          if (list.exists()) list.forEachLine { line ->
+            val parts = line.split(' ')
+            if (parts.size == 1) good += parts[0] else if (parts.size == 3) known[parts[0]] = parts[1].toLong() to parts[2].toFloat()
+          }
+        }
       }
-    } finally {
-      reader.release()
-      bits?.close()
     }
+    private val names = ConcurrentHashMap<String, String>()
+    private var written = 0
+
+    private fun nameOf(video: Video): String = names.getOrPut(video.key) {
+      MessageDigest.getInstance("SHA-1").digest(video.key.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun file(video: Video, cut: Cut) = folder.resolve("${nameOf(video)}-${cut.name.lowercase()}.jpg")
+
+    fun has(video: Video, cut: Cut): Boolean = !video.hidden && file(video, cut).exists()
+
+    fun read(video: Video, cut: Cut): Bitmap? {
+      if (video.hidden) return null
+      val file = file(video, cut).takeIf { it.exists() } ?: return null
+      return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { if (HARD) inPreferredConfig = Bitmap.Config.HARDWARE })
+    }
+
+    fun keep(video: Video, cut: Cut, picture: Bitmap) {
+      if (video.hidden) return
+      runCatching {
+        val file = file(video, cut)
+        val new = File(file.path + ".new")
+        new.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        new.renameTo(file)
+        if (++written % 40 == 0) tidy()
+      }
+    }
+
+    fun known(video: Video): Pair<Long, Float>? = all[nameOf(video)]
+
+    fun isFine(video: Video): Boolean {
+      all.size
+      return nameOf(video) in good
+    }
+
+    fun fine(video: Video) {
+      if (good.add(nameOf(video))) write(video, nameOf(video))
+    }
+
+    fun remember(video: Video, at: Long, focus: Float) {
+      all[nameOf(video)] = at to focus
+      write(video, "${nameOf(video)} $at $focus")
+    }
+
+    private fun write(video: Video, line: String) {
+      if (!video.hidden) synchronized(this) { runCatching { list.appendText("$line\n") } }
+    }
+
+    /** The oldest go when there are too many. */
+    private fun tidy() {
+      val files = folder.listFiles { file -> file.extension == "jpg" }?.sortedBy { it.lastModified() } ?: return
+      var sum = files.sumOf { it.length() }
+      for (file in files) {
+        if (sum <= MOST) break
+        sum -= file.length()
+        file.delete()
+      }
+    }
+
+    private const val MOST = 160_000_000L
   }
 }
 
-/** The picture of a video, or the sign for one where there is none. */
-@Composable
-fun Thumb(video: Video, modifier: Modifier = Modifier, large: Boolean = false) {
-  val context = LocalContext.current
-  val picture by produceState(Thumbs.now(video, large), video.key, large) {
-    // The small one is there much sooner
-    if (large && value == null) value = Thumbs.of(context, video, false)
-    value = Thumbs.of(context, video, large) ?: value
-  }
-  // Comes in softly where it had to be fetched, and is simply there where it was seen before
-  val there by animateFloatAsState(if (picture != null) 1f else 0f, tween(Motion.NORMAL), label = "picture")
-  Box(modifier.background(colours.high), contentAlignment = Alignment.Center) {
-    val shown = picture
-    if (there < 1f) Icon(if (video.address.startsWith("http")) Glyphs.Link else Glyphs.Movie, null, Modifier.size(ICON), tint = colours.muted)
-    if (shown != null) Image(shown.asImageBitmap(), null, Modifier.matchParentSize().graphicsLayer { alpha = there }, contentScale = ContentScale.Crop)
-  }
-}
+/** Android can draw from the memory of the graphics chip since 8. Where that doesn't work, a picture stays as it is. */
+private val HARD = Build.VERSION.SDK_INT >= 28
 
-private val ICON = com.mira.player.ui.Size.icon
+/** Brought to the graphics chip here, so that nothing has to wait for it while a list moves. */
+internal fun Bitmap.quick(): Bitmap = if (HARD) runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: this else this
+
+internal fun Bitmap.readable(): Bitmap = if (HARD && config == Bitmap.Config.HARDWARE) copy(Bitmap.Config.ARGB_8888, false) else this

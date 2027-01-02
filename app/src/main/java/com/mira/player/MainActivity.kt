@@ -1,7 +1,7 @@
 package com.mira.player
 
-import android.content.Intent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -13,14 +13,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -31,14 +29,16 @@ import com.mira.player.data.Library
 import com.mira.player.data.Links
 import com.mira.player.data.Video
 import com.mira.player.ui.Allowed
+import com.mira.player.ui.Film
+import com.mira.player.ui.Glides
 import com.mira.player.ui.Home
 import com.mira.player.ui.KidsHome
 import com.mira.player.ui.Locked
-import com.mira.player.ui.Film
-import com.mira.player.ui.Glides
 import com.mira.player.ui.MiraTheme
+import com.mira.player.ui.Motion
 import com.mira.player.ui.appPage
-import com.mira.player.ui.colours
+import com.mira.player.ui.lit
+import com.mira.player.ui.rememberLight
 import com.mira.player.ui.rememberPalette
 import com.mira.player.ui.spacing
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +51,11 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // The black page with the sign on it goes softly, whatever colour the first page has
+    if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { splash ->
+      splash.iconView?.animate()?.scaleX(LARGER)?.scaleY(LARGER)?.setDuration(Motion.NORMAL.toLong())
+      splash.animate().alpha(0f).setDuration(Motion.NORMAL.toLong()).withEndAction(splash::remove)
+    }
     check()
     if (savedInstanceState == null) wanted(intent)
     setContent {
@@ -73,21 +78,18 @@ class MainActivity : ComponentActivity() {
       val palette = rememberPalette(film)
       // Dark signs at the edges on light, and light ones on dark, whatever the phone itself is set to
       val covered by Film.covered.collectAsStateWithLifecycle()
-      val bright by produceState(false, film) {
-        film?.let { Film.tonesOf(this@MainActivity, it) }
-        value = Film.lightAbove(film)
-      }
-      // While a film's picture lies under the clock, that picture decides
-      val lit = if (covered) bright else !palette.dark
+      // A film's picture under the clock is shaded there, so that white signs can be read on any of them
+      val lit = !covered && !palette.dark
       LaunchedEffect(palette.dark, lit) {
         fun bar(light: Boolean) = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bar(lit), bar(!palette.dark))
       }
-      Glides(palette) { shown -> MiraTheme(shown) {
+      val light = rememberLight(film, palette.dark)
+      Glides(palette) { shown -> MiraTheme(shown, light) {
         if (settings.kids.on) {
-          Box(Modifier.fillMaxSize().background(colours.background)) { KidsHome() }
+          Box(Modifier.fillMaxSize().lit()) { KidsHome() }
         } else if (remember(settings.lock, open) { App.app.locked() }) {
-          Box(Modifier.fillMaxSize().background(colours.background)) { Locked("Mira", spacing(), null) { App.app.open.value = true } }
+          Box(Modifier.fillMaxSize().lit()) { Locked("Mira", spacing(), null) { App.app.open.value = true } }
         } else {
           pages.SaveableStateProvider("home") { Home(allowed) {
             if (allowed == Allowed.REFUSED) runCatching { startActivity(appPage(packageName)) } else {
@@ -120,8 +122,9 @@ class MainActivity : ComponentActivity() {
     if (intent.getBooleanExtra(TV, false)) App.app.tv.wanted.value = true
     if (intent.getBooleanExtra(LINKS, false)) App.app.wanted.value = ""
     if (intent.action != Intent.ACTION_SEND) return
-    val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let(Links::find)
-    if (link != null) App.app.wanted.value = link else Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
+    val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+    // Several links at once are all taken
+    if (Links.many(text).isNotEmpty()) App.app.wanted.value = text else Toast.makeText(this, tr("There is no link in what you shared"), Toast.LENGTH_LONG).show()
   }
 
   override fun onStart() {
@@ -132,12 +135,16 @@ class MainActivity : ComponentActivity() {
   private fun check() {
     if (Library.mayRead(this)) allowed = Allowed.YES else if (allowed == Allowed.YES) allowed = Allowed.NOT_ASKED
     App.app.library.refresh()
+    App.app.library.lookOnce()
   }
 
   companion object {
     /** Opens the page with the links and downloads. */
     const val LINKS = "links"
     private const val TV = "tv"
+
+    /** So much the sign on the first black page grows while it goes. */
+    private const val LARGER = 1.12f
 
     /** Opens the remote control, or looks for a TV for this [video]. */
     fun tv(context: Context, video: Video? = null): Intent {

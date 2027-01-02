@@ -1,7 +1,6 @@
 package com.mira.player.data
 
 import com.mira.player.ui.Shelves
-import com.mira.player.ui.mosaic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,17 +41,5 @@ class PlacesTest {
     assertTrue(picked.personal.empty)
     // Otherwise nobody could bring it back
     assertEquals(3, picked.folders.size)
-  }
-
-  @Test
-  fun `a wall of pictures has every one of them, and no row is much too wide or narrow`() {
-    val videos = (1..60).map { if (it % 3 == 0) video("/a/$it.mp4", 1080, 1920) else video("/a/$it.mp4") }
-    val rows = mosaic(videos, 3f)
-    assertEquals(videos, rows.flatten())
-    rows.dropLast(1).forEach { row ->
-      val wide = row.sumOf { com.mira.player.ui.shapeOf(it).toDouble() }
-      assertTrue("$wide", wide in 2.0..4.0)
-    }
-    assertTrue(mosaic(emptyList(), 3f).isEmpty())
   }
 }

@@ -18,6 +18,7 @@ import com.mira.player.held
 import com.mira.player.tr
 import com.mira.player.ui.Goes
 import com.mira.player.ui.LANGUAGES
+import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.Menu
 import com.mira.player.ui.MenuRow
 import com.mira.player.ui.Note
@@ -32,6 +33,7 @@ import com.mira.player.ui.languageName
 import com.mira.player.ui.onCard
 import kotlin.math.roundToInt
 
+
 /** Subtitles for a video that has none: the phone listens, and writes them down. */
 @Composable
 fun HeardPanel(player: Player) {
@@ -41,7 +43,7 @@ fun HeardPanel(player: Player) {
   val duration by player.durationMs.collectAsState()
   val how = settings.hear
   val model = Hearing.model(how)
-  val wide = Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s)
+  val wide = Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.s)
 
   /** Something else was asked for, so it doesn't go on with this. */
   fun choose(new: Spoken.How) {
@@ -51,7 +53,7 @@ fun HeardPanel(player: Player) {
 
   when (val now = state) {
     null -> {
-      Solid(tr("Write the subtitles"), wide, plays = true) { hearing.start(how) }
+      Solid(tr("Write the subtitles"), wide) { hearing.start(how) }
       Note(
         if (hearing.has(model)) tr("Nothing leaves your phone. It may mishear a word now and then.")
         else tr("Nothing leaves your phone. The first time, {0} are downloaded for it. It may mishear a word now and then.", "${model.bytes / 1_000_000} MB"),
@@ -59,7 +61,7 @@ fun HeardPanel(player: Player) {
     }
     is Hearing.State.Failed -> {
       Note(now.why)
-      Solid(tr("Try again"), wide, plays = true) { hearing.start(how) }
+      Solid(tr("Try again"), wide) { hearing.start(how) }
     }
     is Hearing.State.Fetching -> {
       Note(tr("Getting ready for the first time: {0}", held("${(now.part * 100).roundToInt()} %")))

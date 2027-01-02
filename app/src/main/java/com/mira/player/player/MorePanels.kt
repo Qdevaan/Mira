@@ -28,6 +28,7 @@ import com.mira.player.ui.Field
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Goes
 import com.mira.player.ui.Heading
+import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.MoreOrLess
 import com.mira.player.ui.Note
 import com.mira.player.ui.OnOff
@@ -48,6 +49,7 @@ import com.mira.player.ui.onCard
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
 
 @Composable
 fun LooksPanel(player: Player) {
@@ -193,7 +195,7 @@ fun RepeatPanel(player: Player) {
   }
   OnOff(tr("Repeat the whole video"), on = loop.whole, onChange = player::loopWhole)
   Heading(tr("Frame by frame"))
-  Row(Modifier.onCard().fillMaxWidth().padding(Space.s)) {
+  Row(Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
     Tile(Glyphs.Previous, tr("Previous frame"), Modifier.weight(1f)) { player.nudge(false) }
     Tile(Glyphs.Next, tr("Next frame"), Modifier.weight(1f)) { player.nudge(true) }
   }
@@ -219,8 +221,8 @@ fun MarksPanel(player: Player, onDone: () -> Unit) {
   val position by player.positionMs.collectAsState()
   var note by remember { mutableStateOf("") }
   val marks = all[video?.key].orEmpty()
-  Field(note, tr("Note (optional)"), Modifier.padding(horizontal = Space.m)) { note = it }
-  Solid(tr("Mark {0}", clock(position)), Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.m), Glyphs.Bookmark, plays = true) {
+  Field(note, tr("Note (optional)"), Modifier.padding(horizontal = LocalEdge.current)) { note = it }
+  Solid(tr("Mark {0}", clock(position)), Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.m), Glyphs.Bookmark) {
     player.mark(position, note.trim())
     note = ""
   }

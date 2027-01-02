@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -23,21 +26,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import com.mira.player.tr
 import kotlinx.coroutines.launch
+
 
 /** Lets a sheet go down first, and does then what one asked for. */
 typealias Leave = (() -> Unit) -> Unit
 
 /**
- * Comes from below and lies on the page, with a little of it left on each side. It goes with a pull, a tap beside it, the way back, or its
- * round button. [foot] stays where it is while the rest scrolls.
+ * Comes from below, as wide as the screen and down to its edge. It goes with a pull, a tap beside it, or the way back. [title] is empty where
+ * the first thing in it says what it is about. [foot] stays where it is while the rest scrolls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,27 +54,41 @@ fun Sheet(title: String, onClose: () -> Unit, foot: (@Composable (Leave) -> Unit
   val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val scope = rememberCoroutineScope()
   val leave: Leave = { then -> scope.launch { state.hide() }.invokeOnCompletion { then() } }
+  val palette = colours
   ModalBottomSheet(
-    onClose, sheetState = state, sheetMaxWidth = Size.sheet, shape = RectangleShape, containerColor = Color.Transparent, contentColor = colours.text, tonalElevation = Dp.Hairline, scrimColor = Over.shade,
-    dragHandle = null, contentWindowInsets = { WindowInsets.safeDrawing },
+    onClose, sheetState = state, sheetMaxWidth = Size.sheet, shape = RectangleShape, containerColor = Color.Transparent, contentColor = palette.text, tonalElevation = Dp.Hairline, scrimColor = Over.shade,
+    dragHandle = null, contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) },
   ) {
-    Column(Modifier.padding(Space.s).fillMaxWidth().clip(Radius.sheet).background(colours.background)) {
+    Column(
+      Modifier.fillMaxWidth().risen().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
       Grip()
-      Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.m, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).padding(end = Space.s).semantics { heading() }, style = Type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Round(Glyphs.Close, tr("Close"), ground = colours.raised) { leave(onClose) }
+      if (title.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = Size.touch).padding(horizontal = Space.l).padding(bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
-      CompositionLocalProvider(LocalEdge provides Space.m) {
+      CompositionLocalProvider(LocalEdge provides Space.l, LocalFlat provides true) {
         content(leave)
-        if (foot != null) Box(Modifier.fillMaxWidth().padding(start = Space.m, end = Space.m, top = Space.m)) { foot(leave) }
+        if (foot != null) Box(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.m)) { foot(leave) }
       }
-      Spacer(Modifier.height(Space.m))
+      Spacer(Modifier.height(Space.l))
     }
+  }
+}
+
+/** What comes up from the lower edge: round above, and with the light on that edge only. */
+@Composable
+internal fun Modifier.risen(ground: Color = colours.sheet): Modifier {
+  val bright = colours.bright
+  return clip(Radius.sheet).background(ground).drawWithContent {
+    drawContent()
+    val hair = Size.hair.toPx()
+    val round = Corner.sheet.toPx()
+    clipRect(bottom = round) { drawRoundRect(bright, Offset(hair / 2, hair / 2), Area(size.width - hair, size.height + round), CornerRadius(round - hair / 2), Stroke(hair), alpha = 0.5f) }
   }
 }
 
 /** Says that one can pull here. */
 @Composable
-internal fun Grip() = Box(Modifier.fillMaxWidth().padding(top = Space.m, bottom = Space.xs), contentAlignment = Alignment.Center) {
-  Box(Modifier.size(Size.grip, Size.progress).background(colours.muted, Radius.play))
+internal fun Grip() = Box(Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.m), contentAlignment = Alignment.Center) {
+  Spacer(Modifier.size(Size.grip, Size.progress).background(colours.faint, Radius.play))
 }

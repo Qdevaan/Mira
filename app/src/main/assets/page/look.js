@@ -24,6 +24,9 @@
     found.height = best.videoHeight || 0;
     found.seconds = isFinite(best.duration) ? best.duration : 0;
   }
+  var picture = best && best.poster || said('og:image') || said('twitter:image');
+  try { picture = picture ? new URL(picture, location.href).href : ''; } catch (e) { picture = ''; }
+  found.picture = picture.indexOf('http') === 0 ? picture : '';
   // What is written in the page, for those that load a video only once it is tapped
   function add(address) {
     try { address = new URL(address, location.href).href; } catch (e) { return; }

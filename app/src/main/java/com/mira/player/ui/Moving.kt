@@ -6,7 +6,6 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,12 +25,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +63,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -77,7 +81,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -89,7 +98,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -116,49 +124,46 @@ import kotlinx.coroutines.launch
 // A finger on it
 
 /** Leans towards the finger while it is held, and swings back. Where one has to hit it doesn't move. */
-@Composable
-fun Modifier.magnetic(): Modifier {
-  val scope = rememberCoroutineScope()
-  val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-  return pointerInput(Unit) {
-    val most = Size.pull.toPx()
-    fun towards(finger: Offset): Offset {
-      val away = (finger - Offset(size.width / 2f, size.height / 2f)) * 0.3f
-      val far = away.getDistance()
-      return if (far > most) away * (most / far) else away
-    }
-    awaitEachGesture {
-      // Only watches. The tap is somebody else's
-      val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-      scope.launch { pull.animateTo(towards(down.position), Motion.settle()) }
-      while (true) {
-        val finger = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-        if (!finger.pressed) break
-        scope.launch { pull.animateTo(towards(finger.position), Motion.settle()) }
-      }
-      scope.launch { pull.animateTo(Offset.Zero, Motion.loose()) }
-    }
-  }.graphicsLayer {
-    translationX = pull.value.x
-    translationY = pull.value.y
+fun Modifier.magnetic(): Modifier = this then MagneticElement
+
+private data object MagneticElement : ModifierNodeElement<MagneticNode>() {
+  override fun create() = MagneticNode()
+
+  override fun update(node: MagneticNode) = Unit
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "magnetic"
   }
 }
 
-/** Gives way a little under a finger, as something soft does. Only watches: the tap is somebody else's. */
-@Composable
-fun Modifier.presses(): Modifier {
-  var down by remember { mutableStateOf(false) }
-  val deep by animateFloatAsState(if (down) 1f else 0f, if (down) Motion.settle() else Motion.loose(), label = "pressed")
-  return pointerInput(Unit) {
-    awaitEachGesture {
-      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-      down = true
-      while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.none { it.pressed }) break
-      down = false
-    }
-  }.graphicsLayer {
-    scaleX = 1f - 0.04f * deep
-    scaleY = scaleX
+/** Only watches the finger, and only moves what is drawn. The tap is somebody else's. */
+private class MagneticNode : DelegatingNode(), DrawModifierNode {
+  private val pull = Animatable(Offset.Zero, Offset.VectorConverter)
+
+  init {
+    delegate(SuspendingPointerInputModifierNode {
+      val most = Size.pull.toPx()
+      fun towards(finger: Offset): Offset {
+        val away = (finger - Offset(size.width / 2f, size.height / 2f)) * 0.3f
+        val far = away.getDistance()
+        return if (far > most) away * (most / far) else away
+      }
+      awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        coroutineScope.launch { pull.animateTo(towards(down.position), Motion.settle()) }
+        while (true) {
+          val finger = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+          if (!finger.pressed) break
+          coroutineScope.launch { pull.animateTo(towards(finger.position), Motion.settle()) }
+        }
+        coroutineScope.launch { pull.animateTo(Offset.Zero, Motion.loose()) }
+      }
+    })
+  }
+
+  override fun ContentDrawScope.draw() {
+    val by = pull.value
+    if (by == Offset.Zero) drawContent() else translate(by.x, by.y) { this@draw.drawContent() }
   }
 }
 
@@ -185,7 +190,7 @@ internal fun Modifier.squashes(on: Boolean): Modifier {
  * is asked instead, with [onAsk]. The time is the same when the phone is set to remove animations.
  */
 @Composable
-fun Hold(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, ground: Color = colours.high, ink: Color = colours.error, onAsk: () -> Unit, onDone: () -> Unit) {
+fun Hold(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, ground: Color = colours.high, ink: Color = colours.error, filled: Color = colours.sheet, onAsk: () -> Unit, onDone: () -> Unit) {
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   val done by rememberUpdatedState(onDone)
@@ -242,7 +247,7 @@ fun Hold(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
   ) {
     HoldWords(words, icon, ink)
     HoldWords(
-      words, icon, colours.background,
+      words, icon, filled,
       Modifier.matchParentSize().drawWithContent {
         val far = size.width * part
         clipRect(left = if (turned) size.width - far else 0f, right = if (turned) size.width else far) { this@drawWithContent.drawContent() }
@@ -257,7 +262,7 @@ private fun HoldWords(text: String, icon: ImageVector?, ink: Color, modifier: Mo
     modifier.fillMaxWidth().heightIn(min = Size.button).padding(horizontal = Space.xl, vertical = Space.m),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
   ) {
-    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
+    if (icon != null) Icon(icon, null, Modifier.size(Size.iconSmall), tint = ink)
     Name(text, ink)
   }
 }
@@ -272,22 +277,28 @@ fun <T : Any> Handoff(value: T?, modifier: Modifier = Modifier, bones: @Composab
   ) { if (it == null) bones() else content(it) }
 }
 
-/** One page goes and the other comes, from the side where it lies. */
+/** One page comes from the side and lies down on the other, which gives way to it. Going back is the same, the other way round. */
 fun turn(deeper: Boolean, fromRight: Boolean): ContentTransform {
-  val way = if (deeper != fromRight) 1 else -1
-  return (fadeIn(tween(Motion.NORMAL, Motion.QUICK / 3)) + slideInHorizontally(Motion.settle()) { way * it / 8 }) togetherWith
-    (fadeOut(tween(Motion.QUICK)) + slideOutHorizontally(Motion.settle()) { -way * it / 8 })
+  val way = if (fromRight) -1 else 1
+  return if (deeper) {
+    (slideInHorizontally(Motion.page()) { way * it }).togetherWith(slideOutHorizontally(Motion.page()) { -way * it / 4 } + fadeOut(Motion.page(), 0.5f)).apply { targetContentZIndex = 1f }
+  } else {
+    (slideInHorizontally(Motion.page()) { -way * it / 4 } + fadeIn(Motion.page(), 0.5f)).togetherWith(slideOutHorizontally(Motion.page()) { way * it }).apply { targetContentZIndex = -1f }
+  }
 }
+
+/** For pages that lie in the same place, such as the search: one turns into the other. */
+fun dissolve(): ContentTransform = fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.NORMAL))
 
 /**
  * A button that turns into how far it is, and back. [part] is null while it is a button, and below zero while nobody knows how long it takes.
  */
 @Composable
-fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, plays: Boolean = false, onClick: () -> Unit) {
+fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
   val thin by animateFloatAsState(if (part == null) 0f else 1f, Motion.settle(), label = "thin")
   val far by animateFloatAsState((part ?: 0f).coerceIn(0f, 1f), tween(Motion.NORMAL), label = "far")
-  val ground = if (part != null || !enabled) colours.high else if (plays) colours.accent else colours.text
-  val ink = if (!enabled) colours.muted else if (plays) colours.onAccent else colours.background
+  val ground = if (part != null || !enabled || quiet) colours.high else colours.pill
+  val ink = if (!enabled) colours.muted else if (quiet) colours.text else colours.onPill
   val accent = colours.accent
   var run by remember { mutableFloatStateOf(0f) }
   val unknown = part != null && part < 0
@@ -307,7 +318,7 @@ fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modif
     contentAlignment = Alignment.Center,
   ) {
     Box(
-      Modifier.fillMaxWidth().height(lerp(Size.button, Size.line, thin)).clip(Radius.play).background(ground).drawBehind {
+      Modifier.fillMaxWidth().height(lerp(Size.button, Size.lineUp, thin)).clip(Radius.play).background(ground).drawBehind {
         if (thin == 0f) return@drawBehind
         if (unknown) drawRect(accent, Offset(size.width * (run * 1.4f - 0.4f), 0f), Area(size.width * 0.4f, size.height)) else drawRect(accent, size = Area(size.width * far, size.height))
       }.then(if (part == null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick) else Modifier),
@@ -318,7 +329,7 @@ fun Loads(text: String, part: Float?, saying: String, modifier: Modifier = Modif
           Modifier.graphicsLayer { alpha = 1f - thin * 2 }.padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
         ) {
-          if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = ink)
+          if (icon != null) Icon(icon, null, Modifier.size(Size.iconSmall), tint = ink)
           Name(text, ink)
         }
       }
@@ -353,9 +364,13 @@ fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.()
   }
   Popup(place, onClose, PopupProperties(focusable = true)) {
     AnimatedVisibility(
-      there, enter = fadeIn(tween(Motion.QUICK)) + scaleIn(Motion.spring(), 0.6f, origin.value), exit = fadeOut(tween(Motion.QUICK)) + scaleOut(tween(Motion.QUICK), 0.8f, origin.value),
+      there, enter = fadeIn(tween(Motion.QUICK)) + scaleIn(Motion.settle(), 0.7f, origin.value), exit = fadeOut(tween(Motion.QUICK)) + scaleOut(tween(Motion.QUICK), 0.8f, origin.value),
     ) {
-      Column(Modifier.padding(Space.xs).widthIn(max = Size.menu).lifted(Radius.control).clip(Radius.control).background(colours.high).verticalScroll(rememberScrollState()).padding(Space.s), content = content)
+      Column(
+        Modifier.padding(Space.xs).width(IntrinsicSize.Max).widthIn(max = Size.menu).lifted(Radius.control).clip(Radius.control).background(colours.sheet).rim(colours.bright, colours.dim, Corner.control)
+          .verticalScroll(rememberScrollState()).padding(vertical = Space.s),
+        content = content,
+      )
     }
   }
 }
@@ -364,12 +379,13 @@ fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.()
 @Composable
 fun MenuRow(text: String, icon: ImageVector? = null, chosen: Boolean? = null, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clip(Radius.art).clickable(role = if (chosen != null) Role.RadioButton else Role.Button, onClick = onClick).heightIn(min = Size.touch).padding(horizontal = Space.m, vertical = Space.s),
+    Modifier.fillMaxWidth().clickable(role = if (chosen != null) Role.RadioButton else Role.Button, onClick = onClick).heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
   ) {
-    if (icon != null) Icon(icon, null, Modifier.size(Size.icon), tint = if (chosen == true) colours.accent else colours.text)
-    Text(text, Modifier.weight(1f, fill = false), color = if (chosen == true) colours.accent else colours.text, style = if (chosen == true) Type.body.strong else Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    if (chosen == true) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent)
+    if (icon != null) Icon(icon, null, Modifier.size(Size.icon))
+    Text(text, Modifier.weight(1f), style = if (chosen == true) Type.body.strong else Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // Its place stays, so that all words end at the same line
+    if (chosen == true) Icon(Glyphs.Check, null, Modifier.size(Size.icon), tint = colours.accent) else if (chosen != null) Spacer(Modifier.size(Size.icon))
   }
 }
 
@@ -402,7 +418,7 @@ fun rememberLean(state: LazyListState): FloatState {
   return lean
 }
 
-private const val MOST_LEAN = 14f
+private const val MOST_LEAN = 9f
 
 fun Modifier.leans(how: FloatState): Modifier = graphicsLayer {
   rotationY = how.floatValue
@@ -413,13 +429,13 @@ fun Modifier.leans(how: FloatState): Modifier = graphicsLayer {
 
 // A favourite
 
-private const val HEART = "M451.5-152q-14.5-5-25.5-16l-69-63q-106-97-191.5-192.5T80-634q0-94 63-157t157-63q53 0 100 22.5t80 61.5q33-39 80-61.5T660-854q94 0 157 63t63 157q0 115-85 211T602-230l-68 62q-11 11-25.5 16t-28.5 5q-14 0-28.5-5Z"
+private const val HEART = "M2 8.694c0 4.34 5.59 9.164 8.41 11.274c.95.71 2.23.71 3.18 0C16.41 17.858 22 13.035 22 8.694C22 5.826 19.895 3.5 17 3.5c-1.5 0-3 .5-5 2.5c-2-2-3.5-2.5-5-2.5c-2.895 0-5 2.326-5 5.194Z"
 
 private val heartPath: Path by lazy { PathParser().parsePathString(HEART).toPath() }
 
 /** Fills up like a glass. The waves are only there while it does. */
 @Composable
-fun Heart(on: Boolean, modifier: Modifier = Modifier, rest: Color = colours.text, onChange: () -> Unit) {
+fun Heart(on: Boolean, modifier: Modifier = Modifier, rest: Color = colours.text, size: Dp = Size.touch, onChange: () -> Unit) {
   val haptic = LocalHapticFeedback.current
   val full by animateFloatAsState(if (on) 1f else 0f, if (on) Motion.loose() else Motion.settle(), label = "full")
   val beat = remember { Animatable(1f) }
@@ -438,7 +454,7 @@ fun Heart(on: Boolean, modifier: Modifier = Modifier, rest: Color = colours.text
   }
   val ink = colours.accent
   Box(
-    modifier.size(Size.touch).clip(Radius.play).toggleable(on, role = Role.Checkbox) {
+    modifier.magnetic().size(size).clip(Radius.play).toggleable(on, role = Role.Checkbox) {
       haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
       onChange()
     }.semantics { contentDescription = tr("Favourite") },
@@ -450,22 +466,20 @@ fun Heart(on: Boolean, modifier: Modifier = Modifier, rest: Color = colours.text
         scaleY = beat.value
       },
     ) {
-      scale(size.width / 960f, Offset.Zero) {
-        translate(top = 960f) {
-          if (full > 0f) clipPath(heartPath) {
-            // The heart itself is from -840 to -120
-            val level = -110f - 760f * full
-            val wave = Path().apply {
-              moveTo(0f, 0f)
-              lineTo(0f, level)
-              for (n in 0..24) lineTo(n * 40f, level + 36f * sin(n / 24f * 4 * PI.toFloat() + time.floatValue * 9f) * (4 * full * (1 - full)).coerceIn(0f, 1f))
-              lineTo(960f, 0f)
-              close()
-            }
-            drawPath(wave, ink)
+      scale(this.size.width / 24f, Offset.Zero) {
+        if (full > 0f) clipPath(heartPath) {
+          // The heart itself is from 3.5 to 20.6
+          val level = 21f - 18f * full
+          val wave = Path().apply {
+            moveTo(0f, 24f)
+            lineTo(0f, level)
+            for (n in 0..24) lineTo(n.toFloat(), level + 0.9f * sin(n / 24f * 4 * PI.toFloat() + time.floatValue * 9f) * (4 * full * (1 - full)).coerceIn(0f, 1f))
+            lineTo(24f, 24f)
+            close()
           }
-          if (full < 1f) drawPath(heartPath, if (on) ink else rest, style = Stroke(64f))
+          drawPath(wave, ink)
         }
+        drawPath(heartPath, if (on) ink else rest, style = Stroke(1.5f, join = StrokeJoin.Round))
       }
     }
   }

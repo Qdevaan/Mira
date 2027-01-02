@@ -26,6 +26,8 @@ data class Sight(
   val seconds: Double = 0.0,
   /** Other addresses that are written in the page. */
   val others: List<String> = emptyList(),
+  /** What the page shows for the video before that begins. */
+  val picture: String = "",
 ) {
   /** Whose post it is, as far as the page says so. */
   val by: String?
@@ -149,7 +151,7 @@ class Finds {
 
     fun fits(seconds: Double) = seconds <= 0 || look.seconds <= 0 || abs(seconds - look.seconds) <= 1.1
 
-    fun named(one: Offering) = Offering(one.address, look.name, one.file, one.pictures, one.sounds, one.subtitles, one.seconds, one.loose, look.at, look.by)
+    fun named(one: Offering) = Offering(one.address, look.name, one.file, one.pictures, one.sounds, one.subtitles, one.seconds, one.loose, look.at, look.by, still = look.picture.ifEmpty { null })
 
     /** The file as it is, and its sound alone, if the file's beginning says that it has both. */
     fun whole(address: String): Offering? {
@@ -160,7 +162,7 @@ class Finds {
       if (one.file == null || one.file.sound) return named(one)
       val inside = runCatching { head(address) }.getOrNull()?.takeIf { it.picture && Codec.sound(it.codecs) != null }
       val sounds = inside?.let { Offerings.loose(address, one.name, listOf(it), look.seconds, newPhone).sounds }.orEmpty()
-      return Offering(address, look.name, one.file, sounds = sounds, seconds = look.seconds, loose = listOfNotNull(inside), page = look.at, by = look.by)
+      return Offering(address, look.name, one.file, sounds = sounds, seconds = look.seconds, loose = listOfNotNull(inside), page = look.at, by = look.by, still = look.picture.ifEmpty { null })
     }
 
     if (look.source.isNotEmpty()) whole(look.source)?.let { return it }

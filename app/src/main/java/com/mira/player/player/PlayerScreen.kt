@@ -1,35 +1,25 @@
 package com.mira.player.player
 
-import android.os.BatteryManager
-import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,8 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,30 +42,24 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -86,57 +68,49 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.mira.player.App
 import com.mira.player.data.Library
-import com.mira.player.data.PictureLook
 import com.mira.player.data.Settings
-import com.mira.player.data.Shortcut
 import com.mira.player.data.Skip
 import com.mira.player.data.SubtitleLook
 import com.mira.player.data.Video
 import com.mira.player.tr
 import com.mira.player.trn
 import com.mira.player.ui.Beginnings
+import com.mira.player.ui.Corner
+import com.mira.player.ui.Cut
 import com.mira.player.ui.EqualizerSettings
+import com.mira.player.ui.Fade
 import com.mira.player.ui.GestureSketch
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Hold
 import com.mira.player.ui.Instead
-import com.mira.player.ui.MOST_SHORTCUTS
 import com.mira.player.ui.Motion
-import com.mira.player.ui.Name
 import com.mira.player.ui.Over
 import com.mira.player.ui.PictureColours
-import com.mira.player.ui.PlayButton
 import com.mira.player.ui.PlayerHabits
 import com.mira.player.ui.Quiet
 import com.mira.player.ui.Radius
 import com.mira.player.ui.Size
 import com.mira.player.ui.Solid
 import com.mira.player.ui.Space
+import com.mira.player.ui.Still
 import com.mira.player.ui.SubtitleLanguages
 import com.mira.player.ui.SubtitleLetters
 import com.mira.player.ui.Tap
-import com.mira.player.ui.Thumb
 import com.mira.player.ui.Type
 import com.mira.player.ui.allFilesPage
 import com.mira.player.ui.appPage
-import com.mira.player.ui.atMost
 import com.mira.player.ui.clock
 import com.mira.player.ui.colours
-import com.mira.player.ui.iconOf
-import com.mira.player.ui.magnetic
-import com.mira.player.ui.nameOf
+import com.mira.player.ui.pane
+import com.mira.player.ui.rim
 import com.mira.player.ui.strong
-import com.mira.player.ui.times
-import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 
 /** What the screen asks of the window it is in. */
@@ -156,13 +130,6 @@ interface Frame {
   /** From a keyboard. While [typing], keys belong to what is open over the video. */
   val pressed: SharedFlow<Pair<Press, Int>>
   var typing: Boolean
-}
-
-/** What is shown for a moment because of a gesture. */
-private sealed interface Sign {
-  data class Level(val icon: ImageVector, val part: Float) : Sign
-  data class Skipped(val side: Int, val seconds: Int) : Sign
-  data class Zoomed(val zoom: Float) : Sign
 }
 
 @Composable
@@ -198,7 +165,7 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   val pictureless by player.pictureless.collectAsState()
   val barred by player.barred.collectAsState()
   val crop by player.crop.collectAsState()
-  val loadedMs by player.loadedMs.collectAsState()
+  val loadedMs = player.loadedMs.collectAsState()
   val haptic = LocalHapticFeedback.current
 
   var controls by remember { mutableStateOf(true) }
@@ -233,8 +200,20 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   /** The video has all of it, always. Panels lie on top: a picture that changes its size would stutter each time. */
   var screen by remember { mutableStateOf(IntSize.Zero) }
 
-  /** How high what stands at the bottom is: the timeline, its times and its buttons. */
+  /** How high what stands at the bottom is: the name, the buttons and the line. */
   var foot by remember { mutableIntStateOf(0) }
+
+  /** Where the line itself is. What stands above the finger asks for it while it is placed, and not before. */
+  var line by remember { mutableStateOf(Rect.Zero) }
+
+  /** These change with every step of a finger, and nearly everything here only has to know this much of them. */
+  val seeking by remember { derivedStateOf { target != null } }
+  val signed by remember { derivedStateOf { sign != null } }
+  val zoomed by remember { derivedStateOf { zoom != 1f } }
+  val larger by remember { derivedStateOf { zoom > 1.02f } }
+
+  /** At the end of a video, one wants to stay with it. */
+  var stays by remember(video?.address) { mutableStateOf(false) }
 
   /** The volume has just come to where the phone's own ends. One has to begin anew to go beyond it. */
   var full by remember { mutableStateOf(false) }
@@ -244,18 +223,21 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     touched++
   }
 
-  LaunchedEffect(controls, touched, paused, panel, target != null, ended, trouble, soundOnly) {
-    if (controls && !soundOnly && !paused && panel == null && target == null && !ended && trouble == null) {
+  LaunchedEffect(controls, touched, paused, panel, seeking, ended, trouble, soundOnly) {
+    if (controls && !soundOnly && !paused && panel == null && !seeking && !ended && trouble == null) {
       delay(settings.hideAfter * 1000L)
       controls = false
     }
   }
-  LaunchedEffect(sign) {
-    if (sign != null) {
+  LaunchedEffect(Unit) {
+    snapshotFlow { sign }.collectLatest {
+      if (it == null) return@collectLatest
       delay(800)
       sign = null
     }
   }
+  // At the end there is something to choose
+  LaunchedEffect(ended) { if (ended) look() }
   LaunchedEffect(away, loaded, paused) {
     if (away != null && loaded && !paused) {
       delay(12_000)
@@ -287,37 +269,36 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   // The phone was turned
   LaunchedEffect(filling) { if (fills) zoomTo(filling) }
 
-  // When the phone stands and the picture leaves room for it, the player is a page: the picture is a card on it, and the buttons are below
+  // When the phone stands and the picture leaves room for it, the player is a page in the light of the film. Its picture ends where what comes
+  // from below would begin, and everything else is under it. So none of it ever has to move
   val density = LocalDensity.current
   val cut = WindowInsets.displayCutout.getTop(density)
   val stands = screen.height > screen.width && !frame.small
   val changed by player.shape.collectAsState()
   val proper = aspect?.toFloat() ?: video?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
   val high = if (screen.width == 0) 0f else minOf(screen.height.toFloat(), screen.width / proper)
-  val page = with(density) { stands && !learning && !changed.stretched && maxOf(cut + Size.button.toPx(), (screen.height * (1f - SHEET) - high) / 2f) + high + Size.deck.toPx() <= screen.height }
+  val top = maxOf(cut + with(density) { (Size.touch + Space.xl).toPx() }, screen.height * (1f - SHEET) - high)
+  val under = with(density) { (if (fontScale > 1.1f) Size.under + Space.xl else Size.under).toPx() }
+  val page = stands && !learning && !changed.stretched && top + high + under <= screen.height
+  val paged = page && !zoomed
 
-  // A panel comes up from below when the phone stands. The picture goes up into what is left, so that one sees what one changes. On a page
-  // it is there from the beginning, and nothing has to move
+  // On a page the picture is above every panel already. A tall one goes up into what is left, so that one sees what one changes
   val lifted = panel != null && stands
-  val lift by animateFloatAsState(
-    if (!lifted && !page) 0f else {
-      val spare = screen.height - high
-      val least = if (page) cut + with(density) { Size.button.toPx() } else cut.toFloat()
-      if (spare < 2f) 0f else (maxOf(least, (screen.height * (1f - SHEET) - high) / 2f) * 2f / spare - 1f).coerceIn(-1f, 0f)
-    },
-    if (page) snap() else tween(Motion.SLOW), label = "lift",
-  )
-  LaunchedEffect(lift) { player.lift(lift) }
-  /** Where the picture is on the page. */
-  val top = (screen.height - high) / 2f * (1f + lift)
-  val paged = page && zoom == 1f
+  val goal = if (!lifted && !page) 0f else {
+    val spare = screen.height - high
+    if (spare < 2f) 0f else ((if (page) top else maxOf(cut.toFloat(), (screen.height * (1f - SHEET) - high) / 2f)) * 2f / spare - 1f).coerceIn(-1f, 0f)
+  }
+  val lift = animateFloatAsState(goal, if (page) snap() else tween(Motion.SLOW), label = "lift")
+  LaunchedEffect(Unit) { snapshotFlow { lift.value }.collect { player.lift(it) } }
+  val aim by rememberUpdatedState(goal)
+  val settled by remember { derivedStateOf { lift.value == aim } }
 
   // Subtitles stay clear of the buttons, and of the panel
   val inBars = !settings.glow && settings.subtitleLook.inBars
   val highest = when {
     page -> if (!inBars) 100 else ((top + high) / screen.height * 100).roundToInt() + if (controls && !locked || panel != null) -1 else 9
     lifted -> if (inBars) 42 else 100
-    controls && !locked && panel == null -> 72
+    controls && !locked && panel == null && screen.height > 0 -> (99 - foot * 100 / screen.height).coerceIn(50, 100)
     else -> 100
   }
   LaunchedEffect(highest) { player.raiseSubtitles(highest) }
@@ -541,8 +522,9 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     picture()
     if (frame.small) return@Box
     aspect?.let { shape ->
-      if (settings.glow && zoom == 1f && loaded && !soundOnly && (page || !lifted && lift == 0f)) Glow(shape.toFloat(), screen, lift, !paused, frame::copy)
-      if (settings.cutBars && crop == null && zoom == 1f && loaded && !soundOnly && panel == null) FindBars(video?.address, shape.toFloat(), screen, lift, !paused, frame::copy, player::cut)
+      val calm = !zoomed && loaded && !soundOnly && settled && (page || !lifted)
+      if (settings.glow && calm) Glow(shape.toFloat(), screen, goal, !paused, frame::copy)
+      if (settings.cutBars && crop == null && calm && panel == null) FindBars(video?.address, shape.toFloat(), screen, goal, !paused, frame::copy, player::cut)
     }
 
     if (movingSubtitles) {
@@ -551,22 +533,30 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
     }
 
     val showing = controls && !locked && panel == null
-    val onlyHeard = soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended
-    val steering = (showing || target != null) && !locked && trouble == null
-    val line = if (learning && paused && !locked && panel == null && !ended && target == null) player.lineAt(position.value) else null
-    LaunchedEffect(line != null) { player.showSubtitles(line == null) }
+    val steering = (showing || seeking) && !locked && trouble == null
+    val blind = (pictureless || soundOnly) && loaded && trouble == null
+    val said = if (learning && paused && !locked && panel == null && !ended && !seeking) player.lineAt(position.value) else null
+    LaunchedEffect(said != null) { player.showSubtitles(said == null) }
+    val following = if (ended && !stays && panel == null) player.followUp() else null
+    val chapter by remember(chapters) { derivedStateOf { if (chapters.size > 1) Chapter.at(chapters, position.value)?.title else null } }
+    val wide = with(density) { screen.width.toDp() }
+    val footHigh = with(density) { foot.toDp() }
 
     // Everything on the video lies in what listens to the fingers. So a pinch is a pinch even where one of them lands on a button
     Box(Modifier.fillMaxSize().pointerInput(Unit) { videoTouches { on } }.pointerInput(Unit) { mouse { on } }) {
-      // On a page all but the picture is covered, in the colours of the film. Else the whole video gets darker
-      AnimatedVisibility(showing || target != null, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Over.dim)) }
+      if (blind && !paged) video?.let { OnlyHeard(it, !showing && !seeking) }
+
+      // On a page the light of the film is all around the picture. Else the video gets a little darker where the buttons are
+      AnimatedVisibility(showing || seeking, enter = appear, exit = vanish) { if (paged) Page(top, high) else Box(Modifier.fillMaxSize().background(Fade.video)) }
 
       // What belongs onto the picture stays there, wherever that is
       Box(if (paged) Modifier.offset { IntOffset(0, top.roundToInt()) }.fillMaxWidth().height(with(density) { high.toDp() }) else Modifier.fillMaxSize()) {
-        if (paged && loaded && trouble == null && (pictureless || soundOnly)) video?.let { Thumb(it, Modifier.fillMaxSize(), large = true) }
+        if (paged && blind) video?.let { Still(it, Modifier.fillMaxSize(), cut = Cut.FULL, corner = Dp.Hairline) }
         if (waiting || (!loaded && trouble == null)) Waiting(video, Modifier.align(Alignment.Center))
-        if (paged && onlyHeard && sign == null) OnlySound(Modifier.align(Alignment.TopCenter).padding(top = Space.l)) { player.setSoundOnly(false) }
-        Signs(sign, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack, paged)
+        if (soundOnly && !pictureless && loaded && trouble == null && !locked && panel == null && !ended && !signed) {
+          OnlySound(Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.keepsClear(Space.l).padding(top = Space.l + Size.touch + Space.l))) { player.setSoundOnly(false) }
+        }
+        Signs({ sign }, if (faster) settings.holdSpeed else null, help != null && settings.helpWhenSkippingBack, paged)
       }
 
       AnimatedVisibility(controls && locked, Modifier.align(Alignment.BottomCenter), enter = appear, exit = vanish) {
@@ -576,122 +566,112 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
         }
       }
 
-      // Without the pictures' place there would be no pictures: this is there all the time, seen or not. Only the start is left to the video
-      if (previews) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(evenCutout()).padding(horizontal = Space.xl).padding(bottom = with(density) { foot.toDp() } + Space.s)) {
-        PreviewCard(
-          player.preview, target != null && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f),
-          target ?: 0L, duration, target?.let { Chapter.at(chapters, it) }?.takeIf { chapters.size > 1 }?.title,
+      AnimatedVisibility(
+        showing && (paged || !seeking), Modifier.align(Alignment.TopCenter),
+        enter = appear + slideInVertically(tween(Motion.NORMAL)) { -it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { -it / 2 },
+      ) { TopRow(stands, video, doings.float, settings.clock, settings.kids.on, frame::close, doings.rotate) }
+
+      val goings = Goings(
+        paused, ended, loaded, settings.skipSeconds, player.previous?.let { { player.playPrevious() } }, player.next?.let { { player.playNext() } }, player.previous != null || player.next != null,
+        {
+          touched++
+          player.skip(it * settings.skipSeconds)
+        },
+      ) {
+        player.toggle()
+        touched++
+      }
+      val timeline: @Composable (Modifier) -> Unit = { place ->
+        Timeline(
+          { target ?: position.value }, duration, chapters, seeking, { loadedMs.value },
+          onDrag = {
+            target = it
+            player.preview.show(it)
+          },
+          onDrop = {
+            player.seekTo(it)
+            target = null
+            player.preview.show(null)
+            touched++
+          },
+          place.onGloballyPositioned { line = it.boundsInRoot() }, rest = if (paged) colours.track else Over.rest, high = if (paged) Size.lineUp else Size.line,
         )
       }
-
-      val chapter = Chapter.at(chapters, position.value)?.takeIf { chapters.size > 1 }?.title
-      AnimatedVisibility(
-        showing && target == null, Modifier.align(Alignment.TopCenter),
-        enter = appear + slideInVertically(tween(Motion.NORMAL)) { -it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { -it / 2 },
-      ) {
-        TopBar(video.takeIf { !paged }, chapter, frame::close, { open(Panel.CHAPTERS) }) {
-          if (settings.clock) ClockAndBattery()
-          if (stands) Tap(Glyphs.Rotate, tr("Rotate"), tint = Over.text, onClick = frame::rotate) else Tap(Glyphs.Fill, tr("Fill"), tint = if (fills) colours.accent else Over.text, onClick = ::fill)
-        }
+      val longest = clock(duration)
+      val now = { clock(target ?: position.value) }
+      val rest = { if (settings.remaining) "-" + clock((duration - (target ?: position.value)).coerceAtLeast(0)) else longest }
+      val turns = {
+        touched++
+        player.settings { it.copy(remaining = !it.remaining) }
       }
 
-      val keys: @Composable () -> Unit = {
-        Keys(
-          paused, ended, loaded, settings.skipSeconds, player.previous?.let { { player.playPrevious() } }, player.next?.let { { player.playNext() } }, player.previous != null || player.next != null,
-          {
-            touched++
-            player.skip(it * settings.skipSeconds)
-          },
-        ) {
-          player.toggle()
-          touched++
-        }
-      }
       if (paged) {
-        AnimatedVisibility(showing && target == null && trouble == null, Modifier.align(Alignment.BottomCenter), enter = appear, exit = vanish) {
-          Column(Modifier.fillMaxWidth().height(with(density) { (screen.height - top - high).toDp() }).padding(bottom = with(density) { foot.toDp() }), horizontalAlignment = Alignment.CenterHorizontally) {
-            Title(video, chapter, Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.l), large = true) { open(Panel.CHAPTERS) }
-            Box(Modifier.weight(1f).solid(), contentAlignment = Alignment.Center) { keys() }
-          }
+        AnimatedVisibility(steering, Modifier.align(Alignment.BottomCenter), enter = appear, exit = vanish) {
+          Under(
+            with(density) { (screen.height - top - high).toDp() }, seeking, Modifier,
+            title = {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                Title(video, chapter, true, Modifier.weight(1f)) { open(Panel.CHAPTERS) }
+                if (!settings.kids.on) Likes(video)
+              }
+            },
+            line = {
+              timeline(Modifier)
+              Ends {
+                Time(longest, false, ink = colours.muted, now = now)
+                Whole("-$longest", ink = colours.muted, onSwitch = turns, now = rest)
+              }
+            },
+            keys = { Keys(goings) },
+            tools = if (settings.kids.on) null else ({ Tools(player, doings, minOf(wide, Size.sheet) - Space.l * 2, ::open) { touched++ } }),
+          )
         }
       } else {
         // Above the words one can tap, when there are any
-        AnimatedVisibility(showing && steering && target == null, Modifier.align(BiasAlignment(0f, if (line != null) -0.55f else 0f)), enter = appear + scaleIn(Motion.spring(), 0.85f), exit = vanish) { keys() }
-      }
-      AnimatedVisibility(
-        steering, Modifier.align(Alignment.BottomCenter),
-        enter = appear + slideInVertically(tween(Motion.NORMAL)) { it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { it / 2 },
-      ) {
-        // Words beside the buttons where there is room for them
-        val wide = screen.width > screen.height && with(density) { screen.width.toDp() } >= Size.words
-        Below(
-          paged,
-          now = clock(target ?: position.value),
-          whole = if (settings.remaining) "−" + clock((duration - (target ?: position.value)).coerceAtLeast(0)) else clock(duration),
-          onWhole = {
-            touched++
-            player.settings { it.copy(remaining = !it.remaining) }
-          },
-          Modifier.onSizeChanged { foot = it.height },
-          timeline = {
-            Timeline(
-              positionMs = target ?: position.value, durationMs = duration, chapters = chapters, dragging = target != null, loadedMs = loadedMs,
-              onDrag = {
-                target = it
-                player.preview.show(it)
-              },
-              onDrop = {
-                player.seekTo(it)
-                target = null
-                player.preview.show(null)
-                touched++
-              },
-              rest = if (paged) colours.high else Over.rest,
-            )
-          },
-          buttons = if (settings.kids.on) null else {
-            {
-              val how = if (paged) Way.BELOW else if (wide) Way.BESIDE else Way.ALONE
-              Act(Glyphs.Subtitles, tr("Subtitles"), how) { open(Panel.SUBTITLES) }
-              Act(Glyphs.Volume, tr("Sound"), how) { open(Panel.SOUND) }
-              Shortcuts(player, doings, how, ::open) { touched++ }
-              Act(Glyphs.Options, tr("More"), how) { open(Panel.MORE) }
-            }
-          },
-        )
+        AnimatedVisibility(
+          showing && !seeking && trouble == null && following == null, Modifier.align(BiasAlignment(0f, if (said != null) -0.55f else 0f)),
+          enter = appear + scaleIn(Motion.settle(), 0.9f), exit = vanish,
+        ) { Orbs(goings, wide) }
+        AnimatedVisibility(
+          steering, Modifier.align(Alignment.BottomCenter),
+          enter = appear + slideInVertically(tween(Motion.NORMAL)) { it / 2 }, exit = vanish + slideOutVertically(tween(Motion.NORMAL)) { it / 2 },
+        ) {
+          Foot(
+            stands, seeking || !showing, Modifier.onSizeChanged { foot = it.height },
+            title = { place -> Title(video, chapter, false, place) { open(Panel.CHAPTERS) } },
+            // On a narrow video they have a line of their own, and else the name needs half of it
+            tools = if (settings.kids.on) null else ({ Tools(player, doings, if (stands) wide - Space.l * 2 else wide / 2, ::open) { touched++ } }),
+          ) {
+            Time(longest, false, now = now)
+            timeline(Modifier.weight(1f))
+            Whole("-$longest", onSwitch = turns, now = rest)
+          }
+        }
       }
 
-      if (showing && zoom > 1.02f && !fills && target == null && sign == null) {
-        Brief(Modifier.align(Alignment.TopCenter).windowInsetsPadding(evenCutout()).padding(top = Size.play), { zoomTo(1f) }) {
-          Icon(Glyphs.Fill, null, Modifier.size(Size.icon), tint = Over.text)
+      // Without the pictures' place there would be no pictures: this is there all the time, seen or not. Only the start is left to the video
+      if (previews) PreviewCard(player.preview, seeking && trouble == null, previewReady, aspect?.toFloat() ?: (16f / 9f), { target ?: 0L }, duration, { line }, if (stands) Space.l else Space.xl, { if (chapters.size > 1) target?.let { Chapter.at(chapters, it)?.title } else null })
+
+      if (showing && larger && !fills && !seeking && !signed) {
+        Brief(Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = Space.l + Size.touch + Space.l), { zoomTo(1f) }) {
+          Icon(Glyphs.Shrink, null, Modifier.size(Size.icon), tint = Over.text)
           Text(tr("Show the whole picture"), color = Over.text, style = Type.label.strong)
         }
       }
 
-      if (loaded && trouble == null && !locked && panel == null && target == null && !ended) {
-        Box(if (paged) Modifier.fillMaxWidth().height(with(density) { (top + high).toDp() }) else Modifier.fillMaxSize()) { Offers(away, recap, skip, position, controls, if (paged) Space.l else if (controls) with(density) { foot.toDp() } else Space.xxl, player) }
+      if (loaded && trouble == null && !locked && panel == null && !seeking && !ended) {
+        Box(if (paged) Modifier.fillMaxWidth().height(with(density) { (top + high).toDp() }) else Modifier.fillMaxSize()) { Offers(away, recap, skip, position, controls, if (paged) Space.l else if (controls) footHigh + Space.s else Space.xxl, player) }
       }
 
-      if (line != null) {
-        LineCard(line, player, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(evenCutout()).padding(horizontal = Space.xl).padding(bottom = if (controls) with(density) { foot.toDp() } + Space.s else Space.xl))
-      }
-
-      if (paged) {
-        // The page shows its picture
-      } else if (pictureless && trouble == null && panel == null) {
-        // The buttons are in the same place, and then the name is at the top
-        if (!showing) Column(Modifier.align(Alignment.Center).padding(horizontal = Space.xxl).padding(bottom = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
-          Icon(Glyphs.Headphones, null, Modifier.size(Size.play), tint = Over.muted)
-          Text(video?.title.orEmpty(), color = Over.text, style = Type.title, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-      } else if (onlyHeard) {
-        OnlySound(Modifier.align(Alignment.TopCenter).windowInsetsPadding(evenCutout()).padding(top = Size.play + Space.s)) { player.setSoundOnly(false) }
+      if (said != null) {
+        LineCard(said, player, Modifier.align(Alignment.BottomCenter).keepsClear(Space.xl).padding(bottom = if (controls) footHigh + Space.s else Space.xl))
       }
 
       trouble?.let { Trouble(video, it, barred, if (video?.streamed == true) player::again else null, player.next, player::playNext, frame::close) }
 
-      val following = if (ended) player.followUp() else null
-      if (following != null) UpNext(following, with(density) { foot.toDp() } + Space.s, player::playNext, frame::close)
+      following?.let { next ->
+        UpNext(next, if (paged) with(density) { (screen.height - top - high).toDp() } + Space.m else footHigh + Space.s, player::playNext) { stays = true }
+      }
     }
 
     if (!settings.guided && loaded && trouble == null && panel == null) Guide(settings, player) { player.settings { it.copy(guided = true) } }
@@ -727,6 +707,8 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
           Beginnings()
         }
         Panel.CHAPTERS -> ChapterList(player) { panel = null }
+        Panel.QUEUE -> QueuePanel(player) { panel = null }
+        Panel.PLACE -> PlacePanel(player) { panel = null }
         Panel.DETAILS -> Details(player)
         Panel.SAID -> WhatWasSaid(player) { panel = null }
         Panel.ONLINE -> FindOnline(player) { panel = null }
@@ -743,266 +725,13 @@ private fun Player(player: Player, frame: Frame, picture: @Composable () -> Unit
   }
 }
 
-/** Everything around the picture. The picture's corners get round by it, and it loses a hair at its edges, which nobody sees. */
-@Composable
-private fun Page(top: Float, high: Float) {
-  val ground = colours.background
-  val side = Space.s
-  val round = Space.xl + Space.xs
-  Canvas(Modifier.fillMaxSize()) {
-    val x = side.toPx()
-    // As much lost above and below as at the sides, for its shape
-    val y = x * high / size.width
-    val whole = Path().apply {
-      fillType = PathFillType.EvenOdd
-      addRect(Rect(Offset.Zero, size))
-      addRoundRect(RoundRect(Rect(x, top + y, size.width - x, top + high - y), CornerRadius(round.toPx())))
-    }
-    drawPath(whole, ground)
-  }
-}
-
 /** So much of a standing screen a page from below takes at most. */
 internal const val SHEET = 0.55f
-
-private val appear = fadeIn(tween(Motion.NORMAL))
-private val vanish = fadeOut(tween(Motion.QUICK))
-
-/** Only shown for what takes long. Most videos are there before one would notice it. */
-@Composable
-private fun Waiting(video: Video?, modifier: Modifier) {
-  var long by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
-    delay(500)
-    long = true
-  }
-  if (!long) return
-  // Around the play button, which may be there or not
-  Box(modifier, contentAlignment = Alignment.Center) {
-    CircularProgressIndicator(Modifier.size(Size.playRing), color = Over.text, trackColor = Over.rest, strokeWidth = Size.progress)
-    if (video?.streamed == true) {
-      Text(tr("Loading"), Modifier.padding(top = Size.playRing * 1.6f).background(Over.bar, Radius.mark).padding(horizontal = Space.s, vertical = Space.xs), color = Over.text, style = Type.label)
-    }
-  }
-}
-
-/** Keeps a finger that misses a button from hiding all of them. */
-private fun Modifier.solid() = pointerInput(Unit) { detectTapGestures { } }
-
-@Composable
-private fun ClockAndBattery() {
-  val context = LocalContext.current
-  val life = LocalLifecycleOwner.current.lifecycle
-  val now by produceState("") {
-    life.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      while (true) {
-        val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        value = DateFormat.getTimeFormat(context).format(Date()) + if (battery in 0..100) " · $battery%" else ""
-        delay(10_000)
-      }
-    }
-  }
-  Text(now, Modifier.padding(horizontal = Space.s), color = Over.muted, style = Type.label, maxLines = 1)
-}
-
-/** The way out, and where one is. */
-@Composable
-private fun TopBar(video: Video?, chapter: String?, onClose: () -> Unit, onChapter: () -> Unit, end: @Composable () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(horizontal = Space.m, vertical = Space.xs),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
-  ) {
-    Tap(Glyphs.Down, tr("Back"), tint = Over.text, onClick = onClose)
-    if (video != null) Title(video, chapter, Modifier.weight(1f), large = false, onChapter) else Spacer(Modifier.weight(1f))
-    end()
-  }
-}
-
-/** The film, or the episode and the chapter. A tap on it shows all chapters. */
-@Composable
-private fun Title(video: Video?, chapter: String?, modifier: Modifier, large: Boolean, onChapter: () -> Unit) {
-  val tidy = video?.tidy
-  val episode = tidy?.isEpisode == true && tidy.title.isNotEmpty()
-  Column(
-    modifier.clip(Radius.art).then(if (chapter != null) Modifier.clickable(onClickLabel = tr("All chapters"), role = Role.Button, onClick = onChapter) else Modifier)
-      .heightIn(min = Size.touch).padding(horizontal = Space.s),
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Text((if (episode) tidy?.title else video?.title).orEmpty(), color = Over.text, style = if (large) Type.title else Type.body.strong, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis)
-    val where = listOfNotNull(tidy?.number?.takeIf { episode }, chapter).joinToString(" · ").ifEmpty { video?.folder.orEmpty() }
-    if (where.isNotEmpty()) Text(where, color = if (large) colours.muted else Over.muted, style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-}
-
-/** What everybody looks for first: back a little, play, on a little, and at the sides the videos before and after. */
-@Composable
-private fun Keys(paused: Boolean, ended: Boolean, loaded: Boolean, seconds: Int, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, several: Boolean, onSkip: (Int) -> Unit, onToggle: () -> Unit) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-    if (several) Beside(Glyphs.Previous, tr("Previous video"), onPrevious)
-    Jump(Glyphs.back(seconds), seconds, tr("Back {0} seconds", seconds)) { onSkip(-1) }
-    if (loaded) {
-      PlayButton(
-        if (ended) Glyphs.Replay else if (paused) Glyphs.Play else Glyphs.Pause, if (ended) tr("Play again") else if (paused) tr("Play") else tr("Pause"), size = Size.playLarge, runs = !paused && !ended, onClick = onToggle,
-      )
-    } else {
-      Spacer(Modifier.size(Size.playLarge))
-    }
-    Jump(Glyphs.on(seconds), seconds, tr("On {0} seconds", seconds)) { onSkip(1) }
-    if (several) Beside(Glyphs.Next, tr("Next video"), onNext)
-  }
-}
-
-@Composable
-private fun Jump(icon: ImageVector, seconds: Int, text: String, onClick: () -> Unit) {
-  Column(
-    Modifier.magnetic().size(Size.play).clip(Radius.play).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = text },
-    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-  ) {
-    Icon(icon, null, Modifier.size(Size.iconLarge), tint = Over.text)
-    // Most icons have the number in them
-    if (icon == Glyphs.Rewind || icon == Glyphs.Forward) Text("$seconds s", color = Over.text, style = Type.caption.atMost(1.3f).strong)
-  }
-}
-
-/** The timeline with its times, and what one may want while watching: below it on a page, and above it on a video. Everything else is under “More”. */
-@Composable
-private fun Below(paged: Boolean, now: String, whole: String, onWhole: () -> Unit, modifier: Modifier, timeline: @Composable () -> Unit, buttons: (@Composable RowScope.() -> Unit)?) {
-  Column(modifier.fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(bottom = if (paged) Space.l else Space.xs)) {
-    if (!paged && buttons != null) Row(Modifier.fillMaxWidth().padding(horizontal = Space.m), Arrangement.End, Alignment.CenterVertically, buttons)
-    Box(Modifier.padding(horizontal = Space.xl)) { timeline() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl).heightIn(min = Space.xxl), verticalAlignment = Alignment.CenterVertically) {
-      Text(now, Modifier.weight(1f), color = Over.text, style = Type.label.strong)
-      Box(
-        Modifier.clip(Radius.play).clickable(onClickLabel = tr("Switch between remaining time and length"), role = Role.Button, onClick = onWhole).widthIn(min = Size.time).heightIn(min = Space.xxl),
-        contentAlignment = Alignment.CenterEnd,
-      ) { Text(whole, color = Over.text, style = Type.label.strong, textAlign = TextAlign.End, maxLines = 1) }
-    }
-    if (paged && buttons != null) Row(Modifier.padding(start = Space.m, end = Space.m, top = Space.s).fillMaxWidth().clip(Radius.control).background(colours.raised).padding(horizontal = Space.s, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically, content = buttons)
-  }
-}
-
-/** Where a button has its name. */
-private enum class Way { ALONE, BESIDE, BELOW }
-
-@Composable
-private fun RowScope.Act(icon: ImageVector, text: String, how: Way, on: Boolean = false, says: String = text, onClick: () -> Unit) {
-  val ink = if (on) colours.accent else Over.text
-  when (how) {
-    Way.ALONE -> Tap(icon, says, tint = ink, onClick = onClick)
-    Way.BESIDE -> Row(
-      Modifier.magnetic().heightIn(min = Size.touch).clip(Radius.play).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = says }.padding(horizontal = Space.m),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-      Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-      Text(text, color = ink, style = Type.label.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    Way.BELOW -> Column(
-      Modifier.weight(1f).magnetic().heightIn(min = Size.play).clip(Radius.art).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = says },
-      Arrangement.spacedBy(Space.xs, Alignment.CenterVertically), Alignment.CenterHorizontally,
-    ) {
-      Icon(icon, null, Modifier.size(Size.icon), tint = ink)
-      Name(text, ink, style = Type.caption.atMost(1.2f))
-    }
-  }
-}
-
-/** Those that one picked in the settings. */
-@Composable
-private fun RowScope.Shortcuts(player: Player, doings: Doings, how: Way, onOpen: (Panel) -> Unit, onTouch: () -> Unit) {
-  val context = LocalContext.current
-  val settings by App.app.settings.flow.collectAsState()
-  val video by player.video.collectAsState()
-  val soundOnly by player.soundOnly.collectAsState()
-  val speed by player.speed.collectAsState()
-  val sleep by player.sleep.collectAsState()
-  val loop by player.loop.collectAsState()
-  val hearts by App.app.hearts.flow.collectAsState()
-  val offered = settings.shortcuts.filter { it != Shortcut.FLOAT || doings.float != null }.filter { it != Shortcut.SNAPSHOT || (video?.hidden != true && !soundOnly) }
-    // The list of favourites isn't locked
-    .filter { it != Shortcut.FAVOURITE || video?.hidden != true }
-  offered.take(MOST_SHORTCUTS).forEach { one ->
-    val on = when (one) {
-      Shortcut.SPEED -> speed != 1.0
-      Shortcut.FILL -> doings.filled
-      Shortcut.SOUND_ONLY -> soundOnly
-      Shortcut.SLEEP -> sleep != null
-      Shortcut.REPEAT -> loop != Player.Loop()
-      Shortcut.PICTURE -> settings.picture != PictureLook()
-      Shortcut.EQUALIZER -> settings.equalizer.any { it != 0 }
-      Shortcut.FAVOURITE -> video?.key in hearts
-      else -> false
-    }
-    Act(iconOf(one), if (one == Shortcut.SPEED && on) times(speed) else nameOf(one), how, on, nameOf(one)) {
-      onTouch()
-      when (one) {
-        Shortcut.SPEED -> onOpen(Panel.SPEED)
-        Shortcut.FILL -> doings.fill()
-        Shortcut.LOCK -> doings.lock()
-        Shortcut.ROTATE -> doings.rotate()
-        Shortcut.FLOAT -> doings.float?.invoke()
-        Shortcut.SNAPSHOT -> snapshot(context, player)
-        Shortcut.SOUND_ONLY -> player.setSoundOnly(!soundOnly)
-        Shortcut.SLEEP -> onOpen(Panel.SLEEP)
-        Shortcut.REPEAT -> onOpen(Panel.REPEAT)
-        Shortcut.BOOKMARKS -> onOpen(Panel.MARKS)
-        Shortcut.PICTURE -> onOpen(Panel.COLOURS)
-        Shortcut.EQUALIZER -> onOpen(Panel.EQUALIZER)
-        Shortcut.FAVOURITE -> video?.let(App.app::heart)
-      }
-    }
-  }
-}
-
-/** Its place stays when there is nothing before or after, so that the play button stays in the middle. */
-@Composable
-private fun Beside(icon: ImageVector, text: String, onClick: (() -> Unit)?) {
-  if (onClick != null) Tap(icon, text, tint = Over.text, onClick = onClick) else Spacer(Modifier.size(Size.touch))
-}
-
-/** Something short on top of the video. */
-@Composable
-private fun Brief(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-  Row(
-    modifier.clip(Radius.play).background(Over.bar).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-      .heightIn(min = Size.touch).padding(horizontal = Space.l, vertical = Space.s),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m),
-  ) { content() }
-}
 
 @Composable
 private fun OnlySound(modifier: Modifier, onClick: () -> Unit) = Brief(modifier, onClick) {
   Icon(Glyphs.Headphones, null, Modifier.size(Size.icon), tint = Over.text)
   Text(tr("Sound only. Tap for the picture"), color = Over.text, style = Type.label.strong)
-}
-
-@Composable
-private fun BoxScope.Signs(sign: Sign?, faster: Double?, helping: Boolean, paged: Boolean) {
-  val above = Modifier.align(Alignment.TopCenter).then(if (paged) Modifier.padding(top = Space.l) else Modifier.windowInsetsPadding(evenCutout()).padding(top = Size.play))
-  when (sign) {
-    is Sign.Level -> Brief(above) {
-      Icon(sign.icon, null, Modifier.size(Size.icon), tint = Over.text)
-      Box(Modifier.width(Size.level).height(Size.progressHeld).clip(Radius.play).background(Over.rest)) {
-        Box(Modifier.fillMaxWidth(sign.part.coerceAtMost(1f)).height(Size.progressHeld).clip(Radius.play).background(Over.text))
-        // Louder than the phone goes by itself
-        if (sign.part > 1f) Box(Modifier.fillMaxWidth(sign.part - 1f).height(Size.progressHeld).clip(Radius.play).background(colours.error))
-      }
-      Text("${(sign.part * 100).roundToInt()}", Modifier.widthIn(min = Space.xxl), color = Over.text, style = Type.label.strong, textAlign = TextAlign.End)
-    }
-    is Sign.Skipped -> Brief(Modifier.align(if (sign.side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = Size.touch)) {
-      Icon(if (sign.side < 0) Glyphs.Rewind else Glyphs.Forward, null, Modifier.size(Size.icon), tint = Over.text)
-      Text("${sign.seconds} s", color = Over.text, style = Type.title)
-    }
-    is Sign.Zoomed -> Brief(above) {
-      Icon(Glyphs.Fill, null, Modifier.size(Size.icon), tint = Over.text)
-      Text(times((sign.zoom * 10).roundToInt() / 10.0), color = Over.text, style = Type.label.strong)
-    }
-    null -> if (faster != null || helping) {
-      Brief(above) {
-        Icon(if (faster != null) Glyphs.Forward else Glyphs.Subtitles, null, Modifier.size(Size.icon), tint = Over.text)
-        Text(if (faster != null) tr("{0} while you hold", times(faster)) else tr("Subtitles for this part"), color = Over.text, style = Type.label.strong)
-      }
-    }
-  }
 }
 
 /** One button in the corner, for what may be wanted right now. Never two. */
@@ -1016,18 +745,14 @@ private fun BoxScope.Offers(away: Player.Away?, recap: Long?, skippable: Skip?, 
     skip != null -> tr(skip.label)
     else -> return
   }
-  Solid(
-    text,
-    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.l, bottom = above).height(Size.touch),
-    if (recap == null && away != null) Glyphs.Replay else Glyphs.Next,
-  ) {
+  Solid(text, Modifier.align(Alignment.BottomEnd).keepsClear(Space.l).padding(bottom = above), if (recap == null && away != null) Glyphs.Replay else Glyphs.Next, high = Size.touch) {
     if (recap != null) player.endRecap() else if (away != null) player.replayLastMinute() else if (skip != null) player.skip(skip)
   }
 }
 
 @Composable
 private fun Unlock(onUnlock: () -> Unit) = Hold(
-  tr("Hold to unlock"), Modifier.windowInsetsPadding(evenCutout()).padding(bottom = Space.xxl).widthIn(max = Size.menu), Glyphs.Lock, Over.bar, Over.text, onAsk = onUnlock, onDone = onUnlock,
+  tr("Hold to unlock"), Modifier.windowInsetsPadding(evenCutout()).padding(bottom = Space.xxl).widthIn(max = Size.menu).rim(Over.edge, Over.rim, Size.orbLarge), Glyphs.Lock, Over.glass, Over.text, onAsk = onUnlock, onDone = onUnlock,
 )
 
 /** Shown once, before the first video goes on: what fingers can do here. Later it is in the settings of the player. */
@@ -1039,14 +764,14 @@ private fun BoxScope.Guide(settings: Settings, player: Player, onDone: () -> Uni
     player.setPaused(false)
   }
   androidx.activity.compose.BackHandler(onBack = ::done)
-  Box(Modifier.fillMaxSize().background(Over.bar).pointerInput(Unit) { detectTapGestures { } })
+  Box(Modifier.fillMaxSize().background(Over.bar).solid())
   Column(
     Modifier.align(Alignment.Center).windowInsetsPadding(evenCutout()).widthIn(max = Size.wide).verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m),
   ) {
     Text(tr("What your fingers can do"), Modifier.semantics { heading() }, color = Over.text, style = Type.title, textAlign = TextAlign.Center)
     GestureSketch(settings)
-    Solid(tr("Got it"), plays = true, onClick = ::done)
+    Solid(tr("Got it"), onClick = ::done)
   }
 }
 
@@ -1073,12 +798,12 @@ private fun BoxScope.Trouble(video: Video?, text: String, hidden: Boolean, onAga
   }
 }
 
+/** What comes next, and when. */
 @Composable
-private fun BoxScope.UpNext(next: Video, above: Dp, onPlay: () -> Unit, onClose: () -> Unit) {
+private fun BoxScope.UpNext(next: Video, above: Dp, onPlay: () -> Unit, onStay: () -> Unit) {
   var left by remember(next.address) { mutableIntStateOf(5) }
-  var wait by remember(next.address) { mutableStateOf(true) }
-  LaunchedEffect(next.address, wait) {
-    while (wait) {
+  LaunchedEffect(next.address) {
+    while (true) {
       delay(1_000)
       if (--left <= 0) {
         onPlay()
@@ -1086,18 +811,20 @@ private fun BoxScope.UpNext(next: Video, above: Dp, onPlay: () -> Unit, onClose:
       }
     }
   }
-  if (!wait) return
   Column(
-    Modifier.align(Alignment.BottomEnd).windowInsetsPadding(evenCutout()).padding(end = Space.m, start = Space.m, bottom = above)
-      .widthIn(max = Size.panel).clip(Radius.control).background(colours.raised).padding(Space.l),
-    verticalArrangement = Arrangement.spacedBy(Space.xs),
+    Modifier.align(Alignment.BottomEnd).keepsClear(Space.l).padding(bottom = above).widthIn(max = Size.panel).solid().pane(Over.panel, Radius.panel, Corner.sheet).padding(Space.l),
+    verticalArrangement = Arrangement.spacedBy(Space.l),
   ) {
-    Text(tr("Next in {0}", left), color = colours.muted, style = Type.label)
-    Text(next.title, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    FlowRow(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-      Solid(tr("Play now"), icon = Glyphs.Play, plays = true, onClick = onPlay)
-      Quiet(tr("Stay here")) { wait = false }
-      Quiet(tr("Go back"), onClick = onClose)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+      Still(next, Modifier.width(Size.thumb).aspectRatio(16f / 9f), corner = Corner.small)
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text(tr("Next in {0}", left), color = Over.muted, style = Type.label)
+        Text(next.title, color = Over.text, style = Type.body.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Solid(tr("Play now"), Modifier.weight(1f), Glyphs.Play, high = Size.touch, onClick = onPlay)
+      Quiet(tr("Stay here"), onClick = onStay)
     }
   }
 }
@@ -1118,24 +845,14 @@ private fun BoxScope.MoveSubtitles(look: SubtitleLook, onChange: (SubtitleLook) 
     },
   )
   Row(
-    Modifier.align(Alignment.TopCenter).fillMaxWidth().solid().windowInsetsPadding(evenCutout()).padding(horizontal = Space.l, vertical = Space.xs),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s),
+    Modifier.align(Alignment.TopCenter).keepsClear(Space.l).padding(top = Space.l).widthIn(max = Size.sheet).fillMaxWidth().solid().pane(corner = Corner.sheet, shape = Radius.panel).padding(start = Space.l + Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs),
   ) {
     Text(tr("Drag them up or down. Pinch to resize."), Modifier.weight(1f), color = Over.text, style = Type.label)
     Quiet(tr("Reset")) {
       place = 100f
       onChange(look.copy(position = 100, scale = 1.0))
     }
-    Solid(tr("Done"), plays = true, onClick = onDone)
+    Solid(tr("Done"), high = Size.touch, onClick = onDone)
   }
-}
-
-/** The camera is only on one side. Kept clear on both, so that the play button stays in the middle of the video. */
-@Composable
-internal fun evenCutout(): WindowInsets {
-  val density = LocalDensity.current
-  val direction = LocalLayoutDirection.current
-  val cut = WindowInsets.displayCutout
-  val side = maxOf(cut.getLeft(density, direction), cut.getRight(density, direction))
-  return WindowInsets(left = side, top = cut.getTop(density), right = side, bottom = cut.getBottom(density))
 }

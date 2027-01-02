@@ -15,6 +15,7 @@ import com.mira.player.BuildConfig
 import com.mira.player.loading.Updating
 import com.mira.player.tr
 
+
 /** Asks Android for the permission first, if that is missing. */
 @Composable
 private fun rememberInstall(): () -> Unit {
@@ -29,7 +30,7 @@ fun UpdateRow() {
   val state by App.app.updating.state.collectAsStateWithLifecycle()
   val install = rememberInstall()
   when (val now = state) {
-    is Updating.State.Ready -> OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("A new version is ready"), tr("Mira {0}. Tap to install it", now.release.name), Glyphs.Update, Hue.GREEN, install) }
+    is Updating.State.Ready -> OnItsCard(Modifier.padding(top = Space.m)) { Goes(tr("A new version is ready"), tr("Mira {0}. Tap to install it", now.release.name), Glyphs.Update, onClick = install) }
     is Updating.State.Getting -> Column {
       Note(tr("Getting Mira {0}", now.release.name))
       Progress(now.part, Modifier.padding(horizontal = Space.l))

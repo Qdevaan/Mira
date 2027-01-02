@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+
 /** A smaller copy, for when space runs out or a video is too large to send. */
 @Composable
 internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
@@ -41,16 +42,12 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
       onBack()
     }
   }
-  Rows {
-    whole("title") { PageTitle(tr("Make it smaller"), onBack) }
-    stack("video") {
-      Text(video.title, Modifier.padding(horizontal = Space.xl), style = Type.title)
-      Note(listOfNotNull(size(video.size), held("${video.width} × ${video.height}").takeIf { video.height > 0 }).joinToString(", "))
-    }
+  Rows(title = tr("Make it smaller"), onBack = onBack) {
+    whole("video") { About(video) }
     val now = state?.takeIf { it.video.address == video.address }
     when {
       now is Shrinking.State.Works -> stack("works") {
-        Note(if (now.part == 0f) tr("Getting smaller") else tr("Getting smaller: {0}", held("${(now.part * 100).roundToInt()} %")))
+        Text(if (now.part == 0f) tr("Getting smaller") else tr("Getting smaller: {0}", held("${(now.part * 100).roundToInt()} %")), Modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.title)
         Progress(now.part, Modifier.padding(horizontal = Space.l))
         Note(tr("You can leave this page or turn off the screen. It goes on."))
         Quiet(tr("Stop"), wide) { shrinking.stop() }
@@ -78,7 +75,7 @@ internal fun ShrinkPage(video: Video, onBack: () -> Unit) {
           Choice(held("${one.side}p"), (if (same) tr("As sharp as now") + ", " else "") + tr("about {0}", size(one.bytes)), one.side == side) { side = one.side }
         }
         Note(tr("Keeps the first sound of the video, but no subtitles that are inside. The large one stays until you delete it."))
-        Solid(tr("Make it smaller"), wide, plays = true) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }
+        Solid(tr("Make it smaller"), wide) { choices.firstOrNull { it.side == side }?.let { shrinking.start(video, it) } }
       }
     }
   }

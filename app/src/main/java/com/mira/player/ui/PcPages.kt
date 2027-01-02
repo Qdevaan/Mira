@@ -2,7 +2,6 @@ package com.mira.player.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,12 +22,13 @@ import com.mira.player.data.Pc
 import com.mira.player.data.Pcs
 import com.mira.player.data.Secret
 import com.mira.player.data.Seen
-import com.mira.player.data.Video
 import com.mira.player.tr
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+
 
 /** The PCs one is signed in to, and the others in the same network. */
 @Composable
@@ -40,17 +40,16 @@ fun PcsPage(onBack: () -> Unit, onOpen: (Pc) -> Unit) {
     value = withContext(Dispatchers.IO) { runCatching { App.app.pcs.find() }.getOrDefault(emptyList()) }
   }
   var adding by remember { mutableStateOf<FoundPc?>(null) }
-  Rows {
-    whole("title") { PageTitle(tr("Videos on your PC"), onBack) }
+  Rows(title = tr("Videos on your PC"), onBack = onBack) {
     whole("all") {
       Grouped {
-        own.forEach { pc -> Goes(pc.name, tr("Signed in"), Glyphs.Computer, Hue.GREEN) { onOpen(pc) } }
+        own.forEach { pc -> Goes(pc.name, tr("Signed in"), Glyphs.Computer) { onOpen(pc) } }
         Heading(tr("On your Wi-Fi"))
         val all = found
         if (all == null) {
           RowBones(2, picture = false)
         } else {
-          all.filter { there -> own.none { it.host == there.host } }.forEach { pc -> Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer, Hue.BLUE) { adding = pc } }
+          all.filter { there -> own.none { it.host == there.host } }.forEach { pc -> Goes(pc.name, if (pc.name == pc.host) "" else pc.host, Glyphs.Computer) { adding = pc } }
           Goes(tr("Search again"), if (all.isEmpty()) tr("No PC was found that shares a folder") else "", Glyphs.Search) { again++ }
         }
         Goes(tr("Enter the address"), tr("If your PC doesn't show up"), Glyphs.Add) { adding = FoundPc("", "") }
@@ -101,7 +100,7 @@ private class Look(val listing: Listing?, val trouble: String? = null)
 
 /** A folder on the PC. [path] is empty for all that it shares. */
 @Composable
-fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, onFolder: (String) -> Unit, onGone: () -> Unit, onHold: (Video) -> Unit, onPlay: (Video, List<Video>) -> Unit) {
+internal fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, onFolder: (String) -> Unit, onGone: () -> Unit, go: Go) {
   var again by remember { mutableIntStateOf(0) }
   val look by produceState(Look(App.app.pcs.lastSeen(pc, path)), pc, path, again) {
     if (value.trouble != null) value = Look(null)
@@ -110,12 +109,7 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
   var asking by remember { mutableStateOf(false) }
   var signing by remember { mutableStateOf(false) }
   val listing = look.listing
-  Rows {
-    whole("title") {
-      PageTitle(path.substringAfterLast('/').ifEmpty { pc.name }, onBack) {
-        if (path.isEmpty()) Round(Glyphs.Delete, tr("Forget this PC"), ground = colours.raised) { asking = true }
-      }
-    }
+  Rows(title = path.substringAfterLast('/').ifEmpty { pc.name }, onBack = onBack, end = { if (path.isEmpty()) Round(Glyphs.Delete, tr("Forget this PC")) { asking = true } }) {
     val trouble = look.trouble
     if (trouble != null) {
       val password = trouble == Pcs.PASSWORD
@@ -129,7 +123,7 @@ fun PcPage(pc: Pc, path: String, seen: Map<String, Seen>, onBack: () -> Unit, on
         }
       }
       items(listing.folders, { "folder $it" }) { name -> PlaceRow(name) { onFolder(if (path.isEmpty()) name else "$path/$name") } }
-      items(listing.videos, { it.address }) { video -> VideoRow(video, seen[video.key], onHold = { onHold(video) }) { onPlay(video, listing.videos) } }
+      items(listing.videos, { it.address }) { video -> VideoRow(video, seen[video.key], onHold = { go.hold(video) }) { go.play(video, listing.videos) } }
     }
   }
   if (signing) SignIn(FoundPc(pc.host, pc.name), pc, { signing = false }) { signing = false }

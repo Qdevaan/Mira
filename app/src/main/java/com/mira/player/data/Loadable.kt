@@ -5,6 +5,12 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
+/** Many addresses at once: pasted ones, or those that are on a [page]. */
+class Many(val all: List<Loadable>, val page: String? = null) {
+  /** What one most likely came for. Pages are full of pictures, but hardly anybody wants those. */
+  val usual: Set<String> get() = (if (page == null) all else all.filter { it.kind != FileKind.PICTURE }.ifEmpty { all }).mapTo(HashSet()) { it.address }
+}
+
 /** One of many things that can be downloaded. */
 data class Loadable(val address: String, val name: String, val kind: FileKind, val ending: String = "") {
   companion object {

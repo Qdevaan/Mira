@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -24,11 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mira.player.App
@@ -37,6 +36,8 @@ import com.mira.player.data.Video
 import com.mira.player.player.OnTv
 import com.mira.player.player.Timeline
 import com.mira.player.tr
+
+
 
 /** Which TV, and after that the remote control for it. */
 @Composable
@@ -87,11 +88,10 @@ private fun Which(video: Video, trouble: String?, onBack: () -> Unit, onChoose: 
   var address by rememberSaveable { mutableStateOf("") }
   LaunchedEffect(Unit) { tv.look() }
   val there = { if (address.isNotBlank()) tv.look(address.trim()) }
-  Rows {
-    whole("title") { PageTitle(tr("Play on a TV"), onBack) }
-    whole("video") { Note(video.title) }
-    if (trouble != null) whole("trouble") { Text(trouble, Modifier.padding(horizontal = Space.l, vertical = Space.s), color = colours.error) }
-    found.forEach { one -> whole(one.id) { PlaceRow(one.name, Glyphs.Tv) { onChoose(one) } } }
+  Rows(title = tr("Play on a TV"), onBack = onBack) {
+    whole("video") { About(video) }
+    if (trouble != null) whole("trouble") { Text(trouble, Modifier.padding(horizontal = Space.l, vertical = Space.s), style = Type.label, color = colours.error) }
+    if (found.isNotEmpty()) whole("found") { Grouped { found.forEach { one -> Goes(one.name, icon = Glyphs.Tv) { onChoose(one) } } } }
     if (looking) {
       whole("looking") { if (found.isEmpty()) RowBones(2, picture = false) }
     } else {
@@ -125,40 +125,41 @@ private fun Remote(now: OnTv.Showing, onBack: () -> Unit, onHere: () -> Unit) {
   val settings by App.app.settings.flow.collectAsStateWithLifecycle()
   var dragged by remember { mutableStateOf<Long?>(null) }
   val seconds = settings.skipSeconds
-  Rows {
-    whole("title") { PageTitle(tr("On {0}", now.tv.name), onBack) }
+  Rows(title = tr("On {0}", now.tv.name), onBack = onBack) {
     whole("remote") {
-      Column(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        Thumb(now.video, Modifier.widthIn(max = Size.reading).fillMaxWidth().aspectRatio(16f / 9f).clip(Radius.control), large = true)
-        Text(now.video.title, style = Type.title, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      Column(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
+        Still(now.video, Modifier.widthIn(max = Size.reading).fillMaxWidth().aspectRatio(16f / 9f), cut = Cut.FULL, corner = Corner.control)
+        Text(now.video.title, Modifier.widthIn(max = Size.reading).fillMaxWidth(), style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val at = dragged ?: position
-        Row(Modifier.widthIn(max = Size.words).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-          Text(clock(at), Modifier.widthIn(min = Size.time), style = Type.label.strong)
+        Column(Modifier.widthIn(max = Size.reading).fillMaxWidth()) {
           Timeline(
-            at, duration, emptyList(), dragged != null, null, { dragged = it },
+            { dragged ?: position }, duration, emptyList(), dragged != null, { null }, { dragged = it },
             {
               dragged = null
               tv.seekTo(it)
             },
-            Modifier.weight(1f), rest = colours.high,
+            ink = colours.text, rest = colours.track, high = Size.lineUp,
           )
-          Text(clock(duration), Modifier.widthIn(min = Size.time), style = Type.label, textAlign = TextAlign.End)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
-          Round(Glyphs.back(seconds), tr("Back {0} seconds", seconds), size = Size.quick, ground = colours.raised) { tv.skip(-seconds) }
-          Box(Modifier.size(Size.playRing), contentAlignment = Alignment.Center) {
-            if (waiting) CircularProgressIndicator(Modifier.size(Size.playRing), color = colours.accent, strokeWidth = Size.progress)
-            PlayButton(if (paused) Glyphs.Play else Glyphs.Pause, if (paused) tr("Play") else tr("Pause"), size = Size.playLarge) { tv.toggle() }
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(clock(at), style = Type.label)
+            Text(clock(duration), style = Type.label, color = colours.muted)
           }
-          Round(Glyphs.on(seconds), tr("On {0} seconds", seconds), size = Size.quick, ground = colours.raised) { tv.skip(seconds) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xxl)) {
+          Round(Glyphs.back(seconds), tr("Back {0} seconds", seconds), size = Size.orb) { tv.skip(-seconds) }
+          Box(Modifier.size(Size.playRing), contentAlignment = Alignment.Center) {
+            if (waiting) CircularProgressIndicator(Modifier.size(Size.playRing), color = colours.accent, strokeWidth = Size.circleLine)
+            PlayButton(if (paused) Glyphs.Play else Glyphs.Pause, if (paused) tr("Play") else tr("Pause"), size = Size.playUp) { tv.toggle() }
+          }
+          Round(Glyphs.on(seconds), tr("On {0} seconds", seconds), size = Size.orb) { tv.skip(seconds) }
         }
       }
     }
     whole("more") {
       Grouped(Modifier.padding(top = Space.l)) {
         loudness?.let { now -> Slide(tr("Volume of the TV"), now, 0..100, "$now%") { tv.setLoudness(it) } }
-        Goes(tr("Go on watching on this phone"), icon = Glyphs.Phone, hue = Hue.BLUE, onClick = onHere)
-        Goes(tr("Stop"), icon = Glyphs.Close, hue = Hue.RED) {
+        Goes(tr("Go on watching on this phone"), icon = Glyphs.Phone, onClick = onHere)
+        Does(tr("Stop"), Glyphs.Close) {
           tv.stop()
           Toast.makeText(context, tr("Mira remembers where you stopped."), Toast.LENGTH_SHORT).show()
         }
@@ -172,5 +173,5 @@ private fun Remote(now: OnTv.Showing, onBack: () -> Unit, onHere: () -> Unit) {
 internal fun TvBar(now: OnTv.Showing, onOpen: () -> Unit) {
   val tv = App.app.tv
   val paused by tv.paused.collectAsStateWithLifecycle()
-  DockRow(now.video.title, tr("On {0}", now.tv.name), paused, tr("Open the remote control"), onOpen, { tv.toggle() }, { tv.stop() }) { Sign(Glyphs.Tv, Hue.BLUE, Modifier.padding(start = Space.s)) }
+  DockRow(now.video.title, tr("On {0}", now.tv.name), paused, tr("Open the remote control"), onOpen, { tv.toggle() }, { tv.stop() }) { Still(now.video, Modifier.height(Size.mini).aspectRatio(16f / 9f)) }
 }

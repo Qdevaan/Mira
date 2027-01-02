@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import com.mira.player.data.Line
 import com.mira.player.tr
+import com.mira.player.ui.Corner
 import com.mira.player.ui.Glyphs
 import com.mira.player.ui.Over
 import com.mira.player.ui.Radius
@@ -33,7 +33,9 @@ import com.mira.player.ui.Space
 import com.mira.player.ui.Tap
 import com.mira.player.ui.Type
 import com.mira.player.ui.colours
+import com.mira.player.ui.pane
 import java.text.BreakIterator
+
 
 /** The pieces of a line. Those that are words can be looked up. */
 fun wordsOf(text: String): List<Pair<String, Boolean>> {
@@ -88,7 +90,7 @@ fun LineCard(line: Line, player: Player, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val loop by player.loop.collectAsState()
   Column(
-    modifier.widthIn(max = Size.wide).clip(Radius.control).background(Over.bar).padding(horizontal = Space.m, vertical = Space.s),
+    modifier.widthIn(max = Size.wide).solid().pane(Over.panel, Radius.control, Corner.control).padding(horizontal = Space.m, vertical = Space.s),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     FlowRow(horizontalArrangement = Arrangement.Center) {

@@ -5,29 +5,43 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import com.mira.player.App
+import com.mira.player.player.Light
 import com.mira.player.tr
+import com.mira.player.ui.Looking
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import com.mira.player.player.Light
-import java.io.File
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+
 
 data class Folder(val id: Long, val name: String, val videos: List<Video>)
 
 /** The videos on the phone, as Android lists them, and up to date. */
-class Library(private val context: Context, scope: CoroutineScope) {
+class Library(private val context: Context, private val scope: CoroutineScope) {
   private val _videos = MutableStateFlow<List<Video>?>(null)
 
   /** Null until it is known what there is. */
@@ -37,7 +51,28 @@ class Library(private val context: Context, scope: CoroutineScope) {
   private val _trouble = MutableStateFlow(false)
   val trouble = _trouble.asStateFlow()
 
+  /** How far Mira is while it goes through the phone itself, or below zero while Android does that. */
+  data class Looking(val videos: Int, val folders: Int, val part: Float)
+
+  /** Null while nobody looks. */
+  private val _looking = MutableStateFlow<Looking?>(null)
+  val looking = _looking.asStateFlow()
+
   private val asked = Channel<Unit>(Channel.CONFLATED)
+  private val unmeasured = Channel<Unit>(Channel.CONFLATED)
+
+  /** What Android itself takes for videos. */
+  @Volatile private var listed: List<Video>? = null
+
+  /** And what it doesn't. Kept, so that they are there at once the next time. */
+  private val loose by lazy { Kept(context.filesDir.resolve("loose.json"), ListSerializer(Stray.serializer()), emptyList(), scope) }
+
+  /** When Mira went through all folders, in ms since 1970. */
+  private val looked by lazy { Kept(context.filesDir.resolve("looked.json"), Long.serializer(), 0L, scope) }
+
+  /** Whether the list of all files is to be read as well. That takes longer, so it doesn't happen each time something changes. */
+  private val deep = AtomicBoolean(true)
+  private var deepAt = 0L
 
   init {
     scope.launch(Dispatchers.IO) {
@@ -45,24 +80,131 @@ class Library(private val context: Context, scope: CoroutineScope) {
         if (mayRead(context)) {
           val found = runCatching { read() }.onFailure { Log.w("Mira", "Android doesn't list the videos", it) }.getOrNull()
           _trouble.value = found == null
-          if (found != null) _videos.value = found
+          if (found != null) {
+            listed = found
+            show()
+            if (mayLookEverywhere(context) && (deep.getAndSet(false) || SystemClock.elapsedRealtime() - deepAt > DEEP_MS)) gather()
+          }
         }
         // Many changes in a row, as while something is downloaded, are read as one
         delay(500)
       }
     }
+    scope.launch(Dispatchers.IO) { for (now in unmeasured) measure() }
     context.contentResolver.registerContentObserver(
       MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
       true,
       object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = refresh()
+        override fun onChange(selfChange: Boolean) {
+          asked.trySend(Unit)
+        }
       },
     )
     refresh()
   }
 
   fun refresh() {
+    deep.set(true)
     asked.trySend(Unit)
+  }
+
+  private fun show() {
+    val all = listed.orEmpty() + if (mayLookEverywhere(context)) loose.now.map(Stray::video) else emptyList()
+    // Here and not while the page is drawn: with thousands of videos it takes a moment to make sense of their names
+    all.forEach { it.tidy }
+    _videos.value = all
+  }
+
+  /** The videos that Android lists among all the other files. */
+  private fun gather() {
+    deepAt = SystemClock.elapsedRealtime()
+    val before = loose.now.associateBy { it.path }
+    val now = (others() ?: return).map { it.knowing(before[it.path]) }
+    if (now != loose.now) {
+      loose.change { now }
+      show()
+    }
+    if (now.any { it.durationMs < 0 }) unmeasured.trySend(Unit)
+  }
+
+  /** What Android doesn't say about them is in the files themselves. Only while one looks at Mira. */
+  private suspend fun measure() {
+    while (true) {
+      App.app.inFront.first { it }
+      val some = loose.now.filter { it.durationMs < 0 }.take(AT_ONCE).ifEmpty { return }.associate { it.path to measured(it) }
+      loose.change { all -> all.map { some[it.path]?.let(it::knowing) ?: it } }
+      show()
+    }
+  }
+
+  private fun measured(one: Stray): Stray {
+    val reader = MediaMetadataRetriever()
+    return try {
+      reader.setDataSource(one.path)
+      fun number(key: Int) = reader.extractMetadata(key)?.toLongOrNull() ?: 0
+      val turned = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L
+      val wide = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt()
+      val high = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt()
+      one.copy(
+        durationMs = number(MediaMetadataRetriever.METADATA_KEY_DURATION), width = if (turned) high else wide, height = if (turned) wide else high,
+        hdr = Build.VERSION.SDK_INT >= 30 && Light.isHdr(number(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER).toInt()),
+      )
+    } catch (unreadable: Exception) {
+      // Android can't read all of them. The player can, and remembers how long they are
+      one.copy(durationMs = 0)
+    } finally {
+      runCatching { reader.release() }
+    }
+  }
+
+  /** Goes through the phone once, as soon as Mira is allowed to. */
+  fun lookOnce() {
+    scope.launch(Dispatchers.IO) { if (mayLookEverywhere(context) && looked.now == 0L) lookEverywhere() }
+  }
+
+  private val walking = AtomicBoolean(false)
+
+  /** Goes through every folder, and tells Android about the videos it doesn't know yet. So they are in its list from then on, for all apps. */
+  fun lookEverywhere() {
+    if (!walking.compareAndSet(false, true)) return
+    scope.launch(Dispatchers.IO) {
+      try {
+        val start = SystemClock.elapsedRealtime()
+        if (mayLookEverywhere(context)) {
+          _looking.value = Looking(0, 0, 0f)
+          val known = _videos.value.orEmpty().mapNotNullTo(HashSet()) { it.path }
+          var last = 0L
+          val found = Everywhere(roots(context), { App.app.inFront.value }) { videos, folders, part ->
+            val now = SystemClock.elapsedRealtime()
+            // No eye can follow more than that
+            if (now - last >= STEP_MS || part == 1f) {
+              last = now
+              _looking.value = Looking(videos, folders, part)
+            }
+          }.paths() ?: return@launch
+          found.filter { it !in known }.chunked(AT_ONCE).forEach { tell(it) }
+        } else {
+          // Then only Android itself may look into all of them
+          _looking.value = Looking(0, 0, -1f)
+          tell(roots(context).map { it.path })
+        }
+        looked.change { System.currentTimeMillis() }
+        refresh()
+        // So that one can see that it was done
+        delay((SEEN_MS - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0))
+      } finally {
+        _looking.value = null
+        walking.set(false)
+      }
+    }
+  }
+
+  /** Android looks at these files, or at all that is in these folders, and lists them. */
+  private suspend fun tell(paths: List<String>) = withTimeoutOrNull(TELL_MS) {
+    suspendCancellableCoroutine { goOn ->
+      val left = AtomicInteger(paths.size)
+      MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ -> if (left.decrementAndGet() == 0) goOn.resume(Unit) }
+    }
   }
 
   private fun read(): List<Video> {
@@ -102,35 +244,41 @@ class Library(private val context: Context, scope: CoroutineScope) {
         )
       }
     }
-    if (mayReadAllFiles()) found += loose()
-    // Here and not while the page is drawn: with thousands of videos it takes a moment to make sense of their names
-    found.forEach { it.tidy }
     return found
   }
 
-  /** Videos that Android takes for something else, such as those of a DVD. Only told to who may see all files. */
-  private fun loose(): List<Video> = runCatching {
+  /**
+   * Videos that Android takes for something else, such as those of a DVD, and those in folders that were put out of sight. Only told to who
+   * may see all files. Null if Android doesn't answer.
+   */
+  private fun others(): List<Stray>? = runCatching {
     val collection = MediaStore.Files.getContentUri("external")
     val columns = arrayOf(
-      MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.BUCKET_ID,
-      MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_ADDED,
+      MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.BUCKET_ID, MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME, MediaStore.Files.FileColumns.SIZE,
+      MediaStore.Files.FileColumns.DATE_ADDED,
     )
-    val which = "${MediaStore.Files.FileColumns.MEDIA_TYPE} != ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO} AND ${MediaStore.Files.FileColumns.SIZE} > 0 AND (" +
-      LOOSE.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" } + ")"
-    val found = ArrayList<Video>()
-    context.contentResolver.query(collection, columns, which, null, "${MediaStore.Files.FileColumns.DATE_ADDED} DESC")?.use { row ->
+    // Older versions don't say what kind of file it is when it is out of sight
+    val endings = if (Build.VERSION.SDK_INT >= 30) Everywhere.RARE else Everywhere.RARE + USUAL
+    val which = "${MediaStore.Files.FileColumns.MEDIA_TYPE} != ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO} AND ${MediaStore.Files.FileColumns.SIZE} > $LEAST AND (" +
+      "${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'video/%' OR " + endings.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" } + ")"
+    val marks = HashMap<String, Boolean>()
+    val found = ArrayList<Stray>()
+    val rows = context.contentResolver.query(collection, columns, which, null, "${MediaStore.Files.FileColumns.DATE_ADDED} DESC") ?: return@runCatching null
+    rows.use { row ->
       while (row.moveToNext()) {
-        val path = row.getString(2) ?: continue
-        // What apps keep for themselves, and what was put out of sight
-        if ("/Android/" in path || "/." in path) continue
-        found += Video(
-          address = ContentUris.withAppendedId(collection, row.getLong(0)).toString(), name = row.getString(1) ?: path.substringAfterLast('/'), path = path,
-          folderId = row.getLong(3), folder = row.getString(4) ?: tr("Phone"), size = row.getLong(5), added = row.getLong(6),
+        val path = row.getString(1) ?: continue
+        if (!Everywhere.isWanted(path)) continue
+        val parent = path.substringBeforeLast('/', "")
+        found += Stray(
+          id = row.getLong(0), path = path,
+          // As Android counts them, for those it doesn't count
+          folderId = if (row.isNull(2)) parent.lowercase().hashCode().toLong() else row.getLong(2), folder = (row.getString(3) ?: parent.substringAfterLast('/')).trimStart('.').ifEmpty { tr("Phone") },
+          size = row.getLong(4), added = row.getLong(5), tucked = Everywhere.isTucked(path) { folder -> marks.getOrPut(folder) { File(folder, MediaStore.MEDIA_IGNORE_FILENAME).exists() } },
         )
       }
     }
     found
-  }.onFailure { Log.w("Mira", "Android doesn't list the rarer files", it) }.getOrDefault(emptyList())
+  }.onFailure { Log.w("Mira", "Android doesn't list the rarer files", it) }.getOrNull()
 
   /** The video that another app points at. */
   fun outside(uri: Uri): Video {
@@ -162,11 +310,19 @@ class Library(private val context: Context, scope: CoroutineScope) {
   }
 
   companion object {
-    /** Endings of videos that Android doesn't know. */
-    private val LOOSE = listOf(
-      "vob", "evo", "mxf", "rm", "rmvb", "ogm", "nut", "y4m", "ivf", "bik", "smk", "roq", "dv", "dif", "mk3d", "f4v", "flv", "asf", "wmv", "amv", "nsv", "nuv", "wtv", "dvr-ms", "tp", "trp", "m2v", "m1v",
-      "vro", "tod", "264", "265", "h264", "h265", "hevc", "obu", "fli", "flc", "gxf", "ismv", "pva", "viv", "divx", "xvid", "mts", "m2ts", "mjpg", "mjpeg", "mj2", "cavs", "drc", "vc1",
-    )
+    private const val DEEP_MS = 60_000L
+    private const val STEP_MS = 60L
+    private const val SEEN_MS = 1_200L
+    private const val TELL_MS = 10 * 60_000L
+    private const val AT_ONCE = 50
+
+    /** Smaller than this, it is no video. */
+    private const val LEAST = 10_000
+    private val USUAL = listOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "mpg", "mpeg", "3gp", "3g2", "ogv")
+
+    /** The phone's own storage, and the cards and sticks in it. */
+    private fun roots(context: Context): List<File> = context.getExternalFilesDirs(null).filterNotNull()
+      .mapNotNull { it.path.substringBefore("/Android/data/", "").takeIf(String::isNotEmpty)?.let(::File) }
 
     fun folders(videos: List<Video>): List<Folder> = videos.groupBy { it.folderId }
       .map { (id, inside) -> Folder(id, inside.first().folder, inside) }
@@ -209,5 +365,8 @@ class Library(private val context: Context, scope: CoroutineScope) {
 
     /** Only with this may the app see the subtitle files that lie next to the videos. */
     fun mayReadAllFiles(): Boolean = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+
+    /** Before Android 11, who may read videos may look into every folder. */
+    fun mayLookEverywhere(context: Context): Boolean = if (Build.VERSION.SDK_INT >= 30) mayReadAllFiles() else mayRead(context)
   }
 }

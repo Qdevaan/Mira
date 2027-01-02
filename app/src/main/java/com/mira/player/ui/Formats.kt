@@ -8,10 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.mira.player.App
-import com.mira.player.data.Library
 import com.mira.player.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
 
 /** Names that people know, for what the engine calls something else. */
 internal object Known {
@@ -70,10 +70,10 @@ internal fun Formats() {
     Heading(tr("Your phone's video chip"))
     Note(it.joinToString(" · ") + tr("\nThese use the least battery."))
   }
-  if (Build.VERSION.SDK_INT >= 30 && !Library.mayReadAllFiles()) {
+  if (!rememberSeesAll()) {
     val context = LocalContext.current
     Heading(tr("Rare files"))
-    Goes(tr("Show all types of video files"), tr("Android hides some types, such as VOB and RMVB, until you allow “access to all files”"), Glyphs.Movie, Hue.BLUE) {
+    Goes(tr("Show rare types"), tr("Android keeps some, such as VOB and RMVB, from Mira until you allow “access to all files”"), Glyphs.Movie) {
       runCatching { context.startActivity(allFilesPage(context.packageName)) }
     }
   }

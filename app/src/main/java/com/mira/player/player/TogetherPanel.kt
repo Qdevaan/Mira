@@ -21,6 +21,7 @@ import com.mira.player.held
 import com.mira.player.tr
 import com.mira.player.trn
 import com.mira.player.ui.Code
+import com.mira.player.ui.LocalEdge
 import com.mira.player.ui.Note
 import com.mira.player.ui.Quiet
 import com.mira.player.ui.Solid
@@ -31,6 +32,7 @@ import com.mira.player.ui.colours
 import com.mira.player.ui.strong
 import kotlinx.coroutines.launch
 
+
 /** Two people, two phones, one film: the others see and hear the same at the same moment. */
 @Composable
 fun TogetherPanel() {
@@ -38,12 +40,12 @@ fun TogetherPanel() {
   val state by together.state.collectAsState()
   val scope = rememberCoroutineScope()
   var alone by remember { mutableStateOf(false) }
-  val wide = Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s)
+  val wide = Modifier.fillMaxWidth().padding(horizontal = LocalEdge.current, vertical = Space.s)
   when (val now = state) {
     null -> {
       Note(tr("The same video on another phone, at the same moment, each with your own headphones. This phone leads: when you pause or skip, the other one does too."))
       if (alone) Note(tr("This phone isn't in a Wi-Fi.") + " " + tr("Connect both phones to the same Wi-Fi. Or turn on the hotspot here, and let the other one join it."))
-      Solid(if (alone) tr("Try again") else tr("Begin"), wide, plays = true) { scope.launch { alone = !together.lead() } }
+      Solid(if (alone) tr("Try again") else tr("Begin"), wide) { scope.launch { alone = !together.lead() } }
     }
     is Together.State.Leads -> {
       Column(wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {

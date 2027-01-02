@@ -170,7 +170,7 @@ class Hearing(private val app: App, private val player: Player, private val scop
     val length = video.length()
     if (length <= 0) throw Trouble(tr("This video has no end, so nothing can be written down."))
     val folder = folder(video, how)
-    var spoken = read(folder) ?: Spoken(how)
+    var spoken = (read(folder) ?: Spoken(how)).copy(video = video.key.takeIf { !video.hidden })
     var choose = byHand
     suspend fun show() {
       stale = !player.showLines(folder.resolve(LINES), video, choose)
@@ -290,6 +290,11 @@ class Hearing(private val app: App, private val player: Player, private val scop
     fun model(how: Spoken.How) = if (how.exact) Model.EXACT else Model.QUICK
 
     private fun root(app: App) = app.filesDir.resolve("heard")
+
+    /** All that was written down so far, by the videos it belongs to. Not on the main thread. */
+    fun all(app: App): Map<String, List<Spoken.Said>> = root(app).listFiles().orEmpty()
+      .mapNotNull { folder -> runCatching { Kept.JSON.decodeFromString(Spoken.serializer(), folder.resolve(NOTES).readText()) }.getOrNull() }
+      .filter { it.video != null && it.lines.isNotEmpty() }.associate { it.video!! to it.lines }
 
     fun isOurs(file: File) = file.name == LINES && file.parentFile?.parentFile?.name == "heard"
   }

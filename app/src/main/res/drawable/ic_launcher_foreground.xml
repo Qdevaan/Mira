@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sign for playing, white on black. It is a little to the right, where the eye takes it for the middle -->
+<!-- The same sign for playing as in the app, white on black. It is a little to the right, where the eye takes it for the middle -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M43,34 L43,74 L76,54 Z" />
+    <group android:scaleX="1.9" android:scaleY="1.9" android:translateX="31.2" android:translateY="31.2">
+        <path android:fillColor="#FFFFFF" android:pathData="M5.9 5.61c0-1.72 1.86-2.8 3.36-1.95l11.06 6.4c1.5.87 1.5 3.03 0 3.9L9.26 20.35c-1.5.87-3.36-.22-3.36-1.95z" />
+    </group>
 </vector>

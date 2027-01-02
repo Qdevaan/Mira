@@ -1,4 +1,15 @@
-Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+The letters of Mira, and those of the posters it makes. Each was cut down to the characters Mira needs.
+
+Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+Antonio: Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)
+Bebas Neue: Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+Big Shoulders Display: Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
+Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+Cormorant: Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+Playfair Display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display". The version in Mira was changed, and is therefore called "Mira Poster".
+DM Serif Display: Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
+Unica One: Copyright 2012 The Unica One Project Authors (https://github.com/etunni/unica)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

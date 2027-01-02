@@ -26,6 +26,8 @@ data class Video(
   val hdr: Boolean = false,
   /** For what has neither a name of its own nor a size. */
   val id: String? = null,
+  /** In a folder that somebody put out of sight, so that it doesn't turn up by itself. */
+  val tucked: Boolean = false,
 ) {
   /** Stays the same when the file is moved, so what is remembered of it isn't lost. */
   val key: String get() = id ?: "$name|$size"
@@ -34,7 +36,7 @@ data class Video(
   val far: Boolean get() = address.startsWith("content://$FAR/")
 
   /** On the phone, but Android doesn't take it for a video. */
-  val loose: Boolean get() = address.startsWith("content://media/external/file/")
+  val loose: Boolean get() = address.startsWith(LOOSE)
 
   /** Comes through the air or the internet, so it can break off. */
   val streamed: Boolean get() = far || address.startsWith("http")
@@ -47,4 +49,9 @@ data class Video(
   val named: String get() = if (hidden) "a private video" else name
 
   val title: String get() = tidy.label
+
+  companion object {
+    /** Where Android keeps all files, whatever they are. */
+    const val LOOSE = "content://media/external/file/"
+  }
 }

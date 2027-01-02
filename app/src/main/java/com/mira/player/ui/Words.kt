@@ -22,6 +22,12 @@ fun left(ms: Long): String {
   return if (minutes < 60) tr("{0} min left", minutes) else tr("{0} h {1} min left", minutes / 60, minutes % 60)
 }
 
+/** The same where there is room for a few letters only. */
+fun brief(ms: Long): String {
+  val minutes = (ms + 59_999) / 60_000
+  return if (minutes < 60) tr("{0} min", minutes) else tr("{0} h {1} min", minutes / 60, minutes % 60)
+}
+
 fun size(bytes: Long): String = held(
   when {
     bytes >= 1_000_000_000 -> String.format(Locale.ROOT, "%.1f GB", bytes / 1e9)

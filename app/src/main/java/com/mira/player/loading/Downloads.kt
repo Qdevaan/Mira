@@ -112,6 +112,8 @@ data class Download(
   val into: String? = null,
   /** What the app's own browser called itself when this was begun there. */
   val browser: String? = null,
+  /** The address of a picture of it. */
+  val still: String? = null,
   /** Not before this time, in ms since 1970. */
   val due: Long = 0,
   /** For those that were moved in the queue. The others go by [at]. */
@@ -252,7 +254,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     // Of a file one may want the sound alone
     val file = offering.file?.takeIf { sounds.isEmpty() }
     val one = chosen(
-      Download(at.toString(36), offering.address, Offerings.clean(name), at, online = online, anywhere = anywhere, page = offering.page, by = offering.by, into = into, browser = offering.browser, due = due),
+      Download(at.toString(36), offering.address, Offerings.clean(name), at, online = online, anywhere = anywhere, page = offering.page, by = offering.by, into = into, browser = offering.browser, still = offering.still, due = due),
       offering, file, picture, sounds, subtitles,
     )
     // The same file from a new address, because the old one ran out. What is there of it already needn't come again
@@ -302,6 +304,9 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     start()
   }
 
+  /** All that were paused. What failed needs a look of its own. */
+  fun goOnAll() = kept.now.filter { it.stage == Stage.PAUSED }.forEach { goOn(it.id) }
+
   /** What was finished once. The files stay where they are. */
   fun forget() = kept.change { all -> all.filter { it.stage != Stage.DONE } }
 
@@ -326,7 +331,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     val picture = offering.usualPicture(settings.now.quality)
     val sounds = if (offering.file != null) emptyList() else offering.usualSounds(picture, Locale.getDefault().language)
     val name = if (one.name == Offerings.clean(Links.nameOf(one.address)) || one.name.isEmpty()) offering.name else one.name
-    change(one.id) { chosen(it, offering, offering.file, picture, sounds, emptyList()).copy(name = name) }
+    change(one.id) { chosen(it, offering, offering.file, picture, sounds, emptyList()).let { now -> now.copy(name = name, into = now.into ?: settings.now.folders[now.what.name]) } }
     return kept.now.firstOrNull { it.id == one.id } ?: one
   }
 
@@ -660,7 +665,7 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     private const val TUNNEL_MS = 10 * 60_000L
 
     /** So many speeds are remembered, for the curve. */
-    private const val PAST = 60
+    const val PAST = 60
     private const val MIN_PART = 4L * 1024 * 1024
     private const val MOST_PARTS = 1000
 

@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
@@ -21,12 +23,21 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 
+
 /** Belongs on a card, together with those above and below that do too. [indent] is where its words begin, and so the line above it. */
 private class OnCard(val indent: Dp) : ParentDataModifier {
   override fun Density.modifyParentData(parentData: Any?) = this@OnCard
 }
 
 internal fun Modifier.onCard(indent: Dp = Space.l): Modifier = this then OnCard(indent)
+
+private object Between : ParentDataModifier {
+  override fun Density.modifyParentData(parentData: Any?) = this@Between
+}
+
+/** Ends a card, so that the next row begins another one. */
+@Composable
+fun Apart() = Spacer(Between)
 
 /** One card: from where to where, and the lines between its rows, each with where it begins. */
 private class Card(val top: Int, var bottom: Int, val lines: ArrayList<Pair<Int, Int>> = ArrayList())
@@ -39,12 +50,13 @@ private class Card(val top: Int, var bottom: Int, val lines: ArrayList<Pair<Int,
 @Composable
 fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin: Dp = Dp.Hairline, gap: Dp = Space.s, content: @Composable () -> Unit) {
   var cards by remember { mutableStateOf(emptyList<Card>()) }
-  val ground = colours.raised
-  val line = colours.high
+  val palette = colours
+  // A sheet is a card already
+  val flat = LocalFlat.current
   Layout(
     { CompositionLocalProvider(LocalOnCard provides true, content) },
     modifier.drawWithContent {
-      if (cards.isEmpty()) return@drawWithContent drawContent()
+      if (cards.isEmpty() || flat) return@drawWithContent drawContent()
       val side = edge.toPx()
       val round = CornerRadius(ROUND.toPx())
       val wide = size.width - side * 2
@@ -53,7 +65,12 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
       var free = 0f
       cards.forEach { card ->
         val high = (card.bottom - card.top).toFloat()
-        drawRoundRect(ground, Offset(side, card.top.toFloat()), Area(wide, high), round)
+        val at = Offset(side, card.top.toFloat())
+        val hair = Size.hair.toPx()
+        // On a light page it is the shade that lifts it, and on a dark one its edge
+        if (!palette.dark) drawRoundRect(palette.drop, at + Offset(0f, hair), Area(wide, high), round, alpha = 0.5f)
+        drawRoundRect(palette.raised, at, Area(wide, high), round)
+        if (palette.dark) drawRoundRect(palette.hair, at + Offset(hair / 2, hair / 2), Area(wide - hair, high - hair), CornerRadius(round.x - hair / 2), Stroke(hair))
         whole.addRect(Rect(0f, free, size.width, card.top.toFloat()))
         whole.addRoundRect(RoundRect(Rect(Offset(side, card.top.toFloat()), Area(wide, high)), round))
         free = card.bottom.toFloat()
@@ -66,7 +83,7 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
         card.lines.forEach { (y, indent) ->
           val from = side + indent
           val long = size.width - from - side - end
-          drawRect(line, Offset(if (turned) side + end else from, y.toFloat()), Area(long, Size.hair.toPx()))
+          drawRect(palette.hair, Offset(if (turned) side + end else from, y.toFloat()), Area(long, Size.hair.toPx()))
         }
       }
     },
@@ -79,6 +96,10 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
     var y = 0
     var on = false
     val placed = all.map { one ->
+      if (one.parentData === Between) {
+        if (on) y += between
+        on = false
+      }
       val card = one.parentData as? OnCard
       val inset = if (card != null) side else free
       val part = one.measure(Constraints(minWidth = if (card != null) (wide - inset * 2).coerceAtLeast(0) else 0, maxWidth = (wide - inset * 2).coerceAtLeast(0)))
@@ -112,4 +133,4 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
 @Composable
 fun OnItsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Grouped(modifier, content = content)
 
-private val ROUND = Space.xl + Space.xs
+private val ROUND = Corner.control

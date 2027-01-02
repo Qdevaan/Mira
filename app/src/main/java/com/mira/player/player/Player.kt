@@ -106,6 +106,29 @@ class Player(private val app: App) {
   private val _queue = MutableStateFlow<List<Video>>(emptyList())
   val queue: StateFlow<List<Video>> = _queue.asStateFlow()
 
+  /** Whether that order has been mixed up, and the order it had before. */
+  private val _mixed = MutableStateFlow(false)
+  val mixed: StateFlow<Boolean> = _mixed.asStateFlow()
+  private var ordered: List<Video>? = null
+
+  /** Goes on with whatever comes next, and not only with the next episode. Only for the list one is in. */
+  private val _onward = MutableStateFlow(false)
+  val onward: StateFlow<Boolean> = _onward.asStateFlow()
+
+  fun goOnward(on: Boolean) {
+    _onward.value = on
+  }
+
+  /** What plays now stays where one is, and all others come after it in an order nobody knows. */
+  fun mix(on: Boolean) {
+    val now = _video.value ?: return
+    if (on == _mixed.value) return
+    val all = _queue.value
+    _queue.value = if (on) all.filter { it.address == now.address } + all.filter { it.address != now.address }.shuffled() else ordered ?: all
+    ordered = all.takeIf { on }
+    _mixed.value = on
+  }
+
   val next: Video? get() = beside(1)
   val previous: Video? get() = beside(-1)
 
@@ -467,13 +490,19 @@ class Player(private val app: App) {
 
   // Opening
 
-  fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false) {
+  /** [atMs] is a place one has looked for. Without it, a video goes on where it was left. */
+  fun play(video: Video, queue: List<Video> = listOf(video), fromStart: Boolean = false, atMs: Long? = null) {
     remember()
     steps.clear()
     askedAt = SystemClock.elapsedRealtime()
     _started.value = false
     _video.value = video
-    _queue.value = queue
+    if (queue !== _queue.value) {
+      _queue.value = queue
+      _mixed.value = false
+      _onward.value = false
+      ordered = null
+    }
     _loaded.value = false
     _trouble.value = null
     _barred.value = false
@@ -512,10 +541,10 @@ class Player(private val app: App) {
       ask {
         // Here, because how the one before was left is only written down by now
         val seen = app.seen.now[video.key]
-        _away.value = if (fromStart || !app.settings.now.goOn) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
+        _away.value = if (fromStart || atMs != null || !app.settings.now.goOn) null else seen?.let { awaySince(it, System.currentTimeMillis()) }
         val source = video.source(app) ?: return@ask onTrouble(null)
         val settings = app.settings.now
-        val start = if (fromStart || seen == null || seen.done || !settings.goOn) 0L else seen.positionMs
+        val start = atMs ?: if (fromStart || seen == null || seen.done || !settings.goOn) 0L else seen.positionMs
         goingToMs = start
         setPropertyString("start", if (start > 0) (start / 1000.0).toString() else "none")
         setPropertyString("vid", if (soundOnly) "no" else "auto")
@@ -630,7 +659,9 @@ class Player(private val app: App) {
 
   /** The next one, if it goes on where this one ends and that is wanted. */
   fun followUp(): Video? {
-    if (!app.settings.now.playNext || _sleep.value?.let { it.atMs == null } == true) return null
+    if (_sleep.value?.let { it.atMs == null } == true) return null
+    if (_onward.value) return next
+    if (!app.settings.now.playNext) return null
     val now = _video.value ?: return null
     return next?.takeIf { Shows.follows(now, it) }
   }
