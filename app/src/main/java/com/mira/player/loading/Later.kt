@@ -52,6 +52,7 @@ class Later : JobService() {
   companion object {
     private const val ID = 1
     private const val BEGIN_MS = 20_000L
+    private const val BACK_OFF_MS = 10_000L
 
     /** What to wait for, and how long at least. Null if nothing waits. */
     internal data class Plan(val wifi: Boolean, val ms: Long)
@@ -70,7 +71,7 @@ class Later : JobService() {
       fun job(asked: Boolean) = JobInfo.Builder(ID, ComponentName(context, Later::class.java))
         .setRequiredNetworkType(if (plan.wifi) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
         .setMinimumLatency(plan.ms)
-        .setBackoffCriteria(JobInfo.MIN_BACKOFF_MILLIS, JobInfo.BACKOFF_POLICY_LINEAR)
+        .setBackoffCriteria(BACK_OFF_MS, JobInfo.BACKOFF_POLICY_LINEAR)
         .setPersisted(true)
         .apply { if (Build.VERSION.SDK_INT >= 34 && asked) setUserInitiated(true) }
         .build()
