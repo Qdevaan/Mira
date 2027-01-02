@@ -28,6 +28,13 @@ set -euo pipefail
 apk="$1"
 OUT="${OUT:-phone}"
 PART="${PART:-formats}"
+# What draws on a phone without a graphics chip. That of Android 17 breaks down with the usual one. "screens-17-guest" tries another
+GPU=swangle
+case "$PART" in *-17*) GPU=swiftshader_indirect ;; esac
+case "${PART##*-}" in guest | lavapipe | software | host | swangle | swiftshader_indirect) GPU="${PART##*-}" PART="${PART%-*}" ;; esac
+# "show-s25" has the screen of a Galaxy S25 Ultra as it is when one buys it: as wide as the others, but everything on it is larger
+S25=''
+if [ "${PART##*-}" = s25 ]; then S25=yes PART="${PART%-*}"; fi
 # Without Google's apps, which keep a small computer busy
 case "$PART" in
   *-15) IMAGE='system-images;android-35;default;x86_64' ;;
@@ -98,7 +105,7 @@ start_phone() {
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
@@ -417,6 +424,8 @@ make_gallery() {
         curl -sfL --retry 4 --max-time 60 -o "$work/photos/$2.jpg" "https://picsum.photos/id/$2/1080/1920" || true
         size=1080:1920 ;;
       *Polar*)
+        # As wide as in a cinema, and as a phone that lies
+        size=1920:886
         more=(-i "$work/said.srt" -i "$work/gesagt.srt" -i "$work/parts.txt" -map 0:v -map 1:a -map 1:a -map 2 -map 3 -map_metadata 4 -c:s srt
           -metadata:s:a:0 language=eng -metadata:s:a:1 language=deu -metadata:s:s:0 language=eng -metadata:s:s:1 language=deu -disposition:s:0 default) ;;
     esac
@@ -491,9 +500,13 @@ looks() {
 # A phone as in a shop window: always the same time, a full battery, nothing else at the top, and no buttons below
 tidy() {
   local one
+  if [ -n "$S25" ]; then
+    adb shell wm size 1080x2340
+    adb shell wm density 450
+  fi
   adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural > /dev/null 2>&1 || true
   adb shell settings put global sysui_demo_allowed 1
-  for one in 'enter' 'clock -e hhmm 0941' 'battery -e level 100 -e plugged false' 'network -e wifi show -e level 4 -e fully true' 'network -e mobile hide' 'notifications -e visible false'; do
+  for one in 'enter' 'clock -e hhmm 0941' 'battery -e level 100 -e plugged false' 'network -e mobile hide' 'notifications -e visible false'; do
     # shellcheck disable=SC2086
     adb shell am broadcast -a com.android.systemui.demo -e command $one > /dev/null || true
   done
@@ -511,7 +524,7 @@ check_show() {
   calm d-25-show
   go_back
   tab 'Home'
-  hold 'Polar Night'
+  hold 'Polar Night .2024.'
   sleep 1.5
   calm d-26-options
   go_back
@@ -535,13 +548,13 @@ check_show() {
   sleep 1.5
   calm d-60-settings
   further d-61-settings-below
-  for one in Subtitles Sound Picture Gestures Watching Library Downloads; do
+  for one in Subtitles Sound Picture 'Gestures and buttons' Watching 'Library and privacy' Downloads; do
     again
     tap 'Settings'
     sleep 1
     row "$one"
     sleep 1.5
-    calm "d-62-$(tr 'A-Z' 'a-z' <<< "$one")"
+    calm "d-62-$(tr 'A-Z' 'a-z' <<< "${one%% *}")"
   done
   # The player, lying and standing
   open_video "$polar"
@@ -569,10 +582,7 @@ check_show() {
   calm d-75-speed
   go_back
   buttons
-  timeline 20 60 4000 &
-  sleep 3
-  shot d-76-scrub
-  wait $! || true
+  timeline 20 60 7000 d-76-scrub
   sleep 1
   buttons
   tap 'Rotate'
@@ -702,10 +712,48 @@ look() {
 closed() {
   local try
   for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    if ! on_phone 'dumpsys window' | grep mCurrentFocus | has -E 'PlayerActivity|null'; then return 0; fi
+    if ! on_phone 'dumpsys window' | grep mCurrentFocus | has -E 'PlayerActivity|null'; then
+      upright
+      return 0
+    fi
     sleep 0.2
   done
   fault 'The player does not close'
+}
+
+# Until the phone has turned back after a video that lay on its side. What is tapped while it turns goes somewhere else
+upright() {
+  local try still=0 wide high
+  for try in $(seq 24); do
+    read -r wide high < <(on_phone 'dumpsys window displays' | sed -nE 's/.* cur=([0-9]+)x([0-9]+).*/\1 \2/p' | head -1) || true
+    if [ "${wide:-0}" -lt "${high:-1}" ]; then still=$((still + 1)); else still=0; fi
+    if [ $still = 3 ]; then return 0; fi
+    sleep 0.25
+  done
+}
+
+# Android's own panel lies over everything once a swipe has pulled it down
+no_shade() {
+  local try
+  for try in $(seq 12); do
+    adb shell cmd statusbar collapse
+    sleep 0.5
+    if ! on_phone 'dumpsys window' | grep mCurrentFocus | has NotificationShade; then return 0; fi
+  done
+}
+
+# Now and then the test phone begins without a way out of its Wi-Fi. Nothing that comes from this computer would arrive there
+reaches() {
+  local try
+  for try in 1 2 3; do
+    if on_phone 'ping -c 1 -W 3 10.0.2.2 > /dev/null 2>&1 && echo yes' | has yes; then return 0; fi
+    echo "The phone does not reach this computer, try $try" | tee -a "$OUT/positions.txt"
+    adb shell svc wifi disable
+    sleep 3
+    adb shell svc wifi enable
+    online || true
+    sleep 3
+  done
 }
 
 # A page is written down in one line, so ".*" would go on until its end
@@ -813,7 +861,8 @@ convert() {
   tap "$1"
 }
 
-# <percent> taps the timeline there. <percent> <percent> <ms> drags from one place to the other
+# <percent> taps the timeline there. <percent> <percent> <ms> drags from one place to the other, and with a <picture> as well it keeps what
+# one sees while the finger is still down
 timeline() {
   local place from to y
   look
@@ -826,8 +875,13 @@ timeline() {
   y=$((y + 60))
   if [ $# = 1 ]; then
     adb shell input tap $((from + (to - from) * $1 / 100)) $y
-  else
+  elif [ $# = 3 ]; then
     adb shell input swipe $((from + (to - from) * $1 / 100)) $y $((from + (to - from) * $2 / 100)) $y "$3" || true
+  else
+    adb shell input swipe $((from + (to - from) * $1 / 100)) $y $((from + (to - from) * $2 / 100)) $y "$3" &
+    sleep $(($3 / 1000 - 2))
+    shot "$4"
+    wait $! || true
   fi
 }
 
@@ -1131,6 +1185,16 @@ expect() {
   fault "$2"
 }
 
+# <ms> waits until the video has come so far
+until_at() {
+  local now try
+  for try in $(seq 40); do
+    now=$(state)
+    if [[ "$now" == *' '* ]] && [ "${now#* }" -ge "$1" ]; then return 0; fi
+    sleep 1
+  done
+}
+
 # <from s> <to s> <what should have led there>
 is_at() {
   local at
@@ -1154,6 +1218,9 @@ put_data() {
 open_video() {
   adb shell am start -a android.intent.action.VIEW -d "'file://$1'" -t 'video/*' -n "$PLAYER" > /dev/null
 }
+
+# As a tap on the sign of the app does it
+by_its_sign() { adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity" > /dev/null; }
 
 started() { on_phone 'logcat -d -s Mira:I' | grep -c 'first picture after' || true; }
 
@@ -2568,6 +2635,8 @@ check_look() {
   closed
   again
   shot 14-only-links
+  # Nothing of it is on the phone but what was seen last
+  if ! python3 -c "import sys; sys.exit(0 if float('$(colour "$OUT/14-only-links.png")' or 0) > 15 else 1)"; then fault 'A link that was played has no picture'; fi
   expect 'Open Sea .2021.' 'A link that was begun is not there to go on with'
 
   # With videos, in every colour
@@ -2952,99 +3021,6 @@ flicks() {
 }
 
 # Works with every version of the app, so that two of them can be compared
-# Where the time goes while the app opens
-check_start() {
-  local n
-  put_data settings.json '{"look":"DARK"}'
-  again
-  sleep 15
-  : > "$work/fresh.txt"
-  : > "$work/opens.txt"
-  for n in 1 2 3 4 5 6; do
-    adb shell am force-stop "$PKG"
-    sleep 2
-    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/fresh.txt"
-    sleep 3
-  done
-  on_phone "cmd package compile -m speed-profile -f $PKG" | tail -1
-  on_phone "dumpsys package dexopt" | grep -A 6 "\[$PKG\]" > "$OUT/dexopt.txt" || true
-  for n in 1 2 3 4 5 6 7 8; do
-    adb shell am force-stop "$PKG"
-    sleep 2
-    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/opens.txt"
-    sleep 3
-  done
-  echo "The app opens in $(middle < "$work/fresh.txt") ms before it is made ready ($(tr '\n' ' ' < "$work/fresh.txt")), and in $(middle < "$work/opens.txt") ms after that ($(tr '\n' ' ' < "$work/opens.txt"))" | tee -a "$OUT/start.txt"
-  for n in 1 2; do
-    adb shell am force-stop "$PKG"
-    sleep 2
-    on_phone "atrace --async_start -b 40960 -a $PKG am wm view gfx dalvik res sched" > /dev/null || true
-    on_phone "am start -W -n $PKG/.MainActivity" > /dev/null
-    sleep 3
-    on_phone "atrace --async_stop -o /data/local/tmp/trace$n.txt" > /dev/null || true
-    adb pull "/data/local/tmp/trace$n.txt" "$OUT/trace$n.txt" > /dev/null || true
-    gzip -f "$OUT/trace$n.txt" || true
-  done
-  for n in 1 2 3; do
-    adb shell am force-stop "$PKG"
-    sleep 2
-    on_phone "am start -W --start-profiler /data/local/tmp/start$n.trace --sampling 250 -n $PKG/.MainActivity" | sed -n 's/^TotalTime: /While somebody looks on: /p' | tee -a "$OUT/start.txt"
-    sleep 5
-    on_phone "am profile stop $PKG" || true
-    sleep 3
-    adb pull "/data/local/tmp/start$n.trace" "$OUT/start$n.trace" > /dev/null || true
-  done
-  shot 1-home
-}
-
-# Says how often the app has drawn so far
-drawn() { on_phone "dumpsys gfxinfo $PKG" | sed -n 's/^Total frames rendered: //p' | head -1; }
-
-# <picture> What is on it below the clock, as one number
-below_clock() { ffmpeg -hide_banner -loglevel error -i "$OUT/$1.png" -vf 'crop=iw:ih-200:0:200' -f md5 - < /dev/null; }
-
-# <name> Takes a picture, and says whether the app goes on drawing although nobody touches it
-stands() {
-  local from to
-  shot "$1"
-  from=$(drawn)
-  sleep 3
-  to=$(drawn)
-  echo "$1: $(below_clock "$1"), and $((to - from)) pictures in 3 s" | tee -a "$OUT/stretch.txt"
-}
-
-check_stretch() {
-  local n still
-  put_data settings.json '{"look":"DARK"}'
-  again
-  sleep 6
-  stands 0-still
-  still=$(below_clock 0-still)
-  for n in $(seq 7); do
-    for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
-    sleep 3
-    stands "$n-five"
-    if [ "$(below_clock "$n-five")" = "$still" ]; then continue; fi
-    sleep 5
-    stands "$n-five-later"
-    if [ "$(below_clock "$n-five-later")" = "$still" ]; then continue; fi
-    if [ ! -f "$OUT/stuck.hprof.gz" ]; then
-      timeout 60 adb shell am profile start --sampling 1000 "$PKG" /data/local/tmp/stuck.trace || true
-      sleep 3
-      timeout 60 adb shell am profile stop "$PKG" || true
-      sleep 2
-      adb pull /data/local/tmp/stuck.trace "$OUT/stuck.trace" > /dev/null || true
-      timeout 90 adb shell am dumpheap "$PKG" /data/local/tmp/stuck.hprof || true
-      sleep 3
-      adb pull /data/local/tmp/stuck.hprof "$OUT/stuck.hprof" > /dev/null || true
-      gzip -f "$OUT/stuck.hprof" || true
-    fi
-    adb shell input swipe 540 1000 540 1060 300
-    sleep 3
-    stands "$n-touched"
-  done
-}
-
 check_pace() {
   local n one
   put_data settings.json '{"look":"DARK"}'
@@ -3835,7 +3811,7 @@ check_files() {
 
   # What comes up when one holds the sign of the app
   open_video "$MOVIES/Series/Blue.Planet.S01E02.1080p.x264.mkv"
-  sleep 9
+  until_at 9000
   adb shell input keyevent BACK
   closed
   sleep 1
@@ -3874,6 +3850,16 @@ fits() {
   done
   shot "turned-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-')"
   fault "$1: ${title:-nothing} plays, and the screen $as"
+}
+
+pictures() { on_phone "dumpsys gfxinfo $PKG" | sed -n 's/^Total frames rendered: //p' | head -1; }
+
+# Whether the app draws something although nobody touches it
+draws() {
+  local before
+  before=$(pictures)
+  sleep 3
+  [ $(($(pictures) - before)) -gt 3 ]
 }
 
 # <what for> What the app needs while nobody looks: time of the processor, connections, and what keeps the phone awake
@@ -3955,6 +3941,18 @@ check_rest() {
     adb shell am force-stop "$PKG"
   done
   shot 3-tall
+
+  # A list that is pulled again and again comes back, however quickly the next finger comes, and is then not drawn any more
+  open_app
+  sleep 12
+  for n in 1 2 3 4 5; do
+    for _ in 1 2 3 4 5; do adb shell input swipe 540 900 540 1700 200; done
+    sleep 3
+    if draws && draws; then
+      shot "4-pulled-$n"
+      fault "After five quick pulls, round $n, the page goes on being drawn"
+    fi
+  done
 
   # Nothing of it is running while nobody uses it
   printf '| When | Processor | Connections | Services | Keeps awake |\n|---|---|---|---|---|\n' > "$OUT/rest.md"
@@ -4215,9 +4213,24 @@ PY
   plays 'After being turned, sent away and called back' 2-after-all-that
   adb shell am force-stop "$PKG"
 
+  # First opened by what installed it, and later by its sign while a video is open. That leads back to the video, and lays nothing on top of it
+  adb shell am start -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  open_video "$MOVIES/Broken/long.mkv"
+  until_at 1500
+  adb shell input keyevent HOME
+  sleep 2
+  by_its_sign
+  sleep 3
+  shot 2-by-its-sign
+  on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity|Hist ' | tee -a "$OUT/positions.txt" || true
+  if [ "$(on_phone 'dumpsys activity activities' | grep -cE "Hist .*$PKG/\.MainActivity")" -gt 1 ]; then fault 'The app lies on the video a second time'; fi
+  if ! on_phone 'dumpsys activity activities' | grep -E 'ResumedActivity' | has 'PlayerActivity'; then fault 'The sign of the app does not lead back to the video'; fi
+  adb shell am force-stop "$PKG"
+
   # Without any plan: thousands of taps, swipes, pinches and keys, always the same ones, so that a crash can be found again
   for seed in 7 21 42; do
-    adb shell am start -n "$PKG/.MainActivity" > /dev/null
+    by_its_sign
     sleep 3
     timeout 240 adb shell "monkey -p $PKG -s $seed --throttle 35 --pct-touch 45 --pct-motion 25 --pct-pinchzoom 8 --pct-nav 6 --pct-majornav 6 --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-rotation 6 2500" > "$OUT/monkey-$seed.txt" 2>&1 || true
     shot "3-monkey-$seed"
@@ -4231,8 +4244,7 @@ PY
     adb shell am unstick > /dev/null 2>&1 || true
     unpin
     adb shell am force-stop "$PKG"
-    # One of the swipes may have pulled down Android's own panel
-    adb shell cmd statusbar collapse
+    no_shade
   done
   weighs 'At the end'
 
@@ -4346,14 +4358,15 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace | start) make_gallery & ;; update) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | show | pace | start) : ;; *) put_videos ;; esac
+case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 ready
+reaches
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
 # Nobody holds this phone. Without this it stays as the player turned it
@@ -4361,9 +4374,9 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
-case "$PART" in show | pace | start) put_gallery ;; esac
+case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; start) check_start ;; stretch) check_stretch ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
