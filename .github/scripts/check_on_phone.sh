@@ -30,9 +30,9 @@ OUT="${OUT:-phone}"
 PART="${PART:-formats}"
 # What draws on a phone without a graphics chip. That of Android 17 breaks down with the usual one. "screens-17-guest" tries another
 GPU=swangle
-# That of Android 17 also falls over when a picture is read, unless what it runs in is newer than what is given out to everybody
-CHANNEL=0
-case "$PART" in *-17*) GPU=swiftshader_indirect CHANNEL=3 ;; esac
+# That of Android 17 also falls over when a picture is read, unless it gets a way to do so that is left out without a graphics chip
+FEATURES=''
+case "$PART" in *-17*) GPU=swiftshader_indirect FEATURES='-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator' ;; esac
 case "${PART##*-}" in guest | lavapipe | software | host | swangle | swiftshader_indirect) GPU="${PART##*-}" PART="${PART%-*}" ;; esac
 # "show-s25" has the screen of a Galaxy S25 Ultra as it is when one buys it: as wide as the others, but everything on it is larger
 S25=''
@@ -102,12 +102,12 @@ start_phone() {
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
   sudo udevadm control --reload-rules
   sudo udevadm trigger --name-match=kvm
-  (yes || true) | sdkmanager --channel=$CHANNEL --install emulator platform-tools "$IMAGE" > /dev/null
+  (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
   echo no | avdmanager create avd --force -n phone -k "$IMAGE" -d pixel_7 > /dev/null
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" $FEATURES -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
@@ -411,8 +411,8 @@ TXT
       -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/Speech.mkv" < /dev/null
   fi
   if [ "$PART" = learn ]; then
-    # Loud for five seconds, then silent for a long time
-    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=640x360:r=25:d=120' -f lavfi -i 'sine=f=330:d=120' -af "volume=0:enable='gt(t,5)'" \
+    # Loud for five seconds, then silent for a long time. With little to draw, so that a slow phone can play it four times as fast
+    ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x180:r=10:d=120' -f lavfi -i 'sine=f=330:d=120' -af "volume=0:enable='gt(t,5)'" \
       -map 0 -map 1 -pix_fmt yuv420p -c:v libx264 -preset veryfast -c:a aac "$work/videos/Silence.mp4" < /dev/null
   fi
   make 'Inception.2010.1080p.BluRay.mkv' 60 -c:v libx264 -c:a aac
@@ -1124,7 +1124,11 @@ check_screens() {
   adb shell input keyevent MEDIA_PLAY
   sleep 5
   shot 23-next
-  sleep 12
+  for try in $(seq 20); do
+    sleep 1
+    if on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then break; fi
+  done
+  sleep 2
   shot 24-second-episode
   if ! on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then fault 'The second episode did not follow the first'; fi
   adb shell am force-stop "$PKG"
@@ -1940,8 +1944,12 @@ check_learn() {
   shut
   shot 20-watch-later
   tab 'Home'
-  adb shell input swipe 540 1700 540 900 400
-  sleep 1
+  for try in 1 2 3; do
+    adb shell input swipe 540 1700 540 900 400
+    sleep 1
+    look
+    if on_phone 'cat /data/local/tmp/ui.xml' | has 'text="Watch later"'; then break; fi
+  done
   expect 'Watch later' 'The video for later is not on the first page'
   tab 'Folders'
   tap 'Movies'
