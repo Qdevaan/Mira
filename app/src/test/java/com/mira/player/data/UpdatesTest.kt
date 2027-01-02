@@ -25,6 +25,14 @@ class UpdatesTest {
   }
 
   @Test
+  fun `what was written for a web page is read as plain words`() {
+    assertEquals(
+      "New look:\n•  A bar of glass\n•  See the pictures\n\n2 - 1 stays, and so does a_b",
+      Updates.plain("## New look:\r\n- A **bar** of glass\r\n* See [the pictures](https://example.com/a)\r\n\r\n2 - 1 stays, and so does `a_b`\r\n"),
+    )
+  }
+
+  @Test
   fun `old settings keep their meaning`() {
     val old = Kept.JSON.decodeFromString(Settings.serializer(), """{"subtitleLook":{"yellow":true,"box":true,"scale":1.2}}""")
     assertEquals(Ink.YELLOW, old.subtitleLook.colour)

@@ -83,9 +83,17 @@ internal class Updates(private val from: String) {
     /** "v1.0.57" is build 57. */
     fun build(tag: String): Int? = Regex("""^v?\d+\.\d+\.(\d+)$""").find(tag.trim())?.groupValues?.get(1)?.toIntOrNull()
 
+    /** What was written for a web page, without the signs that only mean something there. */
+    fun plain(text: String): String = text.lines().joinToString("\n") { line ->
+      line.trim().trimStart('#').trim().replace("**", "").replace("`", "").replace(POINT, "•  ").replace(LINK, "$1")
+    }.trim()
+
+    private val POINT = Regex("^[-*] +")
+    private val LINK = Regex("""\[([^\]]+)\]\([^)]+\)""")
+
     fun pick(text: String, file: String): Release? = Kept.JSON.decodeFromString(ListSerializer(Told.serializer()), text).filter { !it.draft && !it.prerelease }.mapNotNull { told ->
       val asset = told.assets.firstOrNull { it.name == file } ?: return@mapNotNull null
-      Release(build(told.tag) ?: return@mapNotNull null, told.tag.removePrefix("v"), told.body.orEmpty().trim(), asset.url, asset.size, asset.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"))
+      Release(build(told.tag) ?: return@mapNotNull null, told.tag.removePrefix("v"), plain(told.body.orEmpty()), asset.url, asset.size, asset.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"))
     }.maxByOrNull { it.build }
   }
 }
