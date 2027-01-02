@@ -29,6 +29,7 @@ apk="$1"
 OUT="${OUT:-phone}"
 # "pc-2" does the same as "pc", to try something several times at once
 PART="${PART:-formats}"
+KIND="${PART#*-}"
 PART="${PART%%-*}"
 PKG=com.mira.player
 PLAYER="$PKG/$PKG.player.PlayerActivity"
@@ -86,7 +87,7 @@ start_phone() {
   # What it would take otherwise is more than the computer has
   sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
   echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
+  emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -memory 3072 -cores "$(nproc)" > "$OUT/emulator.log" 2>&1 &
   EMULATOR=$!
   sleep 5
   if ! kill -0 "$EMULATOR" 2> /dev/null; then
@@ -2922,6 +2923,25 @@ check_pace() {
   shot 3-player
 }
 
+# Without some of its ways to draw, or on another kind of phone: does the phone live?
+check_why() {
+  emulator -help-gpu > "$OUT/gpu.txt" 2>&1 || true
+  adb shell dumpsys SurfaceFlinger | grep -iE 'GLES|renderengine|blur' | head -8 | tee "$OUT/chip.txt"
+  put_data off.txt "$KIND"
+  again
+  sleep 6
+  shot 1-home
+  further 2-below
+  tap 'Downloads'
+  sleep 2
+  shot 3-downloads
+  tap 'Settings'
+  sleep 2
+  shot 4-settings
+  further 5-below
+  echo "$KIND: lives" | tee "$OUT/lives.txt"
+}
+
 check_many() {
   local n seen
   adb shell am force-stop "$PKG"
@@ -4141,12 +4161,12 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update | why) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
+case "$PART" in look | update | why | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -4157,7 +4177,7 @@ adb logcat -G 8M || true
 put_data settings.json '{}'
 case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; why) check_why ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true

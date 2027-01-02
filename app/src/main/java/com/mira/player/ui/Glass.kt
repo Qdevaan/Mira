@@ -60,7 +60,7 @@ class Under {
 fun rememberUnder(): Under = remember { Under() }
 
 /** The page itself. It is drawn as always, and the glass draws the same once more. */
-fun Modifier.under(what: Under): Modifier = if (CLEAR) this then UnderElement(what) else this
+fun Modifier.under(what: Under): Modifier = if (CLEAR && !Off.has("glass")) this then UnderElement(what) else this
 
 private data class UnderElement(val under: Under) : ModifierNodeElement<UnderNode>() {
   override fun create() = UnderNode(under)
@@ -123,7 +123,7 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
   private var rim: Brush? = null
 
   override fun onAttach() {
-    if (CLEAR) pane = requireGraphicsContext().createGraphicsLayer()
+    if (CLEAR && !Off.has("glass")) pane = requireGraphicsContext().createGraphicsLayer()
   }
 
   override fun onDetach() {
@@ -159,12 +159,12 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
     if (Build.VERSION.SDK_INT >= 31 && below != null && to != null) {
       // What is near the edge outside belongs to the blur inside
       val more = MORE.toPx()
-      to.renderEffect = effect ?: blur(BLUR.toPx() * SMALL).also { effect = it }
+      to.renderEffect = if (Off.has("blur")) null else effect ?: blur(BLUR.toPx() * SMALL).also { effect = it }
       to.record(IntSize(ceil((size.width + 2 * more) * SMALL).toInt(), ceil((size.height + 2 * more) * SMALL).toInt())) {
         drawRect(palette.background)
         scale(SMALL, SMALL, Offset.Zero) { translate(under.at.x - at.x + more, under.at.y - at.y + more) { drawLayer(below) } }
       }
-      clipPath(outline) { translate(-more, -more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } } }
+      if (Off.has("clip")) translate(-more, -more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } } else clipPath(outline) { translate(-more, -more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } } }
       drawRoundRect(palette.glass, cornerRadius = round)
     } else {
       drawRoundRect(palette.sheet, cornerRadius = round, alpha = 0.97f)
@@ -177,6 +177,7 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
   private fun blur(wide: Float): RenderEffect? {
     if (Build.VERSION.SDK_INT < 31) return null
     val soft = Effect.createBlurEffect(wide, wide, Shader.TileMode.CLAMP)
+    if (Off.has("colour")) return soft.asComposeRenderEffect()
     return Effect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(MORE_COLOUR) }), soft).asComposeRenderEffect()
   }
 }

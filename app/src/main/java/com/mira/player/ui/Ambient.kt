@@ -228,6 +228,7 @@ class PageLight {
   internal fun DrawScope.paint(palette: Palette, whole: Area = size) {
     drawRect(palette.background, size = whole)
     val all = IntSize(ceil(whole.width).toInt(), ceil(whole.height).toInt())
+    if (Off.has("light")) return
     from?.let { drawImage(it, dstSize = all, alpha = if (to == null) 1f - part.value else 1f) }
     to?.let { drawImage(it, dstSize = all, alpha = part.value) }
   }

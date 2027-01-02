@@ -282,7 +282,7 @@ object Thumbs {
 }
 
 /** Android can draw from the memory of the graphics chip since 8. Where that doesn't work, a picture stays as it is. */
-private val HARD = Build.VERSION.SDK_INT >= 28
+private val HARD = Build.VERSION.SDK_INT >= 28 && !Off.has("hard")
 
 /** Brought to the graphics chip here, so that nothing has to wait for it while a list moves. */
 internal fun Bitmap.quick(): Bitmap = if (HARD) runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: this else this

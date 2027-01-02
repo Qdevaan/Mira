@@ -542,6 +542,7 @@ fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, C
 @Composable
 fun Modifier.lifted(shape: Shape): Modifier {
   val drop = colours.drop
+  if (Off.has("shadow")) return this
   return shadow(16.dp, shape, ambientColor = drop, spotColor = drop)
 }
 

@@ -25,7 +25,7 @@ fun Activity.asFastAsTheScreen() {
 }
 
 /** Also for what goes on moving once the finger is gone. */
-fun Modifier.fluid(): Modifier = preferredFrameRate(FrameRateCategory.High)
+fun Modifier.fluid(): Modifier = if (Off.has("rate")) this else preferredFrameRate(FrameRateCategory.High)
 
 /** For a video with so many [pictures] a second. 0 is for none, and while it stands still. */
 fun Surface.takes(pictures: Double) {
