@@ -328,10 +328,8 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
         transitionSpec = { if (targetState.endsWith(THEN + SEARCH) || initialState.endsWith(THEN + SEARCH)) dissolve() else turn(targetState.length > initialState.length, Tongue.fromRight) },
       ) { way ->
         val where = way.substringAfterLast(THEN)
-        // Only where the page doesn't say itself what lies under the clock
-        val own = where == HOME || where.startsWith(SHOW) || where.startsWith(BROWSE)
         CompositionLocalProvider(LocalAround provides remember { Around { high } }) {
-          Box(Modifier.fillMaxSize().lit().then(if (own) Modifier else Modifier.leavesUnderTheClock())) { pages.SaveableStateProvider(way) {
+          Box(Modifier.fillMaxSize().lit()) { pages.SaveableStateProvider(way) {
             when {
               where == SETTINGS -> SettingsPage(::back) { go(PART + it.name) }
               where.startsWith(PART) -> SettingsPart(Part.valueOf(where.removePrefix(PART)), { go(PLACES) }, { go(KIDS) }, ::back)

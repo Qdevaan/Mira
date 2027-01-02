@@ -12,12 +12,16 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -617,4 +621,9 @@ object Fade {
 
   /** All hues around a circle, for the tint that comes from the film. */
   val wheel = Brush.sweepGradient(listOf(25f, 80f, 145f, 195f, 255f, 310f, 385f).map { oklch(0.8f, 0.13f, it) })
+}
+
+/** A [brush] over a strip that is [high], from [top] on. Otherwise Compose lets its colours run over everything, however small the strip is. */
+internal fun DrawScope.strip(brush: Brush, top: Float, high: Float, round: CornerRadius = CornerRadius.Zero, blend: BlendMode = BlendMode.SrcOver) = inset(0f, top, 0f, size.height - top - high) {
+  if (round == CornerRadius.Zero) drawRect(brush, blendMode = blend) else drawRoundRect(brush, cornerRadius = round, blendMode = blend)
 }

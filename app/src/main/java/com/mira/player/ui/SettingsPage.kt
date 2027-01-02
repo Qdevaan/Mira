@@ -72,13 +72,13 @@ enum class Part(private val named: String, val icon: ImageVector) {
 private fun stateOf(part: Part, settings: Settings): String = when (part) {
   Part.LOOK -> listOf(nameOf(settings.look), nameOf(settings.tint, settings.look != Look.LIGHT)).joinToString(", ")
   Part.LANGUAGE -> Tongue.ALL.first { it.first == Tongue.language }.second
-  Part.SUBTITLES -> listOf(nameOf(settings.shown), "${(settings.subtitleLook.scale * 100).roundToInt()}%").joinToString(", ")
-  Part.SOUND -> listOfNotNull(presetOf(settings), tr("Clearer voices").takeIf { settings.voices != Voices.OFF }).joinToString(", ")
+  Part.SUBTITLES -> listOfNotNull(nameOf(settings.shown), (settings.subtitleLook.scale * 100).roundToInt().takeIf { it != 100 && settings.shown != Shown.OFF }?.let { "$it%" }).joinToString(", ")
+  Part.SOUND -> if (settings.voices != Voices.OFF) tr("Clearer voices") else tr("Equalizer") + ": " + presetOf(settings)
   Part.PICTURE -> tr("Decoding") + ": " + nameOf(settings.decoding)
   Part.GESTURES -> tr("Double tap: {0} s", settings.skipSeconds)
-  Part.WATCHING -> listOfNotNull(tr("Resume where I stopped").takeIf { settings.goOn }, times(settings.startSpeed)).joinToString(", ")
-  Part.LIBRARY -> listOfNotNull(tr("Posters").takeIf { settings.posters }, tr("Lock Mira").takeIf { settings.lock }).joinToString(", ").ifEmpty { tr("Folders, posters and a lock") }
-  Part.LOADING -> listOf(trn(settings.connections, "1 connection", "{0} connections"), if (settings.loadAnywhere) tr("Wi-Fi and mobile data") else tr("Only over Wi-Fi")).joinToString(", ")
+  Part.WATCHING -> listOfNotNull(if (settings.goOn) tr("Resume where I stopped") else tr("Play from the start"), times(settings.startSpeed).takeIf { settings.startSpeed != 1.0 }).joinToString(", ")
+  Part.LIBRARY -> tr("Folders, posters and a lock")
+  Part.LOADING -> listOf(if (settings.loadAnywhere) tr("Wi-Fi and mobile data") else tr("Only over Wi-Fi"), trn(settings.connections, "1 connection", "{0} connections")).joinToString(", ")
   Part.UPDATES -> BuildConfig.VERSION_NAME
   Part.BACKUP -> tr("Move everything to another phone")
   Part.FORMATS -> tr("Video, sound and subtitles")

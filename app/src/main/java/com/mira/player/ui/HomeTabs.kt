@@ -201,13 +201,13 @@ internal fun HomeTab(shelves: Shelves, seen: Map<String, Seen>, front: Boolean, 
 internal fun Modifier.melts(): Modifier = if (colours.dark) {
   graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    drawRect(Fade.clock, size = Area(size.width, size.height * 0.2f))
+    strip(Fade.clock, 0f, size.height * 0.2f)
     drawRect(Fade.melts, blendMode = BlendMode.DstIn)
   }
 } else {
   lifted(Radius.hero).clip(Radius.hero).drawWithContent {
     drawContent()
-    drawRect(Fade.clock, size = Area(size.width, size.height * 0.2f))
+    strip(Fade.clock, 0f, size.height * 0.2f)
   }
 }
 

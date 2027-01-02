@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,7 +43,7 @@ internal fun Hello(allowed: Allowed, front: Boolean, onAllow: () -> Unit, onLink
       painterResource(R.drawable.hello), null,
       Modifier.fillMaxWidth().fillMaxHeight(0.76f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
-        drawRect(Fade.clock, size = Area(size.width, size.height * 0.14f))
+        strip(Fade.clock, 0f, size.height * 0.14f)
         drawRect(Fade.melts, blendMode = BlendMode.DstIn)
       },
       contentScale = ContentScale.Crop,

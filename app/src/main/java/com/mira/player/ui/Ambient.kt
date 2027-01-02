@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -26,8 +27,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -305,7 +304,7 @@ fun Modifier.leavesAbove(title: Density.() -> Float): Modifier {
     val rest = Rect(0f, high, size.width, high + soft)
     drawIntoCanvas { it.saveLayer(rest, layer) }
     clipRect(top = high, bottom = high + soft) { with(light) { paint(palette, whole) } }
-    translate(top = high) { drawRect(Fade.leaves, size = Area(whole.width, soft), blendMode = BlendMode.DstIn) }
+    strip(Fade.leaves, high, soft, blend = BlendMode.DstIn)
     drawIntoCanvas { it.restore() }
   }
 }

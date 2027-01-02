@@ -185,7 +185,7 @@ private class StillNode(private var what: StillElement) : Modifier.Node(), DrawM
     val edge = Space.s.toPx()
     val x = if (mirrored) edge else size.width - edge - wide
     val y = size.height - edge - high
-    if (what.chip) drawRoundRect(Over.bar, Offset(x, y), Area(wide, high), CornerRadius(Corner.mark.toPx())) else drawRoundRect(Fade.foot, Offset(0f, size.height * 0.55f), Area(size.width, size.height * 0.45f), CornerRadius(what.corner.toPx()))
+    if (what.chip) drawRoundRect(Over.bar, Offset(x, y), Area(wide, high), CornerRadius(Corner.mark.toPx())) else strip(Fade.foot, size.height * 0.55f, size.height * 0.45f, CornerRadius(what.corner.toPx()))
     drawText(text, Over.text, Offset(x + beside, y + above))
   }
 
@@ -195,7 +195,7 @@ private class StillNode(private var what: StillElement) : Modifier.Node(), DrawM
     val edge = minOf(Space.m.toPx(), size.height * 0.11f)
     val high = minOf(size.height, Space.xxl.toPx() * 2)
     // As round below as the picture, and above nothing can be seen of it
-    drawRoundRect(Fade.foot, cornerRadius = round, topLeft = Offset(0f, size.height - high), size = Area(size.width, high))
+    strip(Fade.foot, size.height - high, high, round)
     val line = Size.progress.toPx()
     val text = lettersOf()
     val side = if (text != null) text.size.height * 0.62f else line * 2
