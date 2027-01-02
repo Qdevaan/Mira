@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 import `is`.xyz.mpv.MPV
+import `is`.xyz.mpv.Utils
 
 /** What frames of a video can be taken from: Android, or Mira's own engine. */
 interface Reel {
@@ -29,24 +30,37 @@ interface Reel {
   suspend fun frame(atUs: Long, wide: Int, high: Int): Bitmap?
 }
 
+/** For the videos on the phone that Android can't read, such as those of a DVD or an old camera. What can play them can also give a picture of them. */
+val Grabber = Grabbing("grabber")
+
 /**
- * Frames of the videos that Android can't read, such as those of a DVD or an old camera. What can play them can also give a picture of them.
- * One video at a time, and the engine goes again as soon as nobody wants any more.
+ * For all that comes over a network. Android could read much of it too, but its reader serves the whole phone and gives one picture at a time:
+ * for as long as a slow server or a sleeping PC keeps it waiting, no app gets any. And what lies on the phone doesn't wait for this one.
  */
-object Grabber {
+val FarGrabber = Grabbing("grabber-far")
+
+/** Takes frames out of videos with Mira's own engine. One video at a time, and the engine goes again as soon as nobody wants any more. */
+class Grabbing internal constructor(private val name: String) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val turn = Mutex()
   private var mpv: MPV? = null
   private var leaving: Job? = null
 
   /** Null if the engine can't read it either. Not on the main thread. */
-  suspend fun <T> open(context: Context, video: Video, use: suspend (Opened) -> T?): T? = turn.withLock {
+  suspend fun <T> open(context: Context, video: Video, use: suspend (Opened) -> T?): T? = open(context, { video.source(context, closeAfter = true) }, emptyMap(), video.hidden, use)
+
+  /** What is at an [address] on the internet, with what its server wants to have sent [along]. */
+  suspend fun <T> open(context: Context, address: String, along: Map<String, String>, use: suspend (Opened) -> T?): T? = open(context, { address }, along, false, use)
+
+  private suspend fun <T> open(context: Context, find: () -> String?, along: Map<String, String>, hidden: Boolean, use: suspend (Opened) -> T?): T? = turn.withLock {
     leaving?.cancel()
     try {
-      val source = video.source(context, closeAfter = true)
-      val folder = context.cacheDir.resolve("grabber").apply { mkdirs() }
+      val source = find()
+      val folder = context.cacheDir.resolve(name).apply { mkdirs() }
       val engine = mpv ?: engine(context, folder).also { mpv = it }
-      if (source != null && engine.does("loadfile", source)) use(Opened(engine, folder.resolve("frame.jpg"), video.hidden)) else null
+      engine.command("change-list", "http-header-fields", "clr", "")
+      for ((field, value) in along) if (field == AGENT) engine.setPropertyString("user-agent", value) else engine.command("change-list", "http-header-fields", "append", "$field: $value")
+      if (source != null && engine.does("loadfile", source)) use(Opened(engine, folder.resolve("frame.jpg"), hidden)) else null
     } finally {
       mpv?.command("stop")
       leaving = scope.launch {
@@ -85,14 +99,9 @@ object Grabber {
     }
   }
 
-  /** Waits until there is a new frame. */
-  private suspend fun MPV.does(vararg what: String): Boolean = withTimeoutOrNull(WAIT_MS) {
-    eventFlow.onSubscription { command(*what) }.first { (event, about) ->
-      event == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART || (event == MPV.mpvEvent.MPV_EVENT_END_FILE && about["reason"]?.asString() == "error")
-    }.first == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART
-  } ?: false
-
   private fun engine(context: Context, folder: File) = MPV(context, configDir = folder.path, cacheDir = folder.path).apply {
+    // Among them are those who vouch for the servers
+    Utils.copyAssets(context)
     withoutExtras()
     setOptionString("msg-level", "all=error")
     setPropertyString("idle", "yes")
@@ -111,11 +120,23 @@ object Grabber {
     setOptionString("demuxer-max-bytes", "8MiB")
     setOptionString("demuxer-max-back-bytes", "1MiB")
     setOptionString("demuxer-readahead-secs", "0")
+    // No more of it than these frames need
+    setOptionString("cache", "no")
+    setOptionString("tls-verify", "yes")
+    setOptionString("tls-ca-file", context.filesDir.resolve("cacert.pem").path)
   }
-
-  private const val WAIT_MS = 6_000L
-  private const val IDLE_MS = 3_000L
-
-  /** As high as the smallest picture on a page. */
-  private const val LEAST = 240
 }
+
+/** Waits until there is a new frame. */
+private suspend fun MPV.does(vararg what: String): Boolean = withTimeoutOrNull(WAIT_MS) {
+  eventFlow.onSubscription { command(*what) }.first { (event, about) ->
+    event == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART || (event == MPV.mpvEvent.MPV_EVENT_END_FILE && about["reason"]?.asString() == "error")
+  }.first == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART
+} ?: false
+
+private const val AGENT = "User-Agent"
+private const val WAIT_MS = 6_000L
+private const val IDLE_MS = 3_000L
+
+/** As high as the smallest picture on a page. */
+private const val LEAST = 240

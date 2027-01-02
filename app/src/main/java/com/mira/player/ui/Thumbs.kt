@@ -14,9 +14,9 @@ import com.mira.player.App
 import com.mira.player.data.Bits
 import com.mira.player.data.Framing
 import com.mira.player.data.Video
-import com.mira.player.data.file
 import com.mira.player.data.forAndroid
 import com.mira.player.player.Bars
+import com.mira.player.player.FarGrabber
 import com.mira.player.player.Grabber
 import com.mira.player.player.Reel
 import java.io.ByteArrayOutputStream
@@ -172,6 +172,7 @@ object Thumbs {
   /** Android reads most of them. For the others there is what plays them. */
   private suspend fun <T> opened(video: Video, use: suspend (Reel) -> T?): T? {
     if (video.web) return Files.read(video, Cut.FULL, hard = false)?.let { use(LastSight(it)) }
+    if (video.far) return FarGrabber.open(App.app, video, use)
     return byAndroid(video, use) ?: Grabber.open(App.app, video) { reel ->
       App.app.library.learn(video, reel.facts)
       use(reel)
@@ -192,7 +193,7 @@ object Thumbs {
     val reader = MediaMetadataRetriever()
     var bits: Bits? = null
     return try {
-      bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
+      bits = if (video.hidden) App.app.vault.bits(video.path!!) else null
       if (bits != null) reader.setDataSource(bits.forAndroid()) else reader.setDataSource(App.app, video.uri)
       use(Read(reader))
     } catch (gone: CancellationException) {

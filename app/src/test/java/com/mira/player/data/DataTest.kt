@@ -36,6 +36,19 @@ class DataTest {
   }
 
   @Test
+  fun aPieceDoesNotStandInForTheEpisode() {
+    val piece = Video(address = "content://piece", name = "Show episode 1 52.mp4", durationMs = 3_000)
+    val whole = Video(address = "content://whole", name = "Show.S01E01.mkv", durationMs = 1_500_000)
+    assertEquals(listOf(whole, two), Shows.of(listOf(piece, whole, two)).single().episodes)
+  }
+
+  @Test
+  fun keepsTheSignsOfEveryScript() {
+    assertEquals("रामकहानी", Show.keyOf("राम कहानी"))
+    assertEquals("theoffice", Show.keyOf("The Office!"))
+  }
+
+  @Test
   fun knowsWhatIsNext() {
     val show = Show("Show", listOf(one, two, ten))
     assertEquals(one, Shows.upNext(show, emptyMap()))

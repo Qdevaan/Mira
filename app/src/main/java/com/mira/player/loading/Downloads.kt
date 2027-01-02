@@ -163,7 +163,9 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       for (go in wake) {
         while (true) {
           val waiting = kept.now.filter { it.stage == Stage.WAITING && it.id !in running && it.due <= System.currentTimeMillis() }
-          val next = if (_online.value) Queue.next(waiting.filter(::mayLoad), settings.now.downloads.coerceIn(1, MOST_AT_ONCE) - running.size) else emptyList()
+          // What is only being put together doesn't keep the next one waiting
+          val loads = kept.now.count { it.id in running && it.stage != Stage.JOINING }
+          val next = if (_online.value) Queue.next(waiting.filter(::mayLoad), settings.now.downloads.coerceIn(1, MOST_AT_ONCE) - loads) else emptyList()
           next.forEach(::begin)
           if (running.isNotEmpty()) {
             // One is finished, or there is another one
@@ -296,6 +298,11 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
     single = file != null, sound = file?.sound ?: (picture == null), kind = file?.kind ?: if (picture == null) FileKind.SOUND else FileKind.VIDEO,
     loose = offering.loose.takeIf { file == null }.orEmpty(), seconds = offering.seconds, blind = false,
   )
+
+  private fun joining(id: String) {
+    change(id) { if (it.stage == Stage.LOADING) it.copy(stage = Stage.JOINING) else it }
+    wake.trySend(Unit)
+  }
 
   private fun change(id: String, how: (Download) -> Download) = kept.change { all -> all.map { if (it.id == id) how(it) else it } }
 
@@ -451,6 +458,8 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       open.close()
     }
     if (file.size > 0 && sum() != file.size) throw IOException("the file is ${sum()} instead of ${file.size}")
+    // Android looks at the whole file before it hands it out. By now it doesn't matter any more what the network does
+    joining(one.id)
     return target to Saving.finish(context, target)
   }
 
@@ -527,7 +536,8 @@ class Downloads(private val context: Context, private val settings: Kept<Setting
       InFile(file, { held.addAndGet(it) }) { if (kind != SUBTITLES) seconds.addAndGet((piece.seconds * 1000).toLong()) }
     }
 
-    change(one.id) { if (it.stage == Stage.LOADING) it.copy(stage = Stage.JOINING, held = held.get(), part = LOADED) else it }
+    change(one.id) { it.copy(held = held.get(), part = LOADED) }
+    joining(one.id)
     val job = currentCoroutineContext().job
     val container = Codec.container(listOfNotNull(picture?.codecs).plus(sounds.map { it.codecs }).filter { it.isNotEmpty() }.joinToString(",")) ?: Codec.Container.MP4
     // Some are in the picture's own pieces, and are only taken along if one wants them

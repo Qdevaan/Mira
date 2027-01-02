@@ -66,7 +66,8 @@ class PictureTest {
   @Test
   fun `the names of saved pictures tell where they are from`() {
     assertEquals("Inception (2010) 01-02-03.jpg", Pictures.nameFor("Inception (2010)", 3_723_400))
-    assertEquals("Blue Planet episode 1 05-07.jpg", Pictures.nameFor("Blue Planet, episode 1", 307_000))
+    assertEquals("Blue Planet, episode 1 05-07.jpg", Pictures.nameFor("Blue Planet, episode 1", 307_000))
+    assertEquals("हिन्दी फ़िल्म 00.jpg", Pictures.nameFor("हिन्दी फ़िल्म", 0))
     assertEquals("Video 00.jpg", Pictures.nameFor("///", 0))
   }
 

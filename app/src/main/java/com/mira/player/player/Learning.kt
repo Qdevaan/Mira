@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import com.mira.player.data.Line
+import com.mira.player.data.belongsToWord
 import com.mira.player.tr
 import com.mira.player.ui.Corner
 import com.mira.player.ui.Glyphs
@@ -63,7 +64,7 @@ fun wordsOf(text: String): List<Pair<String, Boolean>> {
 
 /** Asks whatever the phone has for it: a translator, a dictionary, or else the web. */
 fun lookUp(context: Context, word: String) {
-  val clean = word.trim { !it.isLetterOrDigit() }
+  val clean = word.trim { !it.belongsToWord }
   val ways = listOfNotNull(
     if (Build.VERSION.SDK_INT >= 29) Intent(Intent.ACTION_TRANSLATE).putExtra(Intent.EXTRA_TEXT, clean) else null,
     if (Build.VERSION.SDK_INT >= 29) Intent(Intent.ACTION_DEFINE).putExtra(Intent.EXTRA_TEXT, clean) else null,

@@ -3,13 +3,12 @@ package com.mira.player.loading
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.os.Build
 import android.util.Log
 import android.util.LruCache
 import com.mira.player.data.FileKind
 import com.mira.player.data.Links
 import com.mira.player.data.Web
+import com.mira.player.player.FarGrabber
 import java.io.ByteArrayOutputStream
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +44,7 @@ internal object Peeks {
         val new = when {
           still != null -> picture(still)
           kind == FileKind.PICTURE -> picture(address)
-          kind == FileKind.VIDEO && Web.isWeb(address) && Links.isMedia(address) && !address.substringBefore('?').endsWith(".m3u8") && !address.substringBefore('?').endsWith(".mpd") -> frame(address)
+          kind == FileKind.VIDEO && Web.isWeb(address) && Links.isMedia(address) && !address.substringBefore('?').endsWith(".m3u8") && !address.substringBefore('?').endsWith(".mpd") -> frame(context, address)
           else -> null
         }
         new?.also { one -> file.outputStream().use { one.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
@@ -80,17 +79,7 @@ internal object Peeks {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = part })
   }
 
-  /** Android fetches only the parts of the file that it needs for that. */
-  private fun frame(address: String): Bitmap? {
-    val reader = MediaMetadataRetriever()
-    return try {
-      reader.setDataSource(address, Web.headers(address))
-      val long = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-      // Most begin in the dark
-      val at = (long * 1000 / 8).coerceAtMost(60_000_000)
-      if (Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDE, WIDE) else reader.getFrameAtTime(at)
-    } finally {
-      reader.release()
-    }
-  }
+  /** Only the parts of the file that it takes for that are fetched. Most videos begin in the dark. */
+  private suspend fun frame(context: Context, address: String): Bitmap? =
+    FarGrabber.open(context, address, Web.headers(address)) { reel -> reel.frame((reel.durationMs * 1000 / 8).coerceAtMost(60_000_000), WIDE, WIDE) }
 }

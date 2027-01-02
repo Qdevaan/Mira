@@ -40,7 +40,7 @@ internal object Web {
 
   fun isWeb(address: String) = address.startsWith("https://", ignoreCase = true) || address.startsWith("http://", ignoreCase = true)
 
-  /** What is sent along for an address, for when Android asks for it and not Mira. */
+  /** What is sent along for an address, for when the engine asks for it and not Mira. */
   fun headers(address: String): Map<String, String> = buildMap {
     put("User-Agent", browserOf(address) ?: AGENT)
     pageOf(address)?.let { page ->

@@ -58,6 +58,16 @@ class NamesTest {
   }
 
   @Test
+  fun aPieceOfAnEpisodeIsNoEpisode() {
+    assertEquals("Blue Planet, episode 1 [0.52-1.04]", Names.clip("Blue Planet, episode 1", 52_400, 64_900))
+    assertEquals("Inception (2010) [1.02.03-1.02.40]", Names.clip("Inception (2010)", 3_723_000, 3_760_000))
+    check("Blue Planet, episode 1 [0.52-1.04].mp4", "Blue Planet, episode 1, 0:52–1:04")
+    check("Inception (2010) [1.02.03-1.02.40].mp4", "Inception (2010), 1:02:03–1:02:40")
+    // Others put other things into such brackets
+    check("[Group] Some Anime - 07 [1080p].mkv", "Some Anime", null, 7)
+  }
+
+  @Test
   fun inLargeLetters() {
     assertEquals("Show Name", Names.of("Show.Name.S02E04.mkv").bare)
     assertEquals("Inception", Names.of("Inception.2010.1080p.mkv").bare)

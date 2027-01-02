@@ -131,6 +131,9 @@ internal fun whenOf(at: Long): String {
 
 private fun isToday(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
 
+/** All of it has arrived. */
+private fun joins(one: Download): String = if (one.single) tr("Almost done") else tr("Joining video and sound")
+
 /** What a download is doing. [place] is where it stands in the queue, and [waits] says that it only goes on over Wi-Fi. */
 private fun stateOf(one: Download, now: Downloads.Now?, place: Int, waits: Boolean, online: Boolean): String {
   val held = now?.held ?: one.held
@@ -144,7 +147,7 @@ private fun stateOf(one: Download, now: Downloads.Now?, place: Int, waits: Boole
       else -> tr("Number {0} in line", place + 1)
     }
     Stage.LOADING -> if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else listOf(amount, rate(now.speed)).listed()
-    Stage.JOINING -> tr("Joining video and sound")
+    Stage.JOINING -> joins(one)
     Stage.PAUSED -> one.trouble ?: listOfNotNull(tr("Paused"), amount.takeIf { held > 0 }).listed()
     Stage.FAILED -> one.trouble ?: tr("It didn't work.")
     Stage.DONE -> ""
@@ -196,7 +199,7 @@ private fun Turn(one: Download, now: Downloads.Now?, waits: Boolean) {
 @Composable
 private fun Speed(one: Download, now: Downloads.Now?, modifier: Modifier) {
   val online by App.app.downloads.online.collectAsStateWithLifecycle()
-  val instead = if (one.stage == Stage.JOINING) tr("Joining video and sound") else if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else null
+  val instead = if (one.stage == Stage.JOINING) joins(one) else if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else null
   Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
     Text(instead ?: rate(now?.speed ?: 0), Modifier.alignByBaseline(), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (instead == null && now != null) {

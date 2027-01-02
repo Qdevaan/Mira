@@ -422,11 +422,14 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       // The page goes out behind what floats there
       val dark = colours.background
       val rises by animateFloatAsState(if (tabbed || acts != null || bar != null || onTv != null) 1f else 0f, tween(Motion.NORMAL), label = "ground")
+      // Three buttons are higher than the line for gestures, and lift the dock. What is below it is solid in both cases
+      val lifted = (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - Space.xl).coerceAtLeast(Dp.Hairline)
       if (!page.startsWith(BROWSE) && !asks) Spacer(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Size.fade).drawBehind {
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Size.fade + lifted).drawBehind {
+          val foot = size.height - lifted.toPx()
           // Without a dock, only what the phone itself has there needs a ground
-          val high = size.height * (0.5f + 0.5f * rises)
-          drawRect(Fade.rises(dark, size.height - high, size.height), Offset(0f, size.height - high), size.copy(height = high))
+          val high = foot * (0.5f + 0.5f * rises)
+          drawRect(Fade.rises(dark, foot - high, foot), Offset(0f, foot - high), size.copy(height = size.height - foot + high))
         },
       )
       Dock(

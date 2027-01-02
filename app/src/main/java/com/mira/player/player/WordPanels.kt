@@ -29,6 +29,7 @@ import com.mira.player.BuildConfig
 import com.mira.player.data.Lines
 import com.mira.player.data.Names
 import com.mira.player.data.Offer
+import com.mira.player.data.Offerings
 import com.mira.player.data.Online
 import com.mira.player.data.Trouble
 import com.mira.player.listed
@@ -170,7 +171,7 @@ fun FindOnline(player: Player, onDone: () -> Unit) {
         val file = withContext(Dispatchers.IO) {
           val bytes = Online(key).get(offer)
           if (Lines.read(bytes).isEmpty()) throw Trouble(tr("OpenSubtitles.com sent an empty file."))
-          val name = (languageName(offer.language) + " " + offer.file).filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
+          val name = Offerings.clean(languageName(offer.language) + " " + offer.file)
           App.app.filesDir.resolve("subtitles").apply { mkdirs() }.resolve("$name.srt").apply { writeBytes(bytes) }
         }
         player.addSubtitles(Uri.fromFile(file))

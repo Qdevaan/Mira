@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.mira.player.data.Offerings
 import java.io.File
 import java.io.IOException
 
@@ -14,8 +15,7 @@ object Pictures {
   fun nameFor(title: String, atMs: Long): String {
     val seconds = atMs / 1000
     val time = listOf(seconds / 3600, seconds / 60 % 60, seconds % 60).dropWhile { it == 0L }.ifEmpty { listOf(0L) }
-    val clean = title.filter { it.isLetterOrDigit() || it in " -()" }.trim().take(80).ifEmpty { "Video" }
-    return "$clean ${time.joinToString("-") { it.toString().padStart(2, '0') }}.jpg"
+    return "${Offerings.clean(title).take(80).trim()} ${time.joinToString("-") { it.toString().padStart(2, '0') }}.jpg"
   }
 
   fun add(context: Context, picture: File, name: String) {

@@ -3,6 +3,7 @@ package com.mira.player.data
 import com.mira.player.Tongue
 import com.mira.player.listed
 import com.mira.player.tr
+import com.mira.player.ui.clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -63,8 +64,20 @@ object Names {
   private val CAMERA = Regex("""(?i)^(?:vid|pxl|mvimg|video|screen_?recording|screenrecorder)?[ _-]*((?:19|20)\d{2})-?(\d{2})-?(\d{2})[ _-]+(\d{2})[.:-]?(\d{2})[.:-]?\d{2}.*$""")
   private val WHATSAPP = Regex("""(?i)^vid-((?:19|20)\d{2})(\d{2})(\d{2})-wa\d+.*$""")
 
+  /** As [clip] names them. A piece of an episode is no episode, and must not stand in for it. */
+  private val CLIP = Regex("""^(.+) \[(\d+(?:\.\d{2}){1,2})-(\d+(?:\.\d{2}){1,2})]$""")
+
+  /** For a part of a video that becomes a file of its own: "Inception (2010) [1.02.03-1.02.40]". */
+  fun clip(title: String, fromMs: Long, toMs: Long): String {
+    return "${Offerings.clean(title).take(80).trim()} [${clock(fromMs).replace(':', '.')}-${clock(toMs).replace(':', '.')}]"
+  }
+
   fun of(fileName: String): Tidy {
     val bare = fileName.substringBeforeLast('.', fileName).takeIf { fileName.substringAfterLast('.', "").length in 2..5 } ?: fileName
+    CLIP.find(bare)?.let {
+      val (title, from, to) = it.destructured
+      return Tidy("$title, ${from.replace('.', ':')}–${to.replace('.', ':')}")
+    }
     filmed(bare)?.let { return Tidy(it) }
 
     // Who shared it, in front of the name

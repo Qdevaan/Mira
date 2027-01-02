@@ -1445,10 +1445,21 @@ check_more() {
   tap 'Close'
   adb shell input keyevent MEDIA_PLAY
   sleep 3
+  # The graphics of a test phone without a chip for them give up on such filters now and then, and take the app with them. Then once more
+  if [ -z "$(on_phone "pidof $PKG" || true)" ] || on_phone 'logcat -d -s ActivityManager:E' | has 'stuck fence'; then
+    echo 'The graphics of the test phone gave up on the filters' | tee -a "$OUT/positions.txt"
+    sleep 5
+    adb shell am force-stop "$PKG"
+    open_video "$bars"
+    sleep 6
+  fi
   plays 'Sharper and warmer' 7-sharper-and-warmer
   if on_phone 'logcat -d -s mpv' | grep -iE 'shader.*(error|fail)|error.*shader'; then fault 'A filter for the picture does not work'; fi
+  # Android only says so a few seconds later
+  sleep 6
   adb shell am force-stop "$PKG"
   hangs | grep -vxFf "$work/hangs-before" > "$work/hangs-excused" || true
+  on_phone 'logcat -d -s ActivityManager:E' | grep -B 4 'stuck fence' | grep 'ANR in' >> "$work/hangs-excused" || true
   # Both languages again: larger, and then with the first one at the top
   put_data settings.json '{"subtitleLook":{"scale":1.4}}'
   open_video "$bars"
@@ -1547,18 +1558,23 @@ check_more() {
   tap 'Sleep'
   sleep 1
   shot 15-sleep
+  # The last one of a list. While that still moves, a tap meets the one beside it
+  adb shell input swipe 2100 950 2100 350 500
+  sleep 2
   tap 'When this video ends'
   sleep 1
-  # While the list still moves a tap only stops it
-  if reads 'In 45 minutes'; then tap 'When this video ends'; sleep 1; fi
   if reads 'In 45 minutes'; then fault 'The sleep timer can not be set'; fi
   buttons
   timeline 95
   sleep 1
   adb shell input keyevent MEDIA_PLAY
-  sleep 14
+  sleep 16
   shot 16-asleep
+  if reads 'Next in .*'; then fault 'The next episode is offered although one sleeps'; fi
+  sleep 4
   if on_phone 'logcat -d -s Mira:I' | has 'opened Blue.Planet.S01E02'; then fault 'The next episode started although one sleeps'; fi
+  # Whoever is awake again sees it from the beginning, and then the next one comes as always
+  if [[ "$(state)" != PAUSED* ]]; then fault "The video does not stop for who sleeps ($(state))"; fi
   adb shell am force-stop "$PKG"
   check_keys
 }
@@ -2150,7 +2166,8 @@ check_pc() {
   adb shell input keyevent BACK
   sleep 1
   adb shell input keyevent BACK
-  sleep 2
+  closed
+  sleep 1
   tap 'Series'
   sleep 6
   shot 8-series
@@ -2158,7 +2175,8 @@ check_pc() {
   sleep 8
   plays 'An episode from the PC' 9-episode
   adb shell input keyevent BACK
-  sleep 2
+  closed
+  sleep 1
   adb shell input keyevent BACK
   sleep 1
   # The PC stops answering while the app reads from it, and the app is ended. It has to open again all the same
@@ -3459,6 +3477,8 @@ check_load() {
     sleep 2
   done
   expect 'Waits for Wi-Fi' 'The download does not wait for Wi-Fi'
+  n=$(on_phone 'cat /data/local/tmp/ui.xml' | grep -o 'text="Waits for Wi-Fi"' | wc -l || true)
+  if [ "$n" -ne 2 ]; then fault "$n downloads wait for Wi-Fi instead of two. What has arrived needs none any more"; fi
   shot 23-waits
   adb shell svc wifi enable
   for n in $(seq 40); do
@@ -4353,8 +4373,8 @@ hang() {
     return 0
   fi
   place=$((16#$start + 16#$place))
-  # A jump to itself
-  on_phone "printf '\\353\\376' | dd of=/proc/$pid/mem bs=1 seek=$place conv=notrunc" > "$OUT/hang.txt" 2>&1 || true
+  # A jump to itself. Both bytes at once, and while nothing runs: the engine must not come along between them
+  on_phone "kill -STOP $pid; printf '\\353\\376' | dd of=/proc/$pid/mem bs=2 seek=$((place / 2)) conv=notrunc; kill -CONT $pid" > "$OUT/hang.txt" 2>&1 || true
   there=$(on_phone "dd if=/proc/$pid/mem bs=1 skip=$place count=2 2> /dev/null | od -An -tx1" | tr -d ' ')
   if [ "$there" != ebfe ]; then fault "The engine can not be made to hang (${there:-nothing})"; fi
   sleep 2
@@ -4382,8 +4402,18 @@ hang_with() {
   hang
 }
 
+# <name> <text> Whether something stands at the top of a picture that was taken. For what is gone before the phone has answered what it shows
+stands_in() {
+  local words
+  ffmpeg -hide_banner -loglevel error -y -i "$OUT/$1.png" -vf 'crop=iw*0.6:ih*0.24:iw*0.18:0,format=gray,negate,scale=iw*2:-2' "$work/top.png" < /dev/null
+  words=$(tesseract "$work/top.png" - --psm 6 2> /dev/null | tr '\n' ' ' || true)
+  echo "$1: $words" >> "$OUT/read.txt"
+  grep -iE "$2" <<< "$words" > /dev/null
+}
+
 check_rescue() {
   local film="$MOVIES/Inception.2010.1080p.BluRay.mkv" name size at n hung=0
+  if ! command -v tesseract > /dev/null; then sudo apt-get install -y -qq tesseract-ocr > /dev/null; fi
 
   # While one looks at it. All of the app begins anew, and the video goes on where it was, without the chip
   hang_with "$film"
@@ -4396,9 +4426,12 @@ check_rescue() {
     sleep 0.5
   done
   shot 1-goes-on
+  for n in 1 2 3; do
+    if stands_in 1-goes-on 'got stuck with this video'; then break; fi
+    shot 1-goes-on
+  done
+  if ! stands_in 1-goes-on 'got stuck with this video'; then fault 'Nobody says why the video goes on without the chip'; fi
   if [ "$(on_phone "pidof $PKG" || true)" = "$PID" ]; then fault 'The app did not begin anew'; fi
-  wait_for 5 'Your phone.s video chip got stuck with this video.*'
-  shot 1-says-why
   sleep 2
   if ! on_phone 'logcat -d -s Mira:I' | grep 'decoded by' | tail -1 | has 'by no$'; then fault 'The video goes on with the chip that got stuck'; fi
   is_at 9 40 'After the app began anew'

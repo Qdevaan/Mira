@@ -357,6 +357,9 @@ class Player(private val app: App) {
 
   private val _sleep = MutableStateFlow<Sleep?>(null)
   val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+
+  /** The timer has stopped the video. Nothing goes on by itself until somebody does something. */
+  private var asleep = false
   private var sleeping: Job? = null
 
   /** The part that is played again and again. */
@@ -588,6 +591,7 @@ class Player(private val app: App) {
     returning = false
     _anchor.value = null
     _ended.value = false
+    asleep = false
     _helpUntilMs.value = null
     if (onlySound) {
       onlySound = false
@@ -765,10 +769,11 @@ class Player(private val app: App) {
 
   private fun onEnd() {
     remember(done = true)
-    val sleeps = _sleep.value?.let { it.atMs == null } == true
+    // Before anybody learns of the end, or else the screen would ask what comes next
+    if (_sleep.value?.let { it.atMs == null } == true) asleep = true
     val following = followUp()
     _ended.value = true
-    if (sleeps) {
+    if (asleep) {
       _sleep.value = null
       setPaused(true)
     } else if (surface == null && _soundOnly.value && following != null) {
@@ -779,7 +784,7 @@ class Player(private val app: App) {
 
   /** The next one, if it goes on where this one ends and that is wanted. */
   fun followUp(): Video? {
-    if (_sleep.value?.let { it.atMs == null } == true) return null
+    if (asleep || _sleep.value?.let { it.atMs == null } == true) return null
     if (_onward.value) return next
     if (!app.settings.now.playNext) return null
     val now = _video.value ?: return null
@@ -1148,6 +1153,7 @@ class Player(private val app: App) {
         setVolume(step / 40f)
         delay(FADE_MS / 40)
       }
+      asleep = true
       setPaused(true)
       _sleep.value = null
       setVolume(1f)
@@ -1162,6 +1168,7 @@ class Player(private val app: App) {
   // Moving about
 
   fun setPaused(paused: Boolean) {
+    if (!paused) asleep = false
     if (!paused && _ended.value) {
       _ended.value = false
       seekTo(0)
@@ -1328,7 +1335,7 @@ class Player(private val app: App) {
     val from = _loop.value.fromMs ?: return
     val to = _loop.value.toMs ?: return
     scope.launch {
-      val name = Pictures.nameFor(video.title, from).removeSuffix(".jpg") + ".mp4"
+      val name = Names.clip(video.title, from, to) + ".mp4"
       val fine = withContext(Dispatchers.IO) {
         runCatching { Clips.cut(app, video, from, to, name) }.onFailure { Log.w(TAG, "the clip can't be cut", it) }.isSuccess
       }
