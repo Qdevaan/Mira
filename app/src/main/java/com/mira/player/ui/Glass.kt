@@ -56,6 +56,9 @@ class Under {
   internal var at = Offset.Zero
 }
 
+/** For a pane that nothing shines through. */
+val Opaque = Under()
+
 @Composable
 fun rememberUnder(): Under = remember { Under() }
 

@@ -429,7 +429,9 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
       }
       val palette = colours
       CompositionLocalProvider(LocalAround provides remember { Around { high } }) {
-        NoticePlace(Modifier.align(Alignment.BottomCenter).aboveTheEdge().padding(horizontal = Space.l, vertical = Space.s)) { Modifier.lifted(Radius.control).glass(under, palette, Corner.control).clip(Radius.control) }
+        // A web page doesn't like to be drawn twice
+        val below = if (page.startsWith(BROWSE)) Opaque else under
+        NoticePlace(Modifier.align(Alignment.BottomCenter).aboveTheEdge().padding(horizontal = Space.l, vertical = Space.s)) { Modifier.lifted(Radius.control).glass(below, palette, Corner.control).clip(Radius.control) }
       }
     }
   }

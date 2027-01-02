@@ -264,7 +264,7 @@ object LastLight {
 
   /** Small enough to be read at once: a few ms, when the app opens. */
   fun now(dark: Boolean): ImageBitmap? = synchronized(loaded) {
-    loaded.getOrPut(dark) { runCatching { BitmapFactory.decodeFile(file(dark).path)?.asImageBitmap() }.getOrNull() }
+    loaded.getOrPut(dark) { file(dark).takeIf { it.exists() }?.let { runCatching { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }.getOrNull() } }
   }
 
   internal suspend fun keep(light: ImageBitmap, dark: Boolean) = withContext(Dispatchers.IO) {
