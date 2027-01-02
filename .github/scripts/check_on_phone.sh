@@ -18,6 +18,7 @@
 # "heard" lets the phone write down what is said, for which it needs the internet once,
 # "pages" saves videos from web pages, some made here and some real ones,
 # "files" looks for videos in folders that are out of sight, renames one, throws some away and takes them back, and saves the sound of one,
+# "pace" measures how long the app needs for each picture while something moves, with the films of "show",
 # "rest" turns videos with and without the button, and looks what the app needs while nobody uses it,
 # "stress" uses it without any plan, throws it out again and again, and opens files that are broken,
 # "extras" tries what is under "More" and in the settings, and measures how fast the app is.
@@ -2859,6 +2860,68 @@ check_update() {
   shot 9-afterwards
 }
 
+# Moves the page up and down, and says how long the app needed for each picture. <what it is called> <how often>
+flicks() {
+  local n
+  : > "$work/pace.txt"
+  on_phone "dumpsys gfxinfo $PKG reset" > /dev/null
+  for n in $(seq "$2"); do
+    adb shell input swipe 540 1800 540 500 160
+    sleep 0.7
+    on_phone "dumpsys gfxinfo $PKG framestats" >> "$work/pace.txt"
+    adb shell input swipe 540 700 540 1900 160
+    sleep 0.7
+    on_phone "dumpsys gfxinfo $PKG framestats" >> "$work/pace.txt"
+  done
+  python3 "$(dirname "$0")/pace.py" "$1" < "$work/pace.txt" | tee -a "$OUT/pace.txt"
+}
+
+# Works with every version of the app, so that two of them can be compared
+check_pace() {
+  local n one
+  put_data settings.json '{"look":"DARK"}'
+  again
+  sleep 15
+  : > "$work/opens.txt"
+  for n in 1 2 3 4 5 6; do
+    adb shell am force-stop "$PKG"
+    sleep 3
+    on_phone "am start -W -n $PKG/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$work/opens.txt"
+    sleep 4
+  done
+  echo "The app opens in $(tail -n 5 "$work/opens.txt" | middle) ms ($(tr '\n' ' ' < "$work/opens.txt"))" | tee -a "$OUT/pace.txt"
+  shot 1-home
+  # Once for everything to be there, and then it counts
+  flicks 'The first page, for the first time' 2
+  flicks 'The first page' 8
+  tap '(Library|Videos)'
+  sleep 3
+  shot 2-all
+  flicks 'All videos, for the first time' 2
+  flicks 'All videos' 8
+  # From one page to the next and back
+  : > "$work/pace.txt"
+  on_phone "dumpsys gfxinfo $PKG reset" > /dev/null
+  for n in 1 2 3 4; do
+    for one in '(Home|Watch)' '(Library|Videos)'; do
+      tap "$one"
+      sleep 1.5
+      on_phone "dumpsys gfxinfo $PKG framestats" >> "$work/pace.txt"
+    done
+  done
+  python3 "$(dirname "$0")/pace.py" 'From page to page' < "$work/pace.txt" | tee -a "$OUT/pace.txt"
+  # How much of the phone's memory it has by now
+  on_phone "dumpsys meminfo $PKG" | grep -E 'TOTAL PSS|Graphics:|Java Heap:|Native Heap:' | sed 's/  */ /g' | tee -a "$OUT/pace.txt"
+  for n in 1 2 3; do
+    adb shell am force-stop "$PKG"
+    adb logcat -c || true
+    open_video "$MOVIES/Polar.Night.2024.1080p.BluRay.mkv"
+    sleep 6
+    on_phone 'logcat -d -s Mira:I' | grep -o 'first picture after.*' | head -1 | tee -a "$OUT/pace.txt" || true
+  done
+  shot 3-player
+}
+
 check_many() {
   local n seen
   adb shell am force-stop "$PKG"
@@ -4078,12 +4141,12 @@ check_words() {
 }
 
 if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; fi
-case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show) make_gallery & ;; update) : & ;; *) make_story & ;; esac
+case "$PART" in formats) make_formats & ;; codecs) make_codecs & ;; show | pace) make_gallery & ;; update) : & ;; *) make_story & ;; esac
 making=$!
 start_phone
 wait "$making"
 if [ "$PART" = pc ]; then share_videos; fi
-case "$PART" in look | update | show) : ;; *) put_videos ;; esac
+case "$PART" in look | update | show | pace) : ;; *) put_videos ;; esac
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
 adb shell cmd uimode night yes > /dev/null
@@ -4092,9 +4155,9 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb logcat -G 8M || true
 put_data settings.json '{}'
-if [ "$PART" = show ]; then put_gallery; fi
+case "$PART" in show | pace) put_gallery ;; esac
 : > "$work/hangs-excused"
-case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; stress) check_stress ;; back*) check_back ;; esac
+case "$PART" in formats) check_formats ;; packed) check_packed ;; update) check_update ;; codecs) check_codecs ;; show) check_show ;; more) check_more ;; learn) check_learn ;; heard) check_heard ;; pc) check_pc ;; screens) check_screens ;; extras) check_extras ;; hdr) check_hdr ;; posters) check_posters ;; look) check_look ;; many) check_many ;; load) check_load ;; words) check_words ;; pages) check_pages ;; rest) check_rest ;; files) check_files ;; pace) check_pace ;; stress) check_stress ;; back*) check_back ;; esac
 adb logcat -d > "$OUT/log.txt"
 # Where every thread stood, if the app froze
 adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
