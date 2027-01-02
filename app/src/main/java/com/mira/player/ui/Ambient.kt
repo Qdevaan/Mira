@@ -103,7 +103,10 @@ object Ambient {
   }
 
   private fun make(points: IntArray, dark: Boolean, strength: Float): ImageBitmap {
-    return Bitmap.createBitmap(paint(softened(points), dark, strength, OUT_WIDE, OUT_HIGH), OUT_WIDE, OUT_HIGH, Bitmap.Config.ARGB_8888).quick().asImageBitmap()
+    val light = Bitmap.createBitmap(paint(softened(points), dark, strength, OUT_WIDE, OUT_HIGH), OUT_WIDE, OUT_HIGH, Bitmap.Config.ARGB_8888)
+    // Nothing shines through it, so the phone needn't ask what is below
+    light.setHasAlpha(false)
+    return light.quick().asImageBitmap()
   }
 
   /** Its middle, as it would fill an upright screen. */
@@ -238,7 +241,8 @@ class PageLight {
 
   /** The ground of a whole page that is [whole] large. */
   internal fun DrawScope.paint(palette: Palette, whole: Area = size) {
-    drawRect(palette.background, size = whole)
+    // Once the light is there, it covers all of it
+    if (to == null || part.value < 1f) drawRect(palette.background, size = whole)
     val all = IntSize(ceil(whole.width).toInt(), ceil(whole.height).toInt())
     from?.let { drawImage(it, dstSize = all, alpha = if (to == null) 1f - part.value else 1f) }
     to?.let { drawImage(it, dstSize = all, alpha = part.value) }

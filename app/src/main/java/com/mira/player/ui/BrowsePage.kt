@@ -168,6 +168,9 @@ private sealed interface Word {
   class Wrong(val text: String) : Word
 }
 
+/** An address without the moment at which the video is to begin. */
+private fun String.bare() = substringBefore('#')
+
 /** "4 videos, 2 files" */
 private fun countOf(some: List<Loadable>): String {
   val videos = some.count { it.kind == FileKind.VIDEO }
@@ -241,6 +244,9 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onDownloads: () -> 
   val there = look?.let { it.source.isNotEmpty() || asked || it.others.isNotEmpty() } == true
   val some = remember(files) { files.filter { it.kind != FileKind.PICTURE } }
   val pictures = remember(files) { files.filter { it.kind == FileKind.PICTURE } }
+
+  /** Whether there is more than the video one looks at, which is one of them too. */
+  val more = remember(some, look) { some.size > 1 || some.any { one -> (look?.others.orEmpty() + look?.source.orEmpty()).none { it.bare() == one.address.bare() } } }
   val found = there || some.isNotEmpty()
   LaunchedEffect(found, here) { if (found) word = Word.Found else if (word == Word.Found) word = null }
   LaunchedEffect(word) {
@@ -290,7 +296,7 @@ internal fun BrowsePage(address: String, onBack: () -> Unit, onDownloads: () -> 
 
   fun download() {
     val now = look
-    val ways = listOf(there, some.isNotEmpty(), pictures.isNotEmpty() && !there && some.isEmpty()).count { it }
+    val ways = listOf(there, if (there) more else some.isNotEmpty(), pictures.isNotEmpty() && !there && some.isEmpty()).count { it }
     if (ways > 1) choosing = true else if (there && now != null) offer { finds.offer(now, Build.VERSION.SDK_INT >= 34) } else if (some.isNotEmpty()) list(some) else if (pictures.isNotEmpty()) list(pictures)
   }
 

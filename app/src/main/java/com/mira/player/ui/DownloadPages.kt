@@ -140,7 +140,7 @@ private fun stateOf(one: Download, now: Downloads.Now?, place: Int, waits: Boole
       place == 0 -> tr("Next in line")
       else -> tr("Number {0} in line", place + 1)
     }
-    Stage.LOADING -> if (now == null) tr("Starting") else listOf(amount, rate(now.speed)).joinToString(", ")
+    Stage.LOADING -> if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else listOf(amount, rate(now.speed)).joinToString(", ")
     Stage.JOINING -> tr("Joining video and sound")
     Stage.PAUSED -> one.trouble ?: listOfNotNull(tr("Paused"), amount.takeIf { held > 0 }).joinToString(", ")
     Stage.FAILED -> one.trouble ?: tr("It didn't work.")
@@ -189,21 +189,34 @@ private fun Turn(one: Download, now: Downloads.Now?, waits: Boolean) {
   }
 }
 
+/** How fast it is and how long it still takes, or what it does instead. */
+@Composable
+private fun Speed(one: Download, now: Downloads.Now?, modifier: Modifier) {
+  val online by App.app.downloads.online.collectAsStateWithLifecycle()
+  val instead = if (one.stage == Stage.JOINING) tr("Joining video and sound") else if (!online) tr("Waits for a connection") else if (now == null) tr("Starting") else null
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+    Text(instead ?: rate(now?.speed ?: 0), Modifier.alignByBaseline(), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (instead == null && now != null) {
+      val rest = listOfNotNull(left(now), now.connections.takeIf { it > 0 }?.let { trn(it, "1 connection", "{0} connections") }).joinToString(", ")
+      Text(rest, Modifier.weight(1f).alignByBaseline(), style = Type.label, color = colours.muted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+  }
+}
+
 /** What is going on right now: how far, how fast, and how long still. */
 @Composable
 internal fun GoingCard(one: Download, now: Downloads.Now?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+  // The line stays as it was while nothing more comes, so that nothing jumps
+  val past = remember(one.id) { arrayOf(emptyList<Long>()) }
+  if (now != null && one.stage == Stage.LOADING) past[0] = now.past
   Column(modifier.padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.s).fillMaxWidth().lies(Radius.control).clip(Radius.control).inRow(onClick = onOpen)) {
     Row(Modifier.padding(start = Space.l, end = Space.m, top = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
       FileLook(one, null)
-      Words(one, if (one.stage == Stage.JOINING) tr("Joining video and sound") else amount(now?.held ?: one.held, one.size, !one.single), Modifier.weight(1f))
+      Words(one, amount(now?.held ?: one.held, one.size, !one.single), Modifier.weight(1f))
       Turn(one, now, false)
     }
-    Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-      Text(rate(now?.speed ?: 0), Modifier.alignByBaseline(), style = Type.title, maxLines = 1)
-      val rest = listOfNotNull(now?.let(::left), now?.connections?.takeIf { it > 0 }?.let { trn(it, "1 connection", "{0} connections") }).joinToString(", ").ifEmpty { tr("Starting") }
-      Text(rest, Modifier.weight(1f).alignByBaseline(), style = Type.label, color = colours.muted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    Curve(now?.past.orEmpty(), Modifier.padding(top = Space.s))
+    Speed(one, now, Modifier.padding(start = Space.l, end = Space.l, top = Space.m))
+    Curve(past[0], Modifier.padding(top = Space.s))
   }
 }
 
@@ -284,10 +297,7 @@ internal fun DownloadSheet(one: Download, video: Video?, now: Downloads.Now?, fi
         }
       }
       if (now != null && one.stage == Stage.LOADING) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.l), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text(rate(now.speed), Modifier.alignByBaseline(), style = Type.title)
-          Text(listOfNotNull(left(now), trn(now.connections, "1 connection", "{0} connections").takeIf { now.connections > 0 }).joinToString(", "), Modifier.alignByBaseline(), style = Type.label, color = colours.muted)
-        }
+        Speed(one, now, Modifier.padding(horizontal = Space.l))
         Curve(now.past, Modifier.padding(top = Space.s, bottom = Space.l))
       }
       one.trouble?.let { Text(it, Modifier.padding(horizontal = Space.l).padding(bottom = Space.m), style = Type.label, color = if (one.stage == Stage.FAILED) colours.error else colours.muted) }
@@ -520,7 +530,7 @@ internal fun AddSheet(offering: Offering, onClose: () -> Unit, onPlay: (() -> Un
       Row(Modifier.padding(start = Space.l, end = Space.s, bottom = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         FirstLook(offering.still, offering.address, file?.kind ?: FileKind.VIDEO, file?.extension.orEmpty(), offering.page, Modifier.width(Size.thumb).aspectRatio(16f / 9f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-          Text(name, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(if (kind.plays) remember(name) { Names.of(name).label } else name, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
           Text(listOfNotNull(Pages.nameOf(offering.page ?: offering.address), clock((offering.seconds * 1000).toLong()).takeIf { offering.seconds >= 1 }, file?.extension?.uppercase()).joinToString(", "), style = Type.caption, color = colours.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Tap(Glyphs.Edit, tr("Rename"), tint = colours.muted) { naming = !naming }

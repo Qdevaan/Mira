@@ -57,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as GeometrySize
@@ -138,7 +137,7 @@ fun Capsule(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
 /** What lies on the page: a little lighter than it, with a fine edge, and on a light page with a soft shade below. */
 @Composable
 fun Modifier.lies(shape: Shape): Modifier =
-  if (colours.dark) background(colours.raised, shape).border(Size.hair, colours.hair, shape) else shadow(SHADE, shape, ambientColor = colours.drop, spotColor = colours.drop).background(colours.raised, shape)
+  if (colours.dark) background(colours.raised, shape).border(Size.hair, colours.hair, shape) else throws(Shades.card, colours.drop, shape).background(colours.raised, shape)
 
 /** The one round thing that starts and stops. */
 @Composable
@@ -254,7 +253,10 @@ internal fun Switch(on: Boolean) {
     }.padding((Size.switchHeight - Size.knob) / 2),
   ) {
     Box(
-      Modifier.graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.switchHeight).toPx() }.squashes(on).size(Size.knob).shadow(Size.hair * 2, Radius.play).drawBehind { drawRect(lerp(Over.text, palette.knob, there)) },
+      Modifier.graphicsLayer { translationX = towards * place * (Size.switchWidth - Size.switchHeight).toPx() }.squashes(on).size(Size.knob).drawBehind {
+        shade(Shades.knob, Over.knobs, Offset.Zero, size, size.height / 2)
+        drawCircle(lerp(Over.text, palette.knob, there))
+      },
     )
   }
 }
@@ -479,7 +481,7 @@ fun <T> OneOf(answers: List<Pair<T, String>>, chosen: T, modifier: Modifier = Mo
         val from = x.coerceIn(0f, each - 1f) * wide
         val corner = CornerRadius(high / 2)
         val topLeft = Offset(if (turned) size.width - from - wide else from, y * high)
-        if (!palette.dark) drawRoundRect(palette.drop, topLeft + Offset(0f, Size.hair.toPx()), GeometrySize(wide, high), corner, alpha = there)
+        if (!palette.dark) shade(Shades.lens, palette.drop, topLeft, GeometrySize(wide, high), corner.x, there)
         drawRoundRect(palette.lens, topLeft, GeometrySize(wide, high), corner, alpha = there)
       },
     ) {
@@ -741,6 +743,3 @@ fun RowBones(count: Int, picture: Boolean = true) {
     }
   }
 }
-
-/** Of what lies on a light page. */
-private val SHADE = Space.xs

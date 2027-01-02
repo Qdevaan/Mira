@@ -11,7 +11,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
@@ -545,12 +544,33 @@ internal fun paletteOf(dark: Boolean, accents: State<Accent>): Palette = if (dar
 fun paletteOf(look: Look, tint: Tint, phoneIsDark: Boolean, phone: Pair<Color, Color>? = null, film: Tones = Tones.NONE): Palette =
   isDark(look, phoneIsDark).let { dark -> paletteOf(dark, mutableStateOf(accentOf(tint, dark, phone, film))) }
 
+/** What a thing throws on what lies under it: how far [below] itself, how [soft], and how [much] of [Palette.drop]. */
+@Immutable
+class Shade(val below: Dp, val soft: Dp, val much: Float)
+
+object Shades {
+  /** What lies above the page, such as the bar and a menu. */
+  val pane = listOf(Shade(12.dp, 32.dp, 1f))
+
+  /** The large picture of a light page. */
+  val hero = listOf(Shade(16.dp, 40.dp, 1.12f))
+
+  /** What lies on a light page: one that shows its edge, and one that lifts it. */
+  val card = listOf(Shade(1.dp, 2.dp, 0.31f), Shade(6.dp, 20.dp, 0.31f))
+
+  /** What glides in a track, and the knob of a switch. */
+  val lens = listOf(Shade(1.dp, 4.dp, 0.75f))
+  val knob = listOf(Shade(2.dp, 6.dp, 1f))
+
+  /** Around a menu there has to be as much room for it. */
+  val beside = 32.dp
+  val above = 24.dp
+  val under = 48.dp
+}
+
 /** Lies above the page. */
 @Composable
-fun Modifier.lifted(shape: Shape): Modifier {
-  val drop = colours.drop
-  return shadow(16.dp, shape, ambientColor = drop, spotColor = drop)
-}
+fun Modifier.lifted(shape: Shape): Modifier = throws(Shades.pane, colours.drop, shape)
 
 /** On top of a video, which may be of any brightness. Readable on white and on black. */
 object Over {
@@ -564,6 +584,9 @@ object Over {
 
   /** Behind what comes from below. */
   val shade = ground.copy(alpha = 0.6f)
+
+  /** Under the knob of a switch. */
+  val knobs = ground.copy(alpha = 0.25f)
 
   /** Capsules on a video, and the panel beside it. */
   val glass = Color(0xFF14161A).copy(alpha = 0.7f)

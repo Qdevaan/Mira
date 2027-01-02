@@ -196,13 +196,15 @@ internal fun PersonalTab(side: Side, seen: Map<String, Seen>, shut: Boolean, set
     below = { OneOf(names, state.targetPage, at = { state.currentPage + state.currentPageOffsetFraction }) { n -> scope.launch { state.animateScrollToPage(n) } } },
   ) {
     HorizontalPager(state, Modifier.fillMaxSize()) { n ->
-      when (val part = parts.getOrNull(n)) {
-        Shelf.Folders -> PersonalFolders(side, lists[n], go)
-        // The fingerprint is asked for where one stays, and not where one only swipes past
-        Shelf.Private -> if (settled && state.settledPage == n) PrivateVideos(seen, lists[n], go) else Box(Modifier.fillMaxSize())
-        is Shelf.From -> WallOf(part.source.videos, seen, lists[n], go) {}
-        else -> WallOf(side.all, seen, lists[n], go) {
-          Instead(Glyphs.Personal, tr("There is nothing personal here."), detail = tr("Videos from the camera and from messengers show up here, and any folder you choose."), action = tr("Choose folders"), onAction = go::places)
+      OnPage(state, n) {
+        when (val part = parts.getOrNull(n)) {
+          Shelf.Folders -> PersonalFolders(side, lists[n], go)
+          // The fingerprint is asked for where one stays, and not where one only swipes past
+          Shelf.Private -> if (settled && state.settledPage == n) PrivateVideos(seen, lists[n], go) else Box(Modifier.fillMaxSize())
+          is Shelf.From -> WallOf(part.source.videos, seen, lists[n], go) {}
+          else -> WallOf(side.all, seen, lists[n], go) {
+            Instead(Glyphs.Personal, tr("There is nothing personal here."), detail = tr("Videos from the camera and from messengers show up here, and any folder you choose."), action = tr("Choose folders"), onAction = go::places)
+          }
         }
       }
     }

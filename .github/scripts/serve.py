@@ -1,4 +1,4 @@
-"""A small server to download from. It gives parts of files, and little at a time below /slow/."""
+"""A small server to download from. It gives parts of files, and little at a time below /slow/ and /slower/."""
 import hashlib
 import json
 import os
@@ -32,8 +32,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        slow = path.startswith("/slow/")
-        file = os.path.join(root, path.removeprefix("/slow").lstrip("/"))
+        slow = 0
+        for name, rate in ("/slow/", 400_000), ("/slower/", 130_000):
+            if path.startswith(name):
+                slow, path = rate, path[len(name) - 1:]
+        file = os.path.join(root, path.lstrip("/"))
         if not os.path.isfile(file):
             self.send_response(404)
             self.send_header("Content-Length", "0")
@@ -67,7 +70,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self.wfile.write(some)
                     left -= len(some)
                     if slow:
-                        time.sleep(len(some) / 400_000)
+                        time.sleep(len(some) / slow)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         finally:

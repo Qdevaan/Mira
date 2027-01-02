@@ -101,5 +101,21 @@ class EverywhereTest {
     val video = Stray(1, "/storage/emulated/0/Movies/.x/a.mp4", 2, "x", 1000, 5, tucked = true).video()
     assertEquals(Spot.NOWHERE, Places.of(video, emptyMap()))
     assertEquals(Spot.MAIN, Places.of(video, mapOf("Movies/.x" to Spot.MAIN)))
+    // All of them together, and still one of them not
+    val all = mapOf(Places.TUCKED to Spot.MAIN)
+    assertEquals(Spot.MAIN, Places.of(video, all))
+    assertEquals(Spot.PERSONAL, Places.of(video.copy(path = "/storage/emulated/0/DCIM/.x/a.mp4"), all))
+    assertEquals(Spot.NOWHERE, Places.of(video, all + ("Movies/.x" to Spot.NOWHERE)))
+    assertEquals(Spot.NOWHERE, Places.of(video, mapOf(Places.TUCKED to Spot.NOWHERE)))
+  }
+
+  @Test
+  fun `what the engine says about a video doesn't make it another one`() {
+    val old = Stray(7, "/storage/emulated/0/Movies/Rare.Bird.2017.vob", 3, "Movies", size = 20_000, added = 5, durationMs = 0).video()
+    val told = old.knowing(Facts(20_000, 720, 576))
+    assertEquals(old.key, told.key)
+    assertEquals(old.address, told.address)
+    assertEquals(listOf(20_000L, 720L, 576L), listOf(told.durationMs, told.width.toLong(), told.height.toLong()))
+    assertEquals(old, old.knowing(null))
   }
 }

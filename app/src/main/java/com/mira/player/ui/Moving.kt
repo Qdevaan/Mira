@@ -18,9 +18,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +63,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.Color
@@ -267,6 +272,16 @@ private fun HoldWords(text: String, icon: ImageVector?, ink: Color, modifier: Mo
   }
 }
 
+// Pages side by side
+
+/**
+ * One of the pages that stand side by side. The keys of a keyboard only lead into the one that is shown. The others are there already, but whoever
+ * got into one of them would take the whole row along, or be on something nobody sees.
+ */
+@Composable
+fun OnPage(state: PagerState, n: Int, content: @Composable () -> Unit) =
+  Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (state.currentPage != n) cancelFocusChange() } }.focusGroup()) { content() }
+
 // From one thing to the next
 
 /** What was drawn in grey turns into what it stood for, without a jump. */
@@ -346,28 +361,41 @@ fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.()
   there.targetState = open
   if (!there.currentState && !there.targetState) return
   val origin = remember { mutableStateOf(TransformOrigin.Center) }
-  val gap = with(LocalDensity.current) { Space.xs.roundToPx() }
-  val place = remember(gap) {
+  val density = LocalDensity.current
+  val place = remember(density) {
     object : PopupPositionProvider {
+      // Around the menu there is room for its shade
+      private val gap = with(density) { Space.s.roundToPx() }
+      private val beside = with(density) { Shades.beside.roundToPx() }
+      private val above = with(density) { Shades.above.roundToPx() }
+      private val under = with(density) { Shades.under.roundToPx() }
+
       override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val wide = popupContentSize.width - beside * 2
+        val high = popupContentSize.height - above - under
         // On the side where there is room for it, and from the corner where the finger is
         val right = anchorBounds.center.x > windowSize.width / 2
-        val x = (if (right) anchorBounds.right - popupContentSize.width else anchorBounds.left).coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
-        val below = anchorBounds.bottom + popupContentSize.height + gap <= windowSize.height
-        val y = (if (below) anchorBounds.bottom else anchorBounds.top - popupContentSize.height).coerceIn(gap, (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap))
+        val x = (if (right) anchorBounds.right - wide else anchorBounds.left).coerceIn(gap, (windowSize.width - wide - gap).coerceAtLeast(gap))
+        val below = anchorBounds.bottom + high + gap <= windowSize.height
+        val y = (if (below) anchorBounds.bottom else anchorBounds.top - high).coerceIn(gap, (windowSize.height - high - gap).coerceAtLeast(gap))
         origin.value = TransformOrigin(
-          ((anchorBounds.center.x - x).toFloat() / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f), if (below) 0f else 1f,
+          (beside + (anchorBounds.center.x - x).coerceIn(0, wide.coerceAtLeast(0))).toFloat() / popupContentSize.width.coerceAtLeast(1),
+          (if (below) above else above + high).toFloat() / popupContentSize.height.coerceAtLeast(1),
         )
-        return IntOffset(x, y)
+        return IntOffset(x - beside, y - above)
       }
     }
   }
-  Popup(place, onClose, PopupProperties(focusable = true)) {
+  val close by rememberUpdatedState(onClose)
+  // Its shade may go beyond the edge of the screen
+  Popup(place, onClose, PopupProperties(focusable = true, clippingEnabled = false)) {
     AnimatedVisibility(
       there, enter = fadeIn(tween(Motion.QUICK)) + scaleIn(Motion.settle(), 0.7f, origin.value), exit = fadeOut(tween(Motion.QUICK)) + scaleOut(tween(Motion.QUICK), 0.8f, origin.value),
     ) {
       Column(
-        Modifier.padding(Space.xs).width(IntrinsicSize.Max).widthIn(max = Size.menu).lifted(Radius.control).clip(Radius.control).background(colours.sheet).rim(colours.bright, colours.dim, Corner.control)
+        // Where its shade is, a finger is beside it
+        Modifier.pointerInput(Unit) { detectTapGestures { close() } }.padding(start = Shades.beside, top = Shades.above, end = Shades.beside, bottom = Shades.under)
+          .width(IntrinsicSize.Max).widthIn(max = Size.menu).lifted(Radius.control).clip(Radius.control).background(colours.sheet).rim(colours.bright, colours.dim, Corner.control).pointerInput(Unit) { detectTapGestures { } }
           .verticalScroll(rememberScrollState()).padding(vertical = Space.s),
         content = content,
       )

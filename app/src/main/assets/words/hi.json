@@ -540,7 +540,6 @@
 "Accent colour": "मुख्य रंग",
 "Adds to what is already here": "जो पहले से है उसमें जुड़ता है",
 "Allow mobile data": "मोबाइल डेटा की अनुमति दें",
-"Allowed": "अनुमति है",
 "App language": "ऐप की भाषा",
 "Appearance": "रंग-रूप",
 "Asks for your fingerprint after a minute away": "एक मिनट दूर रहने के बाद फ़िंगरप्रिंट माँगता है",
@@ -1015,5 +1014,7 @@
 "You can close this. It goes on, and the video stays as it is.": "आप इसे बंद कर सकते हैं। काम चलता रहेगा, और वीडियो वैसा ही रहेगा।",
 "In “Music”, in the folder “Mira”: {0}, {1}": "“Music” में, “Mira” फ़ोल्डर में: {0}, {1}",
 "Another video is being converted. This one can follow when it is done.": "दूसरा वीडियो बदला जा रहा है। उसके बाद इसकी बारी आ सकती है।",
-"The sound is saved": "आवाज़ सहेज ली गई"
+"The sound is saved": "आवाज़ सहेज ली गई",
+"Hidden folders": "छिपे फ़ोल्डर",
+"Shows videos from folders that were put out of sight": "उन फ़ोल्डरों के वीडियो दिखाता है जिन्हें किसी ने छिपाया है"
 }

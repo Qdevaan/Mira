@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 
 data class Folder(val id: Long, val name: String, val videos: List<Video>)
@@ -65,6 +66,9 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
 
   /** And what it doesn't. Kept, so that they are there at once the next time. */
   private val loose by lazy { Kept(context.filesDir.resolve("loose.json"), ListSerializer(Stray.serializer()), emptyList(), scope) }
+
+  /** What only the engine could say about some of them, by [Video.key]. */
+  private val learnt by lazy { Kept(context.filesDir.resolve("learnt.json"), MapSerializer(String.serializer(), Facts.serializer()), emptyMap(), scope) }
 
   /** When Mira went through all folders, in ms since 1970. */
   private val looked by lazy { Kept(context.filesDir.resolve("looked.json"), Long.serializer(), 0L, scope) }
@@ -107,8 +111,17 @@ class Library(private val context: Context, private val scope: CoroutineScope) {
     asked.trySend(Unit)
   }
 
+  /** The engine has opened a video of which Android doesn't even say how long it is. */
+  fun learn(video: Video, facts: Facts) {
+    if (video.hidden || video.far || video.durationMs > 0 || facts.durationMs <= 0 || learnt.now[video.key] == facts) return
+    learnt.change { it + (video.key to facts) }
+    asked.trySend(Unit)
+  }
+
   private fun show() {
-    val all = listed.orEmpty() + if (mayLookEverywhere(context)) loose.now.map(Stray::video) else emptyList()
+    val facts = learnt.now
+    val all = (listed.orEmpty() + if (mayLookEverywhere(context)) loose.now.map(Stray::video) else emptyList())
+      .map { if (it.durationMs > 0 || facts.isEmpty()) it else it.knowing(facts[it.key]) }
     // Here and not while the page is drawn: with thousands of videos it takes a moment to make sense of their names
     all.forEach { it.tidy }
     _videos.value = all

@@ -11,16 +11,20 @@ import android.util.Base64
 import android.util.LruCache
 import android.util.Size as Box
 import com.mira.player.App
+import com.mira.player.data.Bits
 import com.mira.player.data.Framing
 import com.mira.player.data.Video
 import com.mira.player.data.file
 import com.mira.player.data.forAndroid
 import com.mira.player.player.Bars
+import com.mira.player.player.Grabber
+import com.mira.player.player.Reel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,7 +94,7 @@ object Thumbs {
     return """<img alt="" width="${picture.width}" height="${picture.height}" src="data:image/jpeg;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}">"""
   }
 
-  private fun small(context: Context, video: Video): Bitmap? {
+  private suspend fun small(context: Context, video: Video): Bitmap? {
     val given = if (Build.VERSION.SDK_INT >= 29 && video.uri.scheme == "content" && !video.far) {
       runCatching { context.contentResolver.loadThumbnail(video.uri, Box(Cut.SMALL.wide, Cut.SMALL.high), null) }.getOrNull()?.let(::withoutBars)
     } else {
@@ -100,8 +104,8 @@ object Thumbs {
       Files.fine(video)
       return given.quick()
     }
-    return opened(video) { reader ->
-      val (frame, _) = best(reader, video, Cut.SMALL) ?: return@opened null
+    return opened(video) { reel ->
+      val (frame, _) = best(reel, video, Cut.SMALL) ?: return@opened null
       if (given != null && score(given) >= score(frame)) {
         Files.fine(video)
         given.quick()
@@ -112,8 +116,8 @@ object Thumbs {
     } ?: given?.quick()
   }
 
-  private fun large(video: Video, cut: Cut): Bitmap? = opened(video) { reader ->
-    val (frame, focus) = best(reader, video, cut) ?: return@opened null
+  private suspend fun large(video: Video, cut: Cut): Bitmap? = opened(video) { reel ->
+    val (frame, focus) = best(reel, video, cut) ?: return@opened null
     val (left, top, wide, high) = if (cut == Cut.FULL) intArrayOf(0, 0, frame.width, frame.height) else Framing.cut(frame.width, frame.height, cut.shape, focus)
     val part = minOf(1f, cut.wide.toFloat() / wide)
     val whole = Bitmap.createBitmap(frame, left, top, wide, high)
@@ -122,35 +126,49 @@ object Thumbs {
     made.quick()
   }
 
-  private fun <T> opened(video: Video, use: (MediaMetadataRetriever) -> T?): T? {
-    val bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
+  /** Android reads most of them. For the others there is what plays them. */
+  private suspend fun <T> opened(video: Video, use: suspend (Reel) -> T?): T? = byAndroid(video, use) ?: Grabber.open(App.app, video) { reel ->
+    App.app.library.learn(video, reel.facts)
+    use(reel)
+  }
+
+  private suspend fun <T> byAndroid(video: Video, use: suspend (Reel) -> T?): T? {
     val reader = MediaMetadataRetriever()
+    var bits: Bits? = null
     return try {
+      bits = if (video.hidden) App.app.vault.bits(video.path!!) else App.app.pcs.file(video.uri)
       if (bits != null) reader.setDataSource(bits.forAndroid()) else reader.setDataSource(App.app, video.uri)
-      use(reader)
+      use(Read(reader))
+    } catch (gone: CancellationException) {
+      throw gone
+    } catch (unreadable: Exception) {
+      null
     } finally {
       reader.release()
       bits?.close()
     }
   }
 
-  private fun frame(reader: MediaMetadataRetriever, atUs: Long, cut: Cut): Bitmap? = if (Build.VERSION.SDK_INT >= 27) {
-    val (wide, high) = if (cut == Cut.SMALL) Cut.SMALL.wide to Cut.SMALL.high else Cut.FULL.wide to Cut.FULL.wide
-    reader.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, wide, high)
-  } else {
-    reader.getFrameAtTime(atUs)
+  private class Read(private val reader: MediaMetadataRetriever) : Reel {
+    override val durationMs: Long get() = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+
+    override suspend fun frame(atUs: Long, wide: Int, high: Int): Bitmap? =
+      if (Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, wide, high) else reader.getFrameAtTime(atUs)
   }
 
+  private suspend fun frame(reel: Reel, atUs: Long, cut: Cut): Bitmap? =
+    if (cut == Cut.SMALL) reel.frame(atUs, Cut.SMALL.wide, Cut.SMALL.high) else reel.frame(atUs, Cut.FULL.wide, Cut.FULL.wide)
+
   /** The best of a few frames, and where in it one looks. Which one that is, is remembered for the other shapes. */
-  private fun best(reader: MediaMetadataRetriever, video: Video, cut: Cut): Pair<Bitmap, Float>? {
-    Files.known(video)?.let { (at, focus) -> frame(reader, at, cut)?.let { return withoutBars(it) to focus } }
-    val duration = video.durationMs.takeIf { it > 0 } ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+  private suspend fun best(reel: Reel, video: Video, cut: Cut): Pair<Bitmap, Float>? {
+    Files.known(video)?.let { (at, focus) -> frame(reel, at, cut)?.let { return withoutBars(it) to focus } }
+    val duration = video.durationMs.takeIf { it > 0 } ?: reel.durationMs
     var best: Bitmap? = null
     var most = -1f
     var at = 0L
     for (place in Framing.places(duration)) {
       val now = (duration * 1000 * place).toLong()
-      val one = frame(reader, now, cut)?.let(::withoutBars) ?: continue
+      val one = frame(reel, now, cut)?.let(::withoutBars) ?: continue
       val score = score(one)
       if (score > most) {
         most = score

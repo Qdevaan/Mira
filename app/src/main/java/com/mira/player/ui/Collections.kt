@@ -1,5 +1,6 @@
 package com.mira.player.ui
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -8,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +31,7 @@ fun CollectionsOf(videos: List<Video>, onClose: () -> Unit) {
   }
 
   Question(tr("Collections"), onClose, if (name.isBlank()) tr("Done") else tr("Add"), ::finish) {
-    if (all.isEmpty()) Text(tr("Group videos that belong together. This is your first collection."))
+    if (all.isEmpty()) Text(tr("Group videos that belong together. This is your first collection."), Modifier.padding(bottom = Space.m))
     all.forEach { (title, inside) ->
       OnOff(title, on = inside.containsAll(keys)) { on ->
         App.app.collections.change { now -> (now + (title to if (on) (now[title].orEmpty() + keys).distinct() else now[title].orEmpty() - keys.toSet())).filterValues { it.isNotEmpty() } }

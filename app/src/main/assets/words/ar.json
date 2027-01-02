@@ -540,7 +540,6 @@
 "Accent colour": "اللون المميز",
 "Adds to what is already here": "يُضاف إلى الموجود هنا",
 "Allow mobile data": "السماح ببيانات الهاتف",
-"Allowed": "مسموح",
 "App language": "لغة التطبيق",
 "Appearance": "المظهر",
 "Asks for your fingerprint after a minute away": "يطلب بصمتك بعد دقيقة من الغياب",
@@ -1015,5 +1014,7 @@
 "You can close this. It goes on, and the video stays as it is.": "يمكنك إغلاق هذا. سيستمر العمل ويبقى الفيديو كما هو.",
 "In “Music”, in the folder “Mira”: {0}, {1}": "في “Music”، في مجلد “Mira”: {0}، {1}",
 "Another video is being converted. This one can follow when it is done.": "يجري تحويل فيديو آخر. يمكن أن يليه هذا بعد انتهائه.",
-"The sound is saved": "تم حفظ الصوت"
+"The sound is saved": "تم حفظ الصوت",
+"Hidden folders": "المجلدات المخفية",
+"Shows videos from folders that were put out of sight": "يعرض فيديوهات المجلدات التي أخفاها أحدهم"
 }

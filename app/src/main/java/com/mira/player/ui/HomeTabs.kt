@@ -1,5 +1,7 @@
 package com.mira.player.ui
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -205,7 +207,7 @@ internal fun Modifier.melts(): Modifier = if (colours.dark) {
     drawRect(Fade.melts, blendMode = BlendMode.DstIn)
   }
 } else {
-  lifted(Radius.hero).clip(Radius.hero).drawWithContent {
+  throws(Shades.hero, colours.drop, Radius.hero).clip(Radius.hero).drawWithContent {
     drawContent()
     strip(Fade.clock, 0f, size.height * 0.2f)
   }
@@ -224,17 +226,19 @@ private fun Heroes(films: List<Video>, seen: Map<String, Seen>, state: PagerStat
     val towards = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     HorizontalPager(state, Modifier.fillMaxWidth().height(picture).melts(), key = { films.getOrNull(it)?.address ?: it }, beyondViewportPageCount = 1) { n ->
       val film = films.getOrNull(n) ?: return@HorizontalPager
-      Box(
-        Modifier.fillMaxSize().graphicsLayer {
-          // They lie on each other, and the upper one goes away or comes
-          val by = state.currentPage - n + state.currentPageOffsetFraction
-          val far = abs(by).coerceAtMost(1f)
-          translationX = towards * by * size.width * 0.94f
-          scaleX = 1f + far * 0.12f
-          scaleY = scaleX
-          alpha = if (by >= 0f) (if (by >= 1f) 0f else 1f) else 1f - far
-        }.gives(label = tr("Play"), holdLabel = tr("Options"), onHold = { go.hold(film) }) { go.play(film, shelves.queueOf(film)) }.semantics { contentDescription = film.title },
-      ) { Still(film, Modifier.fillMaxSize(), cut = if (wide) Cut.FULL else Cut.TALL, corner = Dp.Hairline) }
+      OnPage(state, n) {
+        Box(
+          Modifier.fillMaxSize().graphicsLayer {
+            // They lie on each other, and the upper one goes away or comes
+            val by = state.currentPage - n + state.currentPageOffsetFraction
+            val far = abs(by).coerceAtMost(1f)
+            translationX = towards * by * size.width * 0.94f
+            scaleX = 1f + far * 0.12f
+            scaleY = scaleX
+            alpha = if (by >= 0f) (if (by >= 1f) 0f else 1f) else 1f - far
+          }.gives(label = tr("Play"), holdLabel = tr("Options"), onHold = { go.hold(film) }) { go.play(film, shelves.queueOf(film)) }.semantics { contentDescription = film.title },
+        ) { Still(film, Modifier.fillMaxSize(), cut = if (wide) Cut.FULL else Cut.TALL, corner = Dp.Hairline) }
+      }
     }
     OnPicture(
       Glyphs.Settings, tr("Settings"), Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = Space.m, end = Space.l), go::settings,
@@ -356,11 +360,13 @@ internal fun LibraryTab(shelves: Shelves, kinds: PagerState, seen: Map<String, S
     below = { OneOf(ways.map { it to it.text }, ways.getOrElse(kinds.targetPage) { Ways.ALL }, at = { kinds.currentPage + kinds.currentPageOffsetFraction }) { one -> scope.launch { kinds.animateScrollToPage(ways.indexOf(one)) } } },
   ) {
     HorizontalPager(kinds, Modifier.fillMaxSize(), key = { ways.getOrNull(it) ?: it }) { n ->
-      when (ways.getOrNull(n)) {
-        Ways.FILMS -> Films(shelves, seen, lists[n], go)
-        Ways.SHOWS -> ShowsWall(shelves, seen, lists[n], go)
-        Ways.FOLDERS -> Folders(shelves, lists[n], go)
-        else -> AllVideos(shelves, seen, all[0], go)
+      OnPage(kinds, n) {
+        when (ways.getOrNull(n)) {
+          Ways.FILMS -> Films(shelves, seen, lists[n], go)
+          Ways.SHOWS -> ShowsWall(shelves, seen, lists[n], go)
+          Ways.FOLDERS -> Folders(shelves, lists[n], go)
+          else -> AllVideos(shelves, seen, all[0], go)
+        }
       }
     }
   }
@@ -424,15 +430,34 @@ private fun folders(count: Int) = trn(count, "1 folder", "{0} folders")
 /** What there is in which folders, and the way to go through all of them once more. */
 @Composable
 private fun LookAgain(all: List<Folder>) {
-  val context = LocalContext.current
   val looking by App.app.library.looking.collectAsStateWithLifecycle()
-  val may = rememberSeesAll()
   Crossfade(looking != null, Modifier.animateContentSize(Motion.settle()), tween(Motion.NORMAL), "looking") { now ->
     if (now) Looking() else Grouped(Modifier.padding(bottom = Space.m)) {
       Does(tr("Look through every folder again"), Glyphs.Update, tr("{0} in {1}", videos(all.sumOf { it.videos.size }), folders(all.size))) { App.app.library.lookEverywhere() }
-      if (!may) Goes(tr("Hidden folders and rare types"), tr("Android keeps them from Mira until you allow “access to all files”"), Glyphs.Hidden) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+      HiddenFolders()
     }
   }
+}
+
+/** Android has to allow it first. Whoever goes there from here wants to see them, and can turn them off again afterwards. */
+@Composable
+internal fun HiddenFolders() {
+  val context = LocalContext.current
+  val may = rememberSeesAll()
+  // Before Android 11 there is no page to ask on
+  if (!may && Build.VERSION.SDK_INT < 30) return
+  if (may) {
+    OnOff(tr("Hidden folders"), tr("Shows videos from folders that were put out of sight"), now().places[Places.TUCKED] == Spot.MAIN, Glyphs.Hidden, ::showHidden)
+  } else {
+    Goes(tr("Hidden folders and rare types"), tr("Android keeps them from Mira until you allow “access to all files”"), Glyphs.Hidden) { seeHidden(context) }
+  }
+}
+
+private fun showHidden(on: Boolean) = App.app.settings.change { it.copy(places = it.places + (Places.TUCKED to if (on) Spot.MAIN else Spot.NOWHERE)) }
+
+private fun seeHidden(context: Context) {
+  showHidden(true)
+  runCatching { context.startActivity(allFilesPage(context.packageName)) }
 }
 
 @Composable
@@ -515,7 +540,7 @@ private fun Folders(shelves: Shelves, state: LazyGridState, go: Go) = BoxWithCon
         Goes(tr("Clean up"), tr("Watched, duplicate and very large videos"), Glyphs.Clean, onClick = go::cleanUp)
         if (Bin.THERE) Goes(tr("Bin"), tr("What you deleted in the last 30 days"), Glyphs.Delete, onClick = go::bin)
         if (settings.tipFiles && !all && !some) {
-          Goes(tr("Is a video missing?"), tr("Android keeps hidden folders and rare types from Mira until you allow it"), Glyphs.Info) { runCatching { context.startActivity(allFilesPage(context.packageName)) } }
+          Goes(tr("Is a video missing?"), tr("Android keeps hidden folders and rare types from Mira until you allow it"), Glyphs.Info) { seeHidden(context) }
         }
         if (some) Goes(tr("Mira only sees the videos you selected"), tr("Tap to select more, or to allow all"), Glyphs.Info, onClick = go.allow)
       }

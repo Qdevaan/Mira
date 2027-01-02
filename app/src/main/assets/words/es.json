@@ -540,7 +540,6 @@
 "Accent colour": "Color de acento",
 "Adds to what is already here": "Se suma a lo que ya hay",
 "Allow mobile data": "Permitir datos móviles",
-"Allowed": "Permitido",
 "App language": "Idioma de la app",
 "Appearance": "Apariencia",
 "Asks for your fingerprint after a minute away": "Pide tu huella tras un minuto fuera",
@@ -1015,5 +1014,7 @@
 "You can close this. It goes on, and the video stays as it is.": "Puedes cerrar esto. Sigue adelante y el vídeo se queda como está.",
 "In “Music”, in the folder “Mira”: {0}, {1}": "En «Music», en la carpeta «Mira»: {0}, {1}",
 "Another video is being converted. This one can follow when it is done.": "Se está convirtiendo otro vídeo. Este puede ir después.",
-"The sound is saved": "El sonido está guardado"
+"The sound is saved": "El sonido está guardado",
+"Hidden folders": "Carpetas ocultas",
+"Shows videos from folders that were put out of sight": "Muestra videos de carpetas que alguien ocultó"
 }

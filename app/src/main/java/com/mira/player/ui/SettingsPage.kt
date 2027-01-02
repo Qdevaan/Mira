@@ -2,7 +2,6 @@ package com.mira.player.ui
 
 import android.app.KeyguardManager
 import android.content.Context
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -248,11 +247,7 @@ private fun LibrarySettings(onPlaces: () -> Unit, onKids: () -> Unit) {
   val context = LocalContext.current
   val settings = now()
   Goes(tr("Choose folders"), tr("Which ones show up, and where"), Glyphs.Folder, onClick = onPlaces)
-  if (Build.VERSION.SDK_INT >= 30) {
-    Goes(tr("Hidden folders and rare types"), if (rememberSeesAll()) tr("Allowed") else tr("Android keeps them from Mira until you allow “access to all files”"), Glyphs.Drive) {
-      runCatching { context.startActivity(allFilesPage(context.packageName)) }
-    }
-  }
+  HiddenFolders()
   OnOff(tr("Posters"), tr("For films and shows. Looks up their names on TVmaze and Wikipedia"), settings.posters, Glyphs.Poster) { on -> change { it.copy(posters = on) } }
   Apart()
   OnOff(tr("Lock Mira"), tr("Asks for your fingerprint after a minute away"), settings.lock, Glyphs.Finger) { on ->

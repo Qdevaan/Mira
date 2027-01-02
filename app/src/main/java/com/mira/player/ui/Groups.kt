@@ -67,7 +67,7 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
         val at = Offset(side, card.top.toFloat())
         val hair = Size.hair.toPx()
         // On a light page it is the shade that lifts it, and on a dark one its edge
-        if (!palette.dark) drawRoundRect(palette.drop, at + Offset(0f, hair), Area(wide, high), round, alpha = 0.5f)
+        if (!palette.dark) shade(Shades.card, palette.drop, at, Area(wide, high), round.x)
         drawRoundRect(palette.raised, at, Area(wide, high), round)
         if (palette.dark) drawRoundRect(palette.hair, at + Offset(hair / 2, hair / 2), Area(wide - hair, high - hair), CornerRadius(round.x - hair / 2), Stroke(hair))
         whole.addRect(Rect(0f, free, size.width, card.top.toFloat()))
@@ -87,7 +87,7 @@ fun Grouped(modifier: Modifier = Modifier, edge: Dp = LocalEdge.current, margin:
       }
     },
   ) { all, room ->
-    val side = edge.roundToPx()
+    val side = if (flat) 0 else edge.roundToPx()
     val free = margin.roundToPx()
     val between = gap.roundToPx()
     val wide = room.maxWidth

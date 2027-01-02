@@ -120,7 +120,7 @@ internal fun Dock(
   }
 
   Box(
-    modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.xs)
+    modifier.fillMaxWidth().gathers(under, palette).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = Space.l).padding(top = Space.s, bottom = Space.xs)
       // So that the checks know what lies below it
       .semantics {
         testTag = "dock"
@@ -181,7 +181,7 @@ private fun Places(tabs: List<Tab>, state: PagerState, onPick: (Int) -> Unit) = 
       val from = place.value.coerceIn(0f, tabs.size - 1f) * wide
       val corner = CornerRadius(size.height / 2)
       val at = Offset(if (mirrored) size.width - from - wide else from, 0f)
-      if (!palette.dark) drawRoundRect(palette.drop, at + Offset(0f, Size.hair.toPx()), Area(wide, size.height), corner)
+      if (!palette.dark) shade(Shades.lens, palette.drop, at, Area(wide, size.height), corner.x)
       drawRoundRect(palette.lens, at, Area(wide, size.height), corner)
     },
   ) {

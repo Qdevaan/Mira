@@ -352,11 +352,13 @@ fun Home(allowed: Allowed, onAllow: () -> Unit) {
                 }
                 HorizontalPager(state, Modifier.fillMaxSize().graphicsLayer { alpha = comes.floatValue }, beyondViewportPageCount = ready, userScrollEnabled = chosen == null && allowed == Allowed.YES, key = { tabs[it] }) { n ->
                   val one = tabs[n]
-                  when (one) {
-                    Tab.HOME -> videos({ HomeBones() }) { now -> HomeTab(now, seen, here == Tab.HOME && page == HOME, rememberLazyGridState().also { tops[one] = it }, films, heroes, go) }
-                    Tab.LIBRARY -> videos({ WallBones(one.title) }) { now -> LibraryTab(now, kinds, seen, go) { tops[one] = it } }
-                    Tab.PERSONAL -> videos({ WallBones(one.title) }) { now -> PersonalTab(now.personal, seen, shut, state.settledPage == n, go) { tops[one] = it } }
-                    Tab.DOWNLOADS -> LinkPage(seen, rememberLazyGridState().also { tops[one] = it }, go) { go(BROWSE + it) }
+                  OnPage(state, n) {
+                    when (one) {
+                      Tab.HOME -> videos({ HomeBones() }) { now -> HomeTab(now, seen, here == Tab.HOME && page == HOME, rememberLazyGridState().also { tops[one] = it }, films, heroes, go) }
+                      Tab.LIBRARY -> videos({ WallBones(one.title) }) { now -> LibraryTab(now, kinds, seen, go) { tops[one] = it } }
+                      Tab.PERSONAL -> videos({ WallBones(one.title) }) { now -> PersonalTab(now.personal, seen, shut, state.settledPage == n, go) { tops[one] = it } }
+                      Tab.DOWNLOADS -> LinkPage(seen, rememberLazyGridState().also { tops[one] = it }, go) { go(BROWSE + it) }
+                    }
                   }
                 }
               }

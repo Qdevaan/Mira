@@ -14,15 +14,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size as Area
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
@@ -44,7 +47,8 @@ import kotlin.math.ceil
 
 /*
  * What floats at the bottom is of glass: the page shines through it, blurred and with more colour. Only the bar, the search beside it and what
- * plays above it, and only as large as they are, so that the phone hardly notices. Android can do that since 12. Before, they are almost solid.
+ * plays above it. These stand together, so the page is blurred once for all of them, and only as large as they are. That way the phone hardly
+ * notices. Android can do that since 12. Before, they are almost solid.
  */
 
 private val CLEAR = Build.VERSION.SDK_INT >= 31
@@ -54,6 +58,9 @@ private val CLEAR = Build.VERSION.SDK_INT >= 31
 class Under {
   internal var layer: GraphicsLayer? = null
   internal var at = Offset.Zero
+
+  /** The same, blurred, where a few panes stand together. */
+  internal var shared: Blurred? = null
 }
 
 /** For a pane that nothing shines through. */
@@ -104,6 +111,105 @@ private class UnderNode(private var under: Under) : Modifier.Node(), DrawModifie
   }
 }
 
+/** A part of the page, blurred. */
+internal class Blurred {
+  private var layer: GraphicsLayer? = null
+  private var effect: RenderEffect? = null
+  private var place = Rect.Zero
+
+  fun from(context: GraphicsContext) {
+    if (CLEAR) layer = context.createGraphicsLayer()
+  }
+
+  fun release(context: GraphicsContext) {
+    layer?.let(context::releaseGraphicsLayer)
+    layer = null
+  }
+
+  /** Whether all of that place is in it. */
+  fun holds(other: Rect): Boolean =
+    layer != null && other.left >= place.left - 1 && other.top >= place.top - 1 && other.right <= place.right + 1 && other.bottom <= place.bottom + 1
+
+  /** [place] is counted from the corner of the window. */
+  fun make(scope: DrawScope, under: Under, place: Rect, ground: Color) {
+    val to = layer ?: return
+    val below = under.layer ?: return
+    this.place = place
+    with(scope) {
+      // What is near the edge outside belongs to the blur inside
+      val more = MORE.toPx()
+      to.renderEffect = effect ?: blur(BLUR.toPx() * SMALL).also { effect = it }
+      to.record(IntSize(ceil((place.width + 2 * more) * SMALL).toInt(), ceil((place.height + 2 * more) * SMALL).toInt())) {
+        drawRect(ground)
+        scale(SMALL, SMALL, Offset.Zero) { translate(under.at.x - place.left + more, under.at.y - place.top + more) { drawLayer(below) } }
+      }
+    }
+  }
+
+  /** What belongs below the thing that stands [at] this place. */
+  fun draw(scope: DrawScope, at: Offset) {
+    val to = layer ?: return
+    with(scope) {
+      val more = MORE.toPx()
+      translate(place.left - at.x - more, place.top - at.y - more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } }
+    }
+  }
+
+  private fun blur(wide: Float): RenderEffect? {
+    if (Build.VERSION.SDK_INT < 31) return null
+    val soft = Effect.createBlurEffect(wide, wide, Shader.TileMode.CLAMP)
+    return Effect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(MORE_COLOUR) }), soft).asComposeRenderEffect()
+  }
+}
+
+/** Around a few panes that stand together: the page below all of them is blurred in one go. */
+fun Modifier.gathers(under: Under, palette: Palette): Modifier = if (CLEAR) this then GathersElement(under, palette) else this
+
+private data class GathersElement(val under: Under, val palette: Palette) : ModifierNodeElement<GathersNode>() {
+  override fun create() = GathersNode(under, palette)
+
+  override fun update(node: GathersNode) = node.now(under, palette)
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "gathers"
+  }
+}
+
+private class GathersNode(private var under: Under, private var palette: Palette) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+  private val blurred = Blurred()
+  private var at = Offset.Zero
+
+  override fun onAttach() {
+    blurred.from(requireGraphicsContext())
+    under.shared = blurred
+  }
+
+  override fun onDetach() {
+    if (under.shared === blurred) under.shared = null
+    blurred.release(requireGraphicsContext())
+  }
+
+  fun now(under: Under, palette: Palette) {
+    if (this.under !== under && this.under.shared === blurred) this.under.shared = null
+    this.under = under
+    this.palette = palette
+    under.shared = blurred
+    invalidateDraw()
+  }
+
+  override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+    val now = coordinates.positionInRoot()
+    if (now == at) return
+    at = now
+    invalidateDraw()
+  }
+
+  override fun ContentDrawScope.draw() {
+    blurred.make(this, under, Rect(at, size), palette.background)
+    drawContent()
+  }
+}
+
 /** A pane over what is [under] it, with a rim where the light falls on its edge. [corner] is how round it is, and as round as it can be where that is more. */
 fun Modifier.glass(under: Under, palette: Palette, corner: Dp): Modifier = this then GlassElement(under, palette, corner)
 
@@ -118,20 +224,16 @@ private data class GlassElement(val under: Under, val palette: Palette, val corn
 }
 
 private class GlassNode(private var under: Under, private var palette: Palette, private var corner: Dp) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
-  private var pane: GraphicsLayer? = null
-  private var effect: RenderEffect? = null
+  /** For a pane that stands alone. */
+  private var own: Blurred? = null
   private var at = Offset.Zero
   private val outline = Path()
   private var of = Area.Unspecified
   private var rim: Brush? = null
 
-  override fun onAttach() {
-    if (CLEAR) pane = requireGraphicsContext().createGraphicsLayer()
-  }
-
   override fun onDetach() {
-    pane?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
-    pane = null
+    own?.release(requireGraphicsContext())
+    own = null
   }
 
   fun now(under: Under, palette: Palette, corner: Dp) {
@@ -157,17 +259,13 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
       of = size
       rim = null
     }
-    val below = under.layer
-    val to = pane
-    if (Build.VERSION.SDK_INT >= 31 && below != null && to != null) {
-      // What is near the edge outside belongs to the blur inside
-      val more = MORE.toPx()
-      to.renderEffect = effect ?: blur(BLUR.toPx() * SMALL).also { effect = it }
-      to.record(IntSize(ceil((size.width + 2 * more) * SMALL).toInt(), ceil((size.height + 2 * more) * SMALL).toInt())) {
-        drawRect(palette.background)
-        scale(SMALL, SMALL, Offset.Zero) { translate(under.at.x - at.x + more, under.at.y - at.y + more) { drawLayer(below) } }
-      }
-      clipPath(outline) { translate(-more, -more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } } }
+    if (CLEAR && under.layer != null) {
+      val place = Rect(at, size)
+      val blurred = under.shared?.takeIf { it.holds(place) } ?: (own ?: Blurred().also {
+        it.from(requireGraphicsContext())
+        own = it
+      }).also { it.make(this, under, place, palette.background) }
+      clipPath(outline) { blurred.draw(this, at) }
       drawRoundRect(palette.glass, cornerRadius = round)
     } else {
       drawRoundRect(palette.sheet, cornerRadius = round, alpha = 0.97f)
@@ -175,12 +273,6 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
     drawContent()
     val hair = Size.hair.toPx()
     drawRoundRect(rim ?: Fade.rim(palette, size).also { rim = it }, Offset(hair / 2, hair / 2), Area(size.width - hair, size.height - hair), CornerRadius(round.x - hair / 2), style = Stroke(hair))
-  }
-
-  private fun blur(wide: Float): RenderEffect? {
-    if (Build.VERSION.SDK_INT < 31) return null
-    val soft = Effect.createBlurEffect(wide, wide, Shader.TileMode.CLAMP)
-    return Effect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(MORE_COLOUR) }), soft).asComposeRenderEffect()
   }
 }
 

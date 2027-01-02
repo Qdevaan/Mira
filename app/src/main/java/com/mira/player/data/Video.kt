@@ -1,9 +1,14 @@
 package com.mira.player.data
 
 import android.net.Uri
+import kotlinx.serialization.Serializable
 
 /** Addresses of files on a PC begin with this. */
 const val FAR = "com.mira.player.pc"
+
+/** How long a video is, and how large its picture. */
+@Serializable
+data class Facts(val durationMs: Long = 0, val width: Int = 0, val height: Int = 0)
 
 /** A video on the phone, on a PC, or one that another app asked to open. */
 data class Video(
@@ -49,6 +54,8 @@ data class Video(
   val named: String get() = if (hidden) "a private video" else name
 
   val title: String get() = tidy.label
+
+  fun knowing(facts: Facts?): Video = if (facts == null) this else copy(durationMs = facts.durationMs, width = facts.width, height = facts.height)
 
   companion object {
     /** Where Android keeps all files, whatever they are. */

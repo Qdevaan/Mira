@@ -5,6 +5,9 @@ enum class Spot { MAIN, PERSONAL, NOWHERE }
 
 /** Films belong on the first page. What the camera and the messengers leave on a phone mostly doesn't. */
 object Places {
+  /** Stands for all folders that were put out of sight, among those that were picked by hand. No folder can be called like this. */
+  const val TUCKED = "."
+
   /** Where the folder is, without the part that differs between phones. */
   fun keyOf(video: Video): String {
     val folder = video.path?.substringBeforeLast('/', "").orEmpty()
@@ -27,7 +30,7 @@ object Places {
     }
   }
 
-  fun of(video: Video, picked: Map<String, Spot>): Spot = keyOf(video).let { key -> picked[key] ?: guess(key, video.tucked) }
+  fun of(video: Video, picked: Map<String, Spot>): Spot = keyOf(video).let { key -> picked[key] ?: guess(key, video.tucked && picked[TUCKED] != Spot.MAIN) }
 
   /** Each video with its place. Many share a folder, so each folder is only looked at once. */
   fun sort(videos: List<Video>, picked: Map<String, Spot>): Map<Spot, List<Video>> {
