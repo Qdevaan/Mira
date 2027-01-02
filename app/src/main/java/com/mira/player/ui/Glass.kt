@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -39,7 +40,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 
 /*
  * What floats at the bottom is of glass: the page shines through it, blurred and with more colour. Only the bar, the search beside it and what
@@ -157,13 +158,13 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
     val to = pane
     if (Build.VERSION.SDK_INT >= 31 && below != null && to != null) {
       // What is near the edge outside belongs to the blur inside
-      val more = MORE.toPx().roundToInt()
-      to.renderEffect = effect ?: blur(BLUR.toPx()).also { effect = it }
-      to.record(IntSize(size.width.roundToInt() + 2 * more, size.height.roundToInt() + 2 * more)) {
+      val more = MORE.toPx()
+      to.renderEffect = effect ?: blur(BLUR.toPx() * SMALL).also { effect = it }
+      to.record(IntSize(ceil((size.width + 2 * more) * SMALL).toInt(), ceil((size.height + 2 * more) * SMALL).toInt())) {
         drawRect(palette.background)
-        translate(under.at.x - at.x + more, under.at.y - at.y + more) { drawLayer(below) }
+        scale(SMALL, SMALL, Offset.Zero) { translate(under.at.x - at.x + more, under.at.y - at.y + more) { drawLayer(below) } }
       }
-      clipPath(outline) { translate(-more.toFloat(), -more.toFloat()) { drawLayer(to) } }
+      clipPath(outline) { translate(-more, -more) { scale(1 / SMALL, 1 / SMALL, Offset.Zero) { drawLayer(to) } } }
       drawRoundRect(palette.glass, cornerRadius = round)
     } else {
       drawRoundRect(palette.sheet, cornerRadius = round, alpha = 0.97f)
@@ -183,6 +184,9 @@ private class GlassNode(private var under: Under, private var palette: Palette, 
 /** Android counts a blur in another way: this is one of 24 dp. */
 private val BLUR = 41.dp
 private val MORE = 48.dp
+
+/** What is blurred may be as small as this before. Nobody can see it, and the phone has a sixteenth of the work with every picture. */
+private const val SMALL = 0.25f
 private const val MORE_COLOUR = 1.7f
 
 /**
